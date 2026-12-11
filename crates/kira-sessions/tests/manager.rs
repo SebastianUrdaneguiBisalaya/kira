@@ -649,6 +649,22 @@ async fn saves_files_before_each_message_and_restores_them() {
 }
 
 #[tokio::test]
+async fn sending_returns_the_id_the_message_was_stored_with() {
+    let app = App::new().await;
+    let id = app.session().await;
+
+    let message = app.manager.send(&id, "hello".into()).await.expect("sends");
+
+    let stored = app.storage.messages(id, None, 0).await.expect("history");
+    assert!(
+        stored
+            .items
+            .iter()
+            .any(|item| item.id == message && item.message.text == "hello")
+    );
+}
+
+#[tokio::test]
 async fn there_is_no_undo_without_git() {
     let app = App::new().await;
     let id = app.session().await;

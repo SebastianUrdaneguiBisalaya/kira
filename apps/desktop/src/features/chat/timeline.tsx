@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useMemo, useRef } from "react";
 
-import type { SessionId } from "@kira/ipc";
+import type { ExtensionUse, SessionId } from "@kira/ipc";
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -12,12 +12,34 @@ import {
 
 import { useText } from "../preferences/store";
 import { ApprovalCard } from "./approval-card";
+import { ExtensionChips } from "./extension-chips";
 import { ItemRow } from "./item-row";
+import { RestoreButton } from "./restore-button";
 import { useChat } from "./store";
-import type { Chat } from "./store";
+import type { Chat, Item } from "./store";
 
 /** How close to the top of the history, in pixels, the next older page starts loading. */
 const NEAR_TOP = 300;
+
+/** The restore action of a message, when the session has git and a point was saved before it. */
+function RestoreAction({
+  session,
+  points,
+  messageId,
+  disabled,
+}: {
+  session: SessionId;
+  points: Chat["points"];
+  messageId: number;
+  disabled: boolean;
+}) {
+  const point = points?.[messageId];
+  return point === undefined ? null : (
+    <div className="flex justify-end">
+      <RestoreButton session={session} point={point} disabled={disabled} />
+    </div>
+  );
+}
 
 /** The conversation: history by pages, the live turn, approvals, following the end as text streams. */
 export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
@@ -25,6 +47,23 @@ export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
   const loadOlder = useChat((state) => state.loadOlder);
   const viewport = useRef<HTMLDivElement>(null);
   const older = chat.older !== null;
+  const working = chat.state === "working";
+
+  // Chips go after the last item of each turn: where the next message of the user begins.
+  const rows = useMemo(() => {
+    const result: { item: Item; uses?: ExtensionUse[] }[] = [];
+    let turn: number | null = null;
+    chat.items.forEach((item, index) => {
+      if (item.kind === "user") {
+        turn = item.messageId;
+      }
+      const next = chat.items[index + 1];
+      const ends = next === undefined || next.kind === "user";
+      const uses = ends && turn !== null ? chat.extensions[turn] : undefined;
+      result.push({ item, uses: uses && uses.length > 0 ? uses : undefined });
+    });
+    return result;
+  }, [chat.items, chat.extensions]);
 
   const more = () => {
     loadOlder(id).catch((error: unknown) => console.error(error));
@@ -63,10 +102,25 @@ export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
           }}
         >
           <MessageScrollerContent className="mx-auto w-full max-w-3xl gap-3 px-4 py-4">
-            {chat.items.map((item) => (
-              <MessageScrollerItem key={item.key} messageId={item.key}>
-                <ItemRow item={item} />
-              </MessageScrollerItem>
+            {rows.map(({ item, uses }) => (
+              <Fragment key={item.key}>
+                <MessageScrollerItem messageId={item.key}>
+                  <ItemRow item={item} />
+                  {item.kind === "user" && item.messageId !== null && (
+                    <RestoreAction
+                      session={id}
+                      points={chat.points}
+                      messageId={item.messageId}
+                      disabled={working}
+                    />
+                  )}
+                </MessageScrollerItem>
+                {uses && (
+                  <MessageScrollerItem messageId={`${item.key}-uses`}>
+                    <ExtensionChips uses={uses} />
+                  </MessageScrollerItem>
+                )}
+              </Fragment>
             ))}
             {chat.permissions.map((request) => (
               <MessageScrollerItem key={request.id} messageId={request.id}>

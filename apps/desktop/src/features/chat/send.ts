@@ -62,7 +62,10 @@ export async function sendMessage(
   chat.addUser(id, text, images.length);
   chat.setState(id, "working");
   try {
-    await sessions.send(id, text, images);
+    const messageId = await sessions.send(id, text, images);
+    chat.attachMessage(id, messageId);
+    // A point was saved before this message.
+    await chat.loadPoints(id);
   } catch (error) {
     chat.setState(id, "done");
     throw error;

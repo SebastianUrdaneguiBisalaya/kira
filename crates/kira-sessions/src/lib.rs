@@ -126,12 +126,14 @@ impl SessionManager {
 
     /// Sends a message, starting or resuming the agent if it is not running.
     /// In a git folder, the files are saved first so the turn can be undone.
+    /// Returns the id the message was stored with, which ties it to its restore
+    /// point and to what the turn used.
     ///
     /// # Errors
     ///
     /// Fails if the session does not exist, its files cannot be saved, the
     /// agent cannot be started or reached, or the app is quitting.
-    pub async fn send(&self, id: &SessionId, prompt: Prompt) -> Result<()> {
+    pub async fn send(&self, id: &SessionId, prompt: Prompt) -> Result<i64> {
         let record = self.shared.storage.session(id.clone()).await?;
         if !prompt.images().is_empty() && !self.driver(&record.provider)?.capabilities().images {
             return Err(kira_core::Error::ImagesUnsupported.into());
@@ -166,7 +168,7 @@ impl SessionManager {
             self.shared.set_state(&slot, SessionState::Done).await?;
             return Err(error.into());
         }
-        Ok(())
+        Ok(message.id)
     }
 
     /// Requests of a session waiting for the user, oldest first.
