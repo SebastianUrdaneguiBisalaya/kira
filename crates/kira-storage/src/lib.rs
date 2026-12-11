@@ -1,4 +1,5 @@
-//! Local persistence: projects, sessions and their messages in one SQLite file.
+//! Local persistence: projects, sessions, their messages and usage
+//! in one SQLite file.
 //!
 //! No credential or secret is ever stored here.
 
@@ -9,6 +10,7 @@ mod messages;
 mod migrations;
 mod projects;
 mod sessions;
+mod usage;
 
 use std::{
     path::Path,
