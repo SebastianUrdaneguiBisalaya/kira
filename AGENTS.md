@@ -87,6 +87,11 @@ Do not create empty crates or packages ahead of use.
 - Parameterize SQL values.
 - Declare versions in `[workspace.dependencies]`. Disable unused default features.
 
+## Rust performance
+
+- Aim for the best performance: no needless clones or allocations on streaming paths.
+- No memory leaks: every buffer and channel is bounded, every task and child process has an owner that ends it, no `Arc`/`Rc` cycles.
+
 ## Rust documentation
 
 - `//!` doc on every crate and module: what it owns.

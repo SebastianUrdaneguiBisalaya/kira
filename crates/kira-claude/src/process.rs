@@ -1,0 +1,239 @@
+//! Runs the CLI process of one session and guarantees it does not outlive it.
+//!
+//! A supervisor task owns the process. It ends it when the session is stopped,
+//! when the handle is dropped, or when the process exits by itself.
+
+use std::{path::Path, process::Stdio, time::Duration};
+
+use kira_core::{
+    AgentEvent, AgentSession, DriverFuture, EVENT_BUFFER, Error, Result, SessionHandle,
+};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    process::{Child, ChildStderr, ChildStdin, ChildStdout, Command},
+    sync::{Mutex, mpsc, oneshot},
+    task::JoinHandle,
+    time::timeout,
+};
+
+use crate::{parser::Parser, spawn_error};
+
+/// Longer lines are dropped, so a runaway output cannot exhaust memory.
+const MAX_LINE_BYTES: u64 = 32 * 1024 * 1024;
+/// Capacity kept between lines; a larger buffer is released after use.
+const KEPT_LINE_BYTES: usize = 1024 * 1024;
+const STDERR_TAIL_BYTES: usize = 4 * 1024;
+const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
+const EXIT_GRACE: Duration = Duration::from_secs(3);
+
+/// Starts the CLI in `working_dir`.
+pub(crate) fn spawn(
+    program: &Path,
+    arguments: &[String],
+    working_dir: &Path,
+    parser: Parser,
+) -> Result<AgentSession> {
+    let mut command = Command::new(program);
+    command
+        .args(arguments)
+        .current_dir(working_dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    // Its own process group, so the tools it runs can be ended with it.
+    #[cfg(unix)]
+    command.process_group(0);
+
+    let mut tree = ProcessTree::new(command.spawn().map_err(spawn_error)?);
+    let (Some(stdin), Some(stdout), Some(stderr)) = (
+        tree.child.stdin.take(),
+        tree.child.stdout.take(),
+        tree.child.stderr.take(),
+    ) else {
+        return Err(Error::SessionClosed);
+    };
+
+    let (sender, events) = mpsc::channel(EVENT_BUFFER);
+    let (stop, stopped) = oneshot::channel();
+    let task = tokio::spawn(supervise(tree, stdout, stderr, parser, sender, stopped));
+
+    Ok(AgentSession {
+        handle: Box::new(Handle {
+            stdin: Mutex::new(Some(stdin)),
+            supervisor: Mutex::new(Some((stop, task))),
+        }),
+        events,
+    })
+}
+
+struct Handle {
+    stdin: Mutex<Option<ChildStdin>>,
+    /// Dropping the sender also stops the session.
+    supervisor: Mutex<Option<(oneshot::Sender<()>, JoinHandle<()>)>>,
+}
+
+impl SessionHandle for Handle {
+    fn send<'a>(&'a self, text: &'a str) -> DriverFuture<'a, ()> {
+        Box::pin(async move {
+            let mut line = serde_json::json!({
+                "type": "user",
+                "message": { "role": "user", "content": [{ "type": "text", "text": text }] },
+            })
+            .to_string();
+            line.push('\n');
+
+            let mut stdin = self.stdin.lock().await;
+            let pipe = stdin.as_mut().ok_or(Error::SessionClosed)?;
+            timeout(WRITE_TIMEOUT, async {
+                pipe.write_all(line.as_bytes()).await?;
+                pipe.flush().await
+            })
+            .await
+            .map_err(|_| Error::Timeout)?
+            .map_err(|_| Error::SessionClosed)
+        })
+    }
+
+    fn stop(&self) -> DriverFuture<'_, ()> {
+        Box::pin(async {
+            if let Some((stop, task)) = self.supervisor.lock().await.take() {
+                // Fails only if the process already ended.
+                let _ = stop.send(());
+                task.await
+                    .map_err(|error| Error::Io(std::io::Error::other(error)))?;
+            }
+            self.stdin.lock().await.take();
+            Ok(())
+        })
+    }
+}
+
+async fn supervise(
+    mut tree: ProcessTree,
+    stdout: ChildStdout,
+    stderr: ChildStderr,
+    mut parser: Parser,
+    events: mpsc::Sender<AgentEvent>,
+    stopped: oneshot::Receiver<()>,
+) {
+    let errors = tokio::spawn(tail(stderr));
+    let ended_by_itself = tokio::select! {
+        _ = stopped => false,
+        () = forward(stdout, &mut parser, &events) => true,
+    };
+    let status = if ended_by_itself {
+        timeout(EXIT_GRACE, tree.child.wait()).await.ok()
+    } else {
+        None
+    };
+    tree.shut_down().await;
+
+    if let Some(Ok(status)) = status
+        && !status.success()
+    {
+        let detail = timeout(EXIT_GRACE, errors)
+            .await
+            .ok()
+            .and_then(|joined| joined.ok())
+            .unwrap_or_default();
+        let message = format!("The agent exited ({status}). {}", detail.trim());
+        // The reader may be gone, in which case nobody needs to know.
+        let _ = events.send(AgentEvent::Failed { message }).await;
+    } else {
+        errors.abort();
+    }
+}
+
+/// Reads output until the process closes it or nobody is listening.
+async fn forward(stdout: ChildStdout, parser: &mut Parser, events: &mpsc::Sender<AgentEvent>) {
+    let mut reader = BufReader::new(stdout);
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        line.shrink_to(KEPT_LINE_BYTES);
+        let mut limited = (&mut reader).take(MAX_LINE_BYTES);
+        match limited.read_until(b'\n', &mut line).await {
+            Ok(0) | Err(_) => return,
+            Ok(_) => {}
+        }
+        for event in parser.parse(&line) {
+            if events.send(event).await.is_err() {
+                return;
+            }
+        }
+    }
+}
+
+/// Drains stderr, so the process never blocks on it, keeping only the end.
+async fn tail(mut stderr: ChildStderr) -> String {
+    let mut kept = Vec::new();
+    let mut chunk = [0; 1024];
+    while let Ok(read @ 1..) = stderr.read(&mut chunk).await {
+        kept.extend_from_slice(&chunk[..read]);
+        let excess = kept.len().saturating_sub(STDERR_TAIL_BYTES);
+        kept.drain(..excess);
+    }
+    String::from_utf8_lossy(&kept).into_owned()
+}
+
+/// The CLI and everything it started. Dropping it kills them all, which covers
+/// the runtime shutting down while a session is open.
+///
+/// On Windows only the CLI itself is killed; killing its descendants needs Job
+/// Objects, tracked with the session manager.
+struct ProcessTree {
+    child: Child,
+    #[cfg(unix)]
+    group: Option<libc::pid_t>,
+}
+
+impl ProcessTree {
+    fn new(child: Child) -> Self {
+        Self {
+            #[cfg(unix)]
+            group: child.id().and_then(|id| libc::pid_t::try_from(id).ok()),
+            child,
+        }
+    }
+
+    /// Asks politely, then kills whatever is left.
+    async fn shut_down(&mut self) {
+        #[cfg(unix)]
+        self.signal(libc::SIGTERM);
+        #[cfg(not(unix))]
+        let _ = self.child.start_kill();
+
+        let _ = timeout(EXIT_GRACE, self.child.wait()).await;
+        self.kill();
+        let _ = self.child.wait().await;
+    }
+
+    fn kill(&mut self) {
+        #[cfg(unix)]
+        {
+            self.signal(libc::SIGKILL);
+            // Forget the group: its id may be reused once it is empty.
+            self.group = None;
+        }
+        // Fails only if the process already exited.
+        let _ = self.child.start_kill();
+    }
+
+    #[cfg(unix)]
+    fn signal(&self, signal: libc::c_int) {
+        if let Some(group) = self.group {
+            // SAFETY: `killpg` only sends a signal and touches no memory.
+            // `group` is the id of a group this process created.
+            unsafe {
+                libc::killpg(group, signal);
+            }
+        }
+    }
+}
+
+impl Drop for ProcessTree {
+    fn drop(&mut self) {
+        self.kill();
+    }
+}

@@ -1,0 +1,268 @@
+//! Driver for Claude: runs the user's installed Claude Code CLI in streaming
+//! JSON mode.
+//!
+//! The CLI runs unmodified and handles its own sign-in. This crate never reads,
+//! stores or forwards credentials.
+
+#![warn(missing_docs)]
+
+mod locate;
+mod parser;
+mod process;
+
+use std::{
+    io,
+    path::{Path, PathBuf},
+    process::Stdio,
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
+
+use kira_core::{
+    AgentDriver, AgentSession, Capabilities, DriverFuture, Error, Model, ModelId, PermissionMode,
+    ProviderId, Result, ResumeToken, SessionConfig,
+};
+use tokio::{process::Command, time::timeout};
+
+use crate::parser::Parser;
+
+const PROGRAM: &str = "claude";
+const PROVIDER: &str = "claude";
+const CHECK_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Model aliases of the CLI and their display names. Aliases always resolve to
+/// the latest version, so this list does not go stale with each release.
+const MODELS: [(&str, &str); 4] = [
+    ("opus", "Opus"),
+    ("sonnet", "Sonnet"),
+    ("haiku", "Haiku"),
+    ("fable", "Fable"),
+];
+
+/// The Claude provider.
+#[derive(Debug, Default)]
+pub struct ClaudeDriver {
+    program: Option<PathBuf>,
+    /// Remembers a successful check, to avoid spawning a process per session.
+    signed_in: AtomicBool,
+}
+
+impl ClaudeDriver {
+    /// A driver that looks for the installed CLI when it needs it.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// A driver that runs the executable at `program`.
+    pub fn with_program(program: impl Into<PathBuf>) -> Self {
+        Self {
+            program: Some(program.into()),
+            ..Self::default()
+        }
+    }
+
+    /// Version reported by the installed CLI.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the CLI is not installed or does not answer in time.
+    pub async fn version(&self) -> Result<String> {
+        let program = self.program()?;
+        let output = timeout(
+            CHECK_TIMEOUT,
+            Command::new(&program)
+                .arg("--version")
+                .stdin(Stdio::null())
+                .kill_on_drop(true)
+                .output(),
+        )
+        .await
+        .map_err(|_| Error::Timeout)?
+        .map_err(spawn_error)?;
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    }
+
+    fn program(&self) -> Result<PathBuf> {
+        self.program
+            .clone()
+            .or_else(|| locate::find(PROGRAM))
+            .ok_or_else(not_installed)
+    }
+
+    /// Asks the CLI whether it has an account. Only the exit code is used: the
+    /// output describes the account and is none of Kira's business.
+    async fn check_sign_in(&self, program: &Path) -> Result<()> {
+        if self.signed_in.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        let status = timeout(
+            CHECK_TIMEOUT,
+            Command::new(program)
+                .args(["auth", "status"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .kill_on_drop(true)
+                .status(),
+        )
+        .await
+        .map_err(|_| Error::Timeout)?
+        .map_err(spawn_error)?;
+        if !status.success() {
+            return Err(Error::NotAuthenticated {
+                provider: self.id(),
+            });
+        }
+        self.signed_in.store(true, Ordering::Relaxed);
+        Ok(())
+    }
+
+    async fn open(
+        &self,
+        config: SessionConfig,
+        resume: Option<ResumeToken>,
+    ) -> Result<AgentSession> {
+        if !MODELS.iter().any(|(id, _)| *id == config.model.as_str()) {
+            return Err(Error::UnknownModel(config.model));
+        }
+        // Checked here because a missing directory and a missing program
+        // produce the same OS error when spawning.
+        if !config.working_dir.is_dir() {
+            return Err(Error::Io(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("{} is not a directory", config.working_dir.display()),
+            )));
+        }
+        let program = self.program()?;
+        self.check_sign_in(&program).await?;
+        process::spawn(
+            &program,
+            &arguments(&config, resume.as_ref()),
+            &config.working_dir,
+            Parser::new(resume.is_some()),
+        )
+    }
+}
+
+impl AgentDriver for ClaudeDriver {
+    fn id(&self) -> ProviderId {
+        ProviderId::new(PROVIDER)
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            resume: true,
+            subagents: true,
+            images: false,
+            cost: true,
+            permission_modes: vec![
+                PermissionMode::Ask,
+                PermissionMode::AcceptEdits,
+                PermissionMode::Plan,
+            ],
+        }
+    }
+
+    fn models(&self) -> DriverFuture<'_, Vec<Model>> {
+        Box::pin(async {
+            self.program()?;
+            Ok(MODELS
+                .iter()
+                .map(|(id, name)| Model {
+                    id: ModelId::new(*id),
+                    name: (*name).to_owned(),
+                })
+                .collect())
+        })
+    }
+
+    fn start(&self, config: SessionConfig) -> DriverFuture<'_, AgentSession> {
+        Box::pin(self.open(config, None))
+    }
+
+    fn resume(&self, token: ResumeToken, config: SessionConfig) -> DriverFuture<'_, AgentSession> {
+        Box::pin(self.open(config, Some(token)))
+    }
+}
+
+/// Command line of a session. Values use `--flag=value` so that one starting
+/// with a dash cannot be read as another flag.
+fn arguments(config: &SessionConfig, resume: Option<&ResumeToken>) -> Vec<String> {
+    let permission_mode = match config.permission_mode {
+        PermissionMode::Ask => "manual",
+        PermissionMode::AcceptEdits => "acceptEdits",
+        PermissionMode::Plan => "plan",
+    };
+    let mut arguments: Vec<String> = [
+        "--print",
+        "--input-format=stream-json",
+        "--output-format=stream-json",
+        "--verbose",
+        "--include-partial-messages",
+        // Nothing can answer approval prompts yet, so deny what would need one.
+        "--permission-prompts=none",
+    ]
+    .map(str::to_owned)
+    .into();
+    arguments.push(format!("--model={}", config.model));
+    arguments.push(format!("--permission-mode={permission_mode}"));
+    if let Some(token) = resume {
+        arguments.push(format!("--resume={token}"));
+    }
+    arguments
+}
+
+fn not_installed() -> Error {
+    Error::NotInstalled {
+        program: PROGRAM.to_owned(),
+    }
+}
+
+fn spawn_error(error: io::Error) -> Error {
+    if error.kind() == io::ErrorKind::NotFound {
+        not_installed()
+    } else {
+        Error::Io(error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config(permission_mode: PermissionMode) -> SessionConfig {
+        SessionConfig {
+            working_dir: ".".into(),
+            model: ModelId::new("haiku"),
+            permission_mode,
+        }
+    }
+
+    #[test]
+    fn builds_arguments_without_bypassing_permissions() {
+        let args = arguments(&config(PermissionMode::Ask), None);
+        assert!(args.contains(&"--permission-mode=manual".to_owned()));
+        assert!(args.contains(&"--model=haiku".to_owned()));
+        assert!(!args.iter().any(|arg| arg.contains("skip-permissions")));
+        assert!(!args.iter().any(|arg| arg.starts_with("--resume")));
+    }
+
+    #[test]
+    fn keeps_a_hostile_resume_token_inside_its_flag() {
+        let token = ResumeToken::new("--dangerously-skip-permissions");
+        let args = arguments(&config(PermissionMode::Plan), Some(&token));
+        assert_eq!(
+            args.last().map(String::as_str),
+            Some("--resume=--dangerously-skip-permissions")
+        );
+    }
+
+    #[tokio::test]
+    async fn reports_a_missing_cli() {
+        let driver = ClaudeDriver::with_program("/nonexistent/claude");
+        assert!(matches!(
+            driver.start(config(PermissionMode::Ask)).await,
+            Err(Error::NotInstalled { .. })
+        ));
+    }
+}
