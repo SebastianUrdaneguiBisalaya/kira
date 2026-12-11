@@ -45,6 +45,7 @@ crates/             # Rust business logic, no Tauri dependency
   kira-sessions/    # concurrent session manager
   kira-git/         # git, worktrees, GitHub through gh
   kira-terminal/    # PTY
+  kira-system/      # open external editors and system settings
 packages/
   ui/               # shadcn components and theme
   i18n/             # all translations (English, Spanish), typed, no i18n library

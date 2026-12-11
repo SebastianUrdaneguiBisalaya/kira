@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 import type {
   CommitSummary,
@@ -10,6 +10,7 @@ import type {
   Log,
   MergeMethod,
   NewRepository,
+  News,
   Page,
   Project,
   PullRequest,
@@ -23,6 +24,16 @@ import type {
 
 /** GitHub, for a local project or any repository of the account. */
 export const github = {
+  /**
+   * Looks every minute for issues and pull requests opened in the project at
+   * `dir`, while the setting is on. Watching another one replaces it.
+   */
+  watch: (dir: string, onNews: (news: News) => void) => {
+    const channel = new Channel<News>();
+    channel.onmessage = onNews;
+    return invoke<void>("watch_github", { dir, channel });
+  },
+  unwatch: () => invoke<void>("unwatch_github"),
   check: (target: GitHubTarget) => invoke<void>("github_check", { target }),
   fullName: (target: GitHubTarget) => invoke<string>("github_full_name", { target }),
   repositories: (search: string, after: string | null, limit: number) =>

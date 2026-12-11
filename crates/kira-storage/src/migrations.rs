@@ -49,6 +49,13 @@ const MIGRATIONS: &[&str] = &[
         created_at          INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
     );
     CREATE INDEX usage_by_session ON usage(session_id);",
+    // 3: preferences, a single row.
+    "CREATE TABLE settings (
+        id              INTEGER PRIMARY KEY CHECK (id = 1),
+        notifications   INTEGER NOT NULL,
+        github_check    INTEGER NOT NULL,
+        editor          TEXT
+    );",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.

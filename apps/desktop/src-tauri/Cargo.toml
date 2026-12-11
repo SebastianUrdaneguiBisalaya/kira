@@ -19,9 +19,11 @@ kira-core.workspace = true
 kira-git.workspace = true
 kira-sessions.workspace = true
 kira-storage.workspace = true
+kira-system.workspace = true
 kira-terminal.workspace = true
 serde.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
+tauri-plugin-notification.workspace = true
 tokio = { workspace = true, features = ["macros", "signal", "sync", "time"] }
 ts-rs.workspace = true

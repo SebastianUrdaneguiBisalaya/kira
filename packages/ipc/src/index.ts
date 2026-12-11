@@ -4,8 +4,11 @@
  */
 export type * from "./bindings";
 export { dialogs } from "./dialogs";
+export { editors } from "./editors";
 export { git } from "./git";
 export { github } from "./github";
+export { notifications } from "./notifications";
 export { projects } from "./projects";
 export { confirmQuit, sessions } from "./sessions";
+export { settings } from "./settings";
 export { terminals } from "./terminals";

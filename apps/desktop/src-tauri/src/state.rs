@@ -60,6 +60,8 @@ pub(crate) struct AppState {
     /// Images waiting to be sent, oldest first.
     pub(crate) images: Mutex<VecDeque<(u32, Image)>>,
     pub(crate) watcher: Mutex<Option<Watcher>>,
+    /// The periodic check of the open project.
+    pub(crate) github_watch: Mutex<Option<JoinHandle<()>>>,
     next_id: Mutex<u32>,
     quitting: watch::Sender<bool>,
 }
@@ -82,6 +84,7 @@ impl AppState {
             terminals: Terminals::default(),
             images: Mutex::default(),
             watcher: Mutex::default(),
+            github_watch: Mutex::default(),
             next_id: Mutex::default(),
             quitting: watch::Sender::new(false),
         })

@@ -14,6 +14,7 @@ mod error;
 mod github;
 mod github_account;
 mod github_actions;
+mod github_news;
 mod github_runs;
 mod project;
 mod run;
@@ -33,6 +34,7 @@ pub use github::{
 };
 pub use github_account::{CommitSummary, GitHubAccount, RemoteRepository};
 pub use github_actions::{ItemKind, MergeMethod};
+pub use github_news::{News, Seen};
 pub use github_runs::{Job, Log, Rerun, RunDetail, RunState, Step, WorkflowRun};
 pub use project::{NewRepository, UploadPreview, Visibility, create_project_folder};
 pub use search::search_files;

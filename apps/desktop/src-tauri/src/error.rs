@@ -95,6 +95,16 @@ impl From<kira_git::Error> for CommandError {
     }
 }
 
+impl From<kira_system::Error> for CommandError {
+    fn from(error: kira_system::Error) -> Self {
+        let code = match error {
+            kira_system::Error::UnknownEditor(_) => ErrorCode::NotInstalled,
+            _ => ErrorCode::Other,
+        };
+        Self::new(code, error.to_string())
+    }
+}
+
 impl From<kira_terminal::Error> for CommandError {
     fn from(error: kira_terminal::Error) -> Self {
         Self::other(error)
