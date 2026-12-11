@@ -37,7 +37,7 @@ pub fn create_project_folder(parent: &Path, name: &str) -> Result<PathBuf> {
 }
 
 /// The files that committing and pushing everything would upload.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct UploadPreview {
     /// Paths, leaving out what `.gitignore` excludes.
     pub files: Vec<String>,
@@ -46,7 +46,7 @@ pub struct UploadPreview {
 }
 
 /// Who can see a repository on GitHub.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum Visibility {
     /// Only the owner and invited people.
@@ -57,7 +57,7 @@ pub enum Visibility {
 }
 
 /// A repository just created on GitHub.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct NewRepository {
     /// Its page.
     pub url: String,

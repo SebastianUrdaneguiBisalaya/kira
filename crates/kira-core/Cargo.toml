@@ -11,6 +11,7 @@ publish = false
 test-util = []
 
 [dependencies]
+ts-rs.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["sync"] }

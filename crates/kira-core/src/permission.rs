@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::PermissionId;
 
 /// The agent wants to do something and waits for the user to decide.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct PermissionRequest {
     /// Identifier to answer with.
     pub id: PermissionId,
@@ -19,7 +19,7 @@ pub struct PermissionRequest {
 }
 
 /// The user's answer. It applies to that one request only.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum PermissionDecision {
     /// Do it.

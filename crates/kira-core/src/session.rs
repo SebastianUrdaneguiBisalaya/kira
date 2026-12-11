@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::ModelId;
 
 /// How much the agent may do without asking.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum PermissionMode {
     /// Every action that changes something needs approval. The safe default.
@@ -20,7 +20,7 @@ pub enum PermissionMode {
 }
 
 /// Where a session is in its lifecycle.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum SessionState {
     /// The agent is working on a turn.
@@ -32,7 +32,7 @@ pub enum SessionState {
 }
 
 /// Everything a driver needs to open a session.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionConfig {
     /// Directory the agent works in: a project folder or a worktree.

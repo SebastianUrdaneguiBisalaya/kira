@@ -8,12 +8,12 @@ use serde::{Deserialize, Serialize};
 use crate::{Error, Result, Storage};
 
 /// Identifier of a project.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(transparent)]
 pub struct ProjectId(pub String);
 
 /// A folder added to Kira.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Project {
     /// Identifier.

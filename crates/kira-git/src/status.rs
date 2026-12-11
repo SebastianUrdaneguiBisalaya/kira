@@ -17,7 +17,7 @@ const MAX_FILES: usize = 1000;
 const MAX_COUNTED_BYTES: u64 = 1024 * 1024;
 
 /// The state of a working tree.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct Status {
     /// Checked out branch, or `None` when on a detached commit.
     pub branch: Option<String>,
@@ -28,7 +28,7 @@ pub struct Status {
 }
 
 /// One uncommitted file.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct FileChange {
     /// Path from the top of the working tree.
@@ -44,7 +44,7 @@ pub struct FileChange {
 }
 
 /// What happened to a file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum ChangeKind {
     /// New and staged.

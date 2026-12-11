@@ -25,7 +25,7 @@ const REPOSITORY_FIELDS: &str = "nameWithOwner description url homepageUrl isPri
     issues(states: OPEN) { totalCount } pullRequests(states: OPEN) { totalCount }";
 
 /// A repository on GitHub.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", from = "RawRepository")]
 pub struct RemoteRepository {
     /// `owner/name`.
@@ -122,7 +122,7 @@ impl From<RawRepository> for RemoteRepository {
 }
 
 /// A commit as listed.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", from = "RawCommit")]
 pub struct CommitSummary {
     /// Full commit id.

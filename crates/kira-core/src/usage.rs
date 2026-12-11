@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Tokens, and cost when the provider reports it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Usage {
     /// Tokens sent to the model, excluding cached ones.

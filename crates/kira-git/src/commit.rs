@@ -10,7 +10,7 @@ use crate::{Error, Repository, Result, check_path, run::Run};
 const COMMIT_TIME_LIMIT: Duration = Duration::from_secs(10 * 60);
 
 /// What goes into a commit.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum Selection {
     /// Every change, including new files.

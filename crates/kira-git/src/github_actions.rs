@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::{Error, GitHub, Result};
 
 /// What an action applies to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum ItemKind {
     /// An issue.
@@ -27,7 +27,7 @@ impl ItemKind {
 }
 
 /// How the commits of a pull request are merged.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum MergeMethod {
     /// Keep every commit and add a merge commit.

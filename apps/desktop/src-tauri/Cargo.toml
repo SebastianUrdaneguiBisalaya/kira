@@ -14,4 +14,14 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build.workspace = true
 
 [dependencies]
+kira-claude.workspace = true
+kira-core.workspace = true
+kira-git.workspace = true
+kira-sessions.workspace = true
+kira-storage.workspace = true
+kira-terminal.workspace = true
+serde.workspace = true
 tauri.workspace = true
+tauri-plugin-dialog.workspace = true
+tokio = { workspace = true, features = ["macros", "signal", "sync", "time"] }
+ts-rs.workspace = true
