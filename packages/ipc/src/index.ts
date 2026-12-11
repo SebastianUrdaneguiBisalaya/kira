@@ -7,6 +7,7 @@ export { dialogs } from "./dialogs";
 export { editors } from "./editors";
 export { git } from "./git";
 export { github } from "./github";
+export { links } from "./links";
 export { notifications } from "./notifications";
 export { projects } from "./projects";
 export { confirmQuit, sessions } from "./sessions";

@@ -1,8 +1,8 @@
 import { sessions } from "@kira/ipc";
-import type { PermissionMode, ProjectId, SessionId, Workspace } from "@kira/ipc";
+import type { Effort, PermissionMode, ProjectId, SessionId, Workspace } from "@kira/ipc";
 
 import { useSessions } from "../sessions/store";
-import type { ModelChoice } from "./model-select";
+import type { ModelChoice } from "./model-menu";
 import { useChat } from "./store";
 
 /** What a new session needs, chosen in the message box before its first message. */
@@ -11,6 +11,7 @@ export interface NewSessionTarget {
   workspace: Workspace;
   choice: ModelChoice | null;
   mode: PermissionMode;
+  effort: Effort | null;
 }
 
 const slug = (text: string) =>
@@ -49,6 +50,7 @@ export async function sendMessage(
       provider: target.choice?.provider ?? null,
       model: target.choice?.model ?? null,
       permissionMode: target.mode,
+      effort: target.effort,
       worktreeBranch:
         target.workspace === "newWorktree" ? `kira/${base}-${Date.now().toString(36)}` : null,
     });

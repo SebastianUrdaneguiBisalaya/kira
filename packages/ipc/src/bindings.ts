@@ -208,6 +208,8 @@ export type PermissionDecision = "allow" | "allowAlways" | "deny";
 
 export type PermissionMode = "ask" | "acceptEdits" | "plan";
 
+export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
+
 export type SessionState = "working" | "waiting" | "done";
 
 export type Model = { 
