@@ -1,14 +1,17 @@
 //! Issues and pull requests, read through the user's `gh`.
 //!
-//! `gh` keeps its own sign-in; no token passes through here. Everything is
-//! read-only: Kira cannot merge, close or edit anything on GitHub.
+//! `gh` keeps its own sign-in; no token passes through here. Changes live in
+//! the actions module.
 
 use std::{env, path::PathBuf};
 
 use kira_core::{Page, page_size};
 use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 
-use crate::{Error, Repository, Result, run::Run};
+use crate::{
+    Error, Repository, Result,
+    run::{Output, Run},
+};
 
 /// Most entries reachable by paging; `gh` re-reads all previous ones.
 const MAX_LISTED: u32 = 1000;
@@ -19,7 +22,7 @@ const SIGN_IN_REQUIRED: i32 = 4;
 
 const ISSUE_FIELDS: &str = "number,title,state,author,labels,updatedAt,url";
 const PULL_REQUEST_FIELDS: &str =
-    "number,title,state,author,labels,updatedAt,url,isDraft,headRefName,baseRefName";
+    "number,title,state,author,labels,updatedAt,url,isDraft,headRefName,baseRefName,headRefOid";
 
 /// Which entries to list.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,6 +102,9 @@ pub struct PullRequest {
     pub head_ref_name: String,
     /// Branch they would be merged into.
     pub base_ref_name: String,
+    /// Latest commit of the changes. Merging requires it.
+    #[serde(rename(deserialize = "headRefOid"))]
+    pub head_commit: String,
 }
 
 /// A comment.
@@ -207,8 +213,8 @@ fn login<'de, D: Deserializer<'de>>(
 /// The GitHub repository behind a local one.
 #[derive(Clone, Debug)]
 pub struct GitHub {
-    program: PathBuf,
-    dir: PathBuf,
+    pub(crate) program: PathBuf,
+    pub(crate) dir: PathBuf,
 }
 
 impl Repository {
@@ -324,14 +330,21 @@ impl GitHub {
     }
 
     async fn query<T: DeserializeOwned>(&self, args: impl IntoIterator<Item = &str>) -> Result<T> {
-        let output = Run::gh(&self.program, &self.dir, args).output().await?;
+        let run = Run::gh(&self.program, &self.dir, args);
+        let output = self.execute(run).await?;
+        serde_json::from_slice(&output.stdout).map_err(|error| Error::Response(error.to_string()))
+    }
+
+    /// Runs `gh`, turning a failure into an error.
+    pub(crate) async fn execute(&self, run: Run) -> Result<Output> {
+        let output = run.output().await?;
         if output.code == Some(SIGN_IN_REQUIRED) {
             return Err(Error::NotSignedIn);
         }
         if !output.success {
             return Err(output.error());
         }
-        serde_json::from_slice(&output.stdout).map_err(|error| Error::Response(error.to_string()))
+        Ok(output)
     }
 }
 
@@ -367,7 +380,7 @@ mod tests {
             "author": {"id": "x", "login": "octo", "is_bot": false},
             "labels": [{"id": "l", "name": "bug", "color": "d73a4a"}],
             "updatedAt": "2026-12-11T05:01:50Z", "url": "https://github.com/o/r/pull/26",
-            "isDraft": false, "headRefName": "feat/x", "baseRefName": "main",
+            "isDraft": false, "headRefName": "feat/x", "baseRefName": "main", "headRefOid": "abc",
             "body": "text", "additions": 12, "deletions": 3,
             "comments": [{"author": null, "body": "hi", "createdAt": "2026-12-11T00:00:00Z"}],
             "statusCheckRollup": [
@@ -384,6 +397,7 @@ mod tests {
         assert_eq!(issue.author.as_deref(), Some("octo"));
         assert_eq!(issue.labels[0].name, "bug");
         assert_eq!(detail.pull_request.head_ref_name, "feat/x");
+        assert_eq!(detail.pull_request.head_commit, "abc");
         assert_eq!(detail.comments[0].author, None);
         let checks: Vec<_> = detail
             .checks

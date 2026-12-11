@@ -16,6 +16,14 @@ pub enum Error {
     #[error("GitHub CLI is not signed in: run `gh auth login` in a terminal")]
     NotSignedIn,
 
+    /// A title or comment was empty.
+    #[error("the text cannot be empty")]
+    EmptyText,
+
+    /// A merge was requested without the id of the reviewed commit.
+    #[error("`{0}` is not a commit id")]
+    InvalidCommit(String),
+
     /// `gh` answered something unreadable.
     #[error("could not read the response from gh: {0}")]
     Response(String),
