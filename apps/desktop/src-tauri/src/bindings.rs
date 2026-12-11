@@ -20,6 +20,8 @@ fn generate() -> String {
         crate::state::Feed,
         crate::commands::ProviderInfo,
         crate::commands::NewSessionRequest,
+        crate::commands::IssueSessionRequest,
+        crate::commands::IssueSession,
         crate::commands::GitHubTarget,
         crate::commands::MenuLabels,
         crate::commands::AvailableUpdate,

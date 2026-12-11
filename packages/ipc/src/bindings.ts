@@ -18,6 +18,19 @@ export type NewSessionRequest = { projectId: ProjectId, title: string, provider:
  */
 worktreeBranch: string | null, };
 
+export type IssueSessionRequest = { projectId: ProjectId, 
+/**
+ * An open issue of the project.
+ */
+number: number, provider: ProviderId, model: ModelId, permissionMode: PermissionMode, };
+
+export type IssueSession = { session: SessionRecord, 
+/**
+ * The issue, to show in the composer. It is not sent yet, so the user can
+ * edit it.
+ */
+firstMessage: string, };
+
 export type GitHubTarget = { "kind": "folder", path: string, } | { "kind": "remote", name: string, };
 
 export type MenuLabels = { about: string, hide: string, hideOthers: string, showAll: string, quit: string, edit: string, undo: string, redo: string, cut: string, copy: string, paste: string, selectAll: string, window: string, minimize: string, zoom: string, fullScreen: string, closeWindow: string, };

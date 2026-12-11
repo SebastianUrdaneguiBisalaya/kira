@@ -72,6 +72,14 @@ pub enum Error {
     #[error("the worktree has commits that are not on any branch")]
     UnreferencedCommits,
 
+    /// A branch for the issue already exists; it is never overwritten.
+    #[error("the branch `{0}` already exists")]
+    BranchExists(String),
+
+    /// Work can only start on an open issue.
+    #[error("issue #{0} is not open")]
+    IssueClosed(u64),
+
     /// The command took too long and was terminated.
     #[error("the command took too long")]
     Timeout,
