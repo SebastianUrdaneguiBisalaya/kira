@@ -79,8 +79,9 @@ export const sessions = {
   usage: (id: SessionId) => invoke<Usage>("session_usage", { id }),
   /** Uploads an image and returns the id to send it with. */
   attachImage: (bytes: Uint8Array) => invoke<number>("attach_image", bytes),
+  /** Resolves to the id the message was stored with. */
   send: (id: SessionId, text: string, images: number[] = []) =>
-    invoke<void>("send_message", { id, text, images }),
+    invoke<number>("send_message", { id, text, images }),
   /** Where the session can go back to, newest first. `null` without git: no undo. */
   restorePoints: (id: SessionId) => invoke<RestorePoint[] | null>("restore_points", { id }),
   /** Replaces the session's files. Ask the user to confirm first. */

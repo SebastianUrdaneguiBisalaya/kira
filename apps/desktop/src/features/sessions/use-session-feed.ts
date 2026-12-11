@@ -39,6 +39,8 @@ async function handle(message: Feed) {
     useSessions.getState().touch();
   } else if (message.type === "update" && message.update.change.kind === "event") {
     enqueueEvent(message.update.sessionId, message.update.change.event);
+  } else if (message.type === "update" && message.update.change.kind === "extensions") {
+    useChat.getState().setExtensions(message.update.sessionId, message.update.change.extensions);
   } else if (message.type === "update" && message.update.change.kind === "state") {
     useChat.getState().setState(message.update.sessionId, message.update.change.state);
     useSessions.getState().touch();

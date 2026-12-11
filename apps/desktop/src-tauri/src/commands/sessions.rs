@@ -401,13 +401,14 @@ pub(super) async fn attach_image(
     Ok(id)
 }
 
+/// Sends a message and returns the id the history stored it with.
 #[tauri::command]
 pub(super) async fn send_message(
     state: State<'_, AppState>,
     id: SessionId,
     text: String,
     images: Vec<u32>,
-) -> CommandResult<()> {
+) -> CommandResult<i64> {
     let attached = {
         let stored = lock(&state.images);
         images
@@ -423,10 +424,10 @@ pub(super) async fn send_message(
     };
     let prompt = Prompt::with_images(text, attached)?;
     // Saving the files runs git.
-    state.cancellable(state.sessions.send(&id, prompt)).await?;
+    let message = state.cancellable(state.sessions.send(&id, prompt)).await?;
     // Kept until now so a failed message can be retried.
     lock(&state.images).retain(|(image_id, _)| !images.contains(image_id));
-    Ok(())
+    Ok(message)
 }
 
 /// Where the session can go back to. `None` if its folder is not under git.

@@ -4,17 +4,21 @@ import { create } from "zustand";
 import { sessions } from "@kira/ipc";
 import type {
   AgentEvent,
+  ExtensionUse,
   PermissionRequest,
+  RestorePoint,
   SessionId,
   SessionState,
   StoredMessage,
   Subagent,
+  TurnExtensions,
   Usage,
 } from "@kira/ipc";
 
 /** One thing in the timeline. `key` is stable, so lists keep their rows while text streams in. */
 export type Item =
-  | { kind: "user"; key: string; text: string; images: number }
+  /** `messageId` is the id the history stored it with; `null` until the send answers. */
+  | { kind: "user"; key: string; text: string; images: number; messageId: number | null }
   | { kind: "assistant"; key: string; text: string; streaming: boolean }
   | { kind: "reasoning"; key: string; text: string; startedAt: number; seconds: number | null }
   | {
@@ -49,6 +53,10 @@ export interface Chat {
   permissions: PermissionRequest[];
   subagents: Subagent[];
   totals: Totals;
+  /** Skills and MCP tools each turn used, by the id of the message that started it. */
+  extensions: Record<number, ExtensionUse[]>;
+  /** The restore point saved before each message, by message id. `null` without git. */
+  points: Record<number, number> | null;
 }
 
 /** Messages per page of history. */
@@ -61,7 +69,7 @@ const nextKey = () => `item-${++counter}`;
 
 const fromStored = ({ id, message }: StoredMessage): Item =>
   message.role === "user"
-    ? { kind: "user", key: `stored-${id}`, text: message.text, images: 0 }
+    ? { kind: "user", key: `stored-${id}`, text: message.text, images: 0, messageId: id }
     : { kind: "assistant", key: `stored-${id}`, text: message.text, streaming: false };
 
 function totalsOf(usage: Usage): Totals {
@@ -73,6 +81,33 @@ function totalsOf(usage: Usage): Totals {
     window: null,
     context: 0,
   };
+}
+
+/** What the turns started by these stored messages used. */
+async function turnExtensions(
+  id: SessionId,
+  stored: StoredMessage[],
+): Promise<Record<number, ExtensionUse[]>> {
+  const ids = stored.filter((item) => item.message.role === "user").map((item) => item.id);
+  if (ids.length === 0) {
+    return {};
+  }
+  const turns = await sessions.extensions(id, ids);
+  return Object.fromEntries(turns.map((turn) => [turn.messageId, turn.uses]));
+}
+
+/** The restore point of each message; `null` when the session has no git. */
+function pointsOf(points: RestorePoint[] | null): Record<number, number> | null {
+  if (!points) {
+    return null;
+  }
+  const byMessage: Record<number, number> = {};
+  for (const point of points) {
+    if (point.messageId !== null) {
+      byMessage[point.messageId] = point.id;
+    }
+  }
+  return byMessage;
 }
 
 type Tool = Extract<Item, { kind: "tool" }>;
@@ -234,6 +269,12 @@ interface ChatState {
   setState: (id: SessionId, state: SessionState) => void;
   /** Shows the message the user just sent. */
   addUser: (id: SessionId, text: string, images: number) => void;
+  /** Ties the message just sent to the id the history gave it. */
+  attachMessage: (id: SessionId, messageId: number) => void;
+  /** Records what a turn used. */
+  setExtensions: (id: SessionId, turn: TurnExtensions) => void;
+  /** Reads the restore points again. */
+  loadPoints: (id: SessionId) => Promise<void>;
   /** Removes an approval the user answered. */
   answered: (id: SessionId, request: string) => void;
   /** Forgets the sessions that are done and not the one open, keeping the latest few. */
@@ -254,13 +295,15 @@ export const useChat = create<ChatState>()((set, get) => {
       if (get().chats[id]) {
         return;
       }
-      const [page, record, usage, permissions, running] = await Promise.all([
+      const [page, record, usage, permissions, running, points] = await Promise.all([
         sessions.messages(id, null, PAGE),
         sessions.get(id),
         sessions.usage(id),
         sessions.pendingPermissions(id),
         sessions.subagents(id),
+        sessions.restorePoints(id),
       ]);
+      const extensions = await turnExtensions(id, page.items);
       // Another call may have opened it while this one was reading.
       if (get().chats[id]) {
         return;
@@ -273,6 +316,8 @@ export const useChat = create<ChatState>()((set, get) => {
         permissions,
         subagents: running.map((item) => item.subagent),
         totals: totalsOf(usage),
+        extensions,
+        points: pointsOf(points),
       };
       set((state) => ({ chats: { ...state.chats, [id]: chat } }));
     },
@@ -285,8 +330,10 @@ export const useChat = create<ChatState>()((set, get) => {
       update(id, (current) => ({ ...current, loadingOlder: true }));
       try {
         const page = await sessions.messages(id, chat.older, PAGE);
+        const extensions = await turnExtensions(id, page.items);
         update(id, (current) => ({
           ...current,
+          extensions: { ...extensions, ...current.extensions },
           items: [...page.items.map(fromStored), ...current.items],
           older: page.next,
           loadingOlder: false,
@@ -304,8 +351,34 @@ export const useChat = create<ChatState>()((set, get) => {
     addUser: (id, text, images) =>
       update(id, (chat) => ({
         ...chat,
-        items: [...chat.items, { kind: "user", key: nextKey(), text, images }],
+        items: [...chat.items, { kind: "user", key: nextKey(), text, images, messageId: null }],
       })),
+
+    attachMessage: (id, messageId) =>
+      update(id, (chat) => {
+        // The message just sent is the last one of the user without an id.
+        const index = chat.items
+          .map((item) => item.kind === "user" && item.messageId === null)
+          .lastIndexOf(true);
+        const item = chat.items[index];
+        if (item?.kind !== "user") {
+          return chat;
+        }
+        const items = [...chat.items];
+        items[index] = { ...item, messageId };
+        return { ...chat, items };
+      }),
+
+    setExtensions: (id, turn) =>
+      update(id, (chat) => ({
+        ...chat,
+        extensions: { ...chat.extensions, [turn.messageId]: turn.uses },
+      })),
+
+    loadPoints: async (id) => {
+      const points = pointsOf(await sessions.restorePoints(id));
+      update(id, (chat) => ({ ...chat, points }));
+    },
 
     answered: (id, request) =>
       update(id, (chat) => ({
