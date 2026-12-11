@@ -77,6 +77,14 @@ impl AgentDriver for TestDriver {
         ProviderId::new("test")
     }
 
+    fn name(&self) -> String {
+        "Test".to_owned()
+    }
+
+    fn is_installed(&self) -> bool {
+        true
+    }
+
     fn capabilities(&self) -> Capabilities {
         Capabilities {
             permission_modes: vec![PermissionMode::Ask, PermissionMode::Plan],

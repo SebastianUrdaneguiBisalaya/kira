@@ -1,6 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 
 import type {
+  AgentCli,
   Feed,
   IssueSession,
   IssueSessionRequest,
@@ -30,6 +31,8 @@ import type {
 /** Agent sessions and what goes into their messages. */
 export const sessions = {
   providers: () => invoke<ProviderInfo[]>("providers"),
+  /** Every known agent CLI, whether it is installed and whether Kira supports it. */
+  agentClis: () => invoke<AgentCli[]>("agent_clis"),
   slashCommands: (provider: ProviderId, dir: string) =>
     invoke<SlashCommand[]>("slash_commands", { provider, dir }),
   searchFiles: (dir: string, query: string, limit: number) =>

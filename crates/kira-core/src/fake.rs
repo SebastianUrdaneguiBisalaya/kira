@@ -51,6 +51,14 @@ impl AgentDriver for FakeDriver {
         ProviderId::new("fake")
     }
 
+    fn name(&self) -> String {
+        "Fake".to_owned()
+    }
+
+    fn is_installed(&self) -> bool {
+        true
+    }
+
     fn capabilities(&self) -> Capabilities {
         Capabilities {
             resume: true,

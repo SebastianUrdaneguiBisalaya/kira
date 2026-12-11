@@ -60,6 +60,7 @@ fn generate() -> String {
         kira_storage::Locale,
         kira_storage::Settings,
         kira_system::Editor,
+        kira_system::AgentCli,
         kira_git::News,
         kira_git::FinishedChecks,
         kira_sessions::SessionUpdate,

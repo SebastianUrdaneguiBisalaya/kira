@@ -4,7 +4,7 @@ use std::{path::PathBuf, time::Duration};
 
 use kira_git::{News, Repository, Seen};
 use kira_storage::Settings;
-use kira_system::Editor;
+use kira_system::{AgentCli, Editor};
 use serde::Deserialize;
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 use tokio::time::MissedTickBehavior;
@@ -33,6 +33,23 @@ pub(super) async fn save_settings(
 #[tauri::command]
 pub(super) async fn list_editors() -> CommandResult<Vec<Editor>> {
     Ok(kira_system::editors())
+}
+
+/// Every known agent CLI, whether it is installed and whether Kira supports
+/// it. None is run.
+#[tauri::command]
+pub(super) async fn agent_clis(state: State<'_, AppState>) -> CommandResult<Vec<AgentCli>> {
+    let supported = state
+        .drivers
+        .iter()
+        .map(|driver| AgentCli {
+            id: driver.id().as_str().to_owned(),
+            name: driver.name(),
+            installed: driver.is_installed(),
+            supported: true,
+        })
+        .collect();
+    Ok(kira_system::agent_clis(supported))
 }
 
 #[tauri::command]
