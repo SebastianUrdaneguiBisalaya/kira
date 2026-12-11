@@ -3,9 +3,9 @@
 use std::path::PathBuf;
 
 use kira_core::{
-    Capabilities, Image, MAX_IMAGES, Model, ModelId, Page, PermissionDecision, PermissionId,
-    PermissionMode, PermissionRequest, Prompt, ProviderId, SessionId, SessionState, SlashCommand,
-    SubagentId, Usage,
+    Capabilities, Effort, Image, MAX_IMAGES, Model, ModelId, Page, PermissionDecision,
+    PermissionId, PermissionMode, PermissionRequest, Prompt, ProviderId, SessionId, SessionState,
+    SlashCommand, SubagentId, Usage,
 };
 use kira_git::{Removal, Repository};
 use kira_sessions::{RunningSubagent, Workspace};
@@ -70,6 +70,8 @@ pub(crate) struct NewSessionRequest {
     provider: Option<ProviderId>,
     model: Option<ModelId>,
     permission_mode: Option<PermissionMode>,
+    /// `None` leaves the provider's default.
+    effort: Option<Effort>,
     /// Work in a new worktree on this new branch instead of the project folder.
     worktree_branch: Option<String>,
 }
@@ -212,6 +214,7 @@ pub(super) async fn create_session(
             provider: choice.provider,
             model: choice.model,
             permission_mode: choice.permission_mode,
+            effort: request.effort,
             working_dir,
             branch,
         })
@@ -273,6 +276,7 @@ pub(super) async fn start_issue_session(
             provider: choice.provider,
             model: choice.model,
             permission_mode: choice.permission_mode,
+            effort: None,
             working_dir: path.clone(),
             branch: Some(work.branch.clone()),
         })
@@ -315,10 +319,11 @@ pub(super) async fn set_session_settings(
     id: SessionId,
     model: ModelId,
     permission_mode: PermissionMode,
+    effort: Option<Effort>,
 ) -> CommandResult<()> {
     Ok(state
         .sessions
-        .set_settings(&id, model, permission_mode)
+        .set_settings(&id, model, permission_mode, effort)
         .await?)
 }
 

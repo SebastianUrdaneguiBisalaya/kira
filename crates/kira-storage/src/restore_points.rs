@@ -145,6 +145,7 @@ mod tests {
                 provider: ProviderId::new("fake"),
                 model: ModelId::new("fake-model"),
                 permission_mode: PermissionMode::Ask,
+                effort: None,
                 working_dir: "/code".into(),
                 branch: None,
             })

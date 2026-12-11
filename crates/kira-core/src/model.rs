@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ModelId, PermissionMode};
+use crate::{Effort, ModelId, PermissionMode};
 
 /// A model the user can pick for a session.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -31,4 +31,6 @@ pub struct Capabilities {
     pub cost: bool,
     /// Permission modes the provider can enforce.
     pub permission_modes: Vec<PermissionMode>,
+    /// Levels of effort the provider accepts. Empty if it has no such setting.
+    pub efforts: Vec<Effort>,
 }

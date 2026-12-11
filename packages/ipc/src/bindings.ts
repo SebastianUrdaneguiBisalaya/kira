@@ -19,6 +19,10 @@ export type NewSessionRequest = { projectId: ProjectId, title: string,
  */
 provider: ProviderId | null, model: ModelId | null, permissionMode: PermissionMode | null, 
 /**
+ * `None` leaves the provider's default.
+ */
+effort: Effort | null, 
+/**
  * Work in a new worktree on this new branch instead of the project folder.
  */
 worktreeBranch: string | null, };
@@ -244,7 +248,11 @@ cost: boolean,
 /**
  * Permission modes the provider can enforce.
  */
-permission_modes: Array<PermissionMode>, };
+permission_modes: Array<PermissionMode>, 
+/**
+ * Levels of effort the provider accepts. Empty if it has no such setting.
+ */
+efforts: Array<Effort>, };
 
 export type SlashCommand = { 
 /**
@@ -355,6 +363,10 @@ model: ModelId,
  * How much the agent may do without asking.
  */
 permissionMode: PermissionMode, 
+/**
+ * How much it thinks; `None` leaves the provider's default.
+ */
+effort: Effort | null, 
 /**
  * Where it is in its lifecycle.
  */

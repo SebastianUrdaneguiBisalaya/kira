@@ -64,6 +64,12 @@ pub(super) async fn open_in_editor(editor: String, dir: PathBuf) -> CommandResul
     Ok(kira_system::open_in_editor(&editor, &dir)?)
 }
 
+/// Opens a link of the agent's text in the system browser.
+#[tauri::command]
+pub(super) async fn open_link(url: String) -> CommandResult<()> {
+    Ok(kira_system::open_link(&url)?)
+}
+
 #[tauri::command]
 pub(super) async fn open_notification_settings() -> CommandResult<()> {
     Ok(kira_system::open_notification_settings()?)

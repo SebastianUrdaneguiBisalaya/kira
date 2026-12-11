@@ -55,6 +55,7 @@ impl FakeCli {
             working_dir: self.dir.clone(),
             model: ModelId::new("haiku"),
             permission_mode: PermissionMode::Ask,
+            effort: None,
         }
     }
 

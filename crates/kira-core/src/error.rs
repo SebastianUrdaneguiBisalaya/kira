@@ -31,6 +31,10 @@ pub enum Error {
     #[error("permission mode {0:?} is not supported by this provider")]
     UnsupportedPermissionMode(PermissionMode),
 
+    /// The provider does not support the requested effort.
+    #[error("this provider does not support that effort")]
+    UnsupportedEffort,
+
     /// The provider cannot continue earlier conversations.
     #[error("this provider cannot resume sessions")]
     ResumeUnsupported,
