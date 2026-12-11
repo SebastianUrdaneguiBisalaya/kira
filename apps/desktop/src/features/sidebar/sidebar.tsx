@@ -9,6 +9,7 @@ import { useText } from "../preferences/store";
 import { addProject } from "../projects/add-project";
 import { Profile } from "./profile";
 import { SessionList } from "./session-list";
+import { SkeletonRows } from "./skeleton-rows";
 import { useSidebar } from "./store";
 import { Toolbar } from "./toolbar";
 import { useSidebarData } from "./use-sidebar-data";
@@ -49,7 +50,9 @@ export function Sidebar() {
           <ShortcutHint action="openPalette" />
         </TooltipContent>
       </Tooltip>
-      {empty ? (
+      {!loaded ? (
+        <SkeletonRows count={6} />
+      ) : empty ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center text-muted-foreground">
           <p>{empty}</p>
           {allProjects.length === 0 && (

@@ -20,6 +20,7 @@ import {
 
 import { useText } from "../preferences/store";
 import { useSessions } from "../sessions/store";
+import { SkeletonRows } from "../sidebar/skeleton-rows";
 import { StateDot } from "../sidebar/state-dot";
 import { useSidebar } from "../sidebar/store";
 import { usePalette } from "./store";
@@ -46,7 +47,7 @@ function Body() {
       sessions.list({ query: searched === "" ? null : searched, after, limit: PAGE }),
     [searched],
   );
-  const { items, hasMore, loadMore } = usePagedList(fetchPage);
+  const { items, loaded, hasMore, loadMore } = usePagedList(fetchPage);
   useLoadNearEnd(listRef, hasMore, loadMore);
 
   const projectNames = new Map(projects.map((project) => [project.id, project.name]));
@@ -80,7 +81,8 @@ function Body() {
       <CommandInput value={query} onValueChange={setQuery} placeholder={t("palette.placeholder")} />
       <CommandList ref={listRef}>
         <CommandEmpty>{t("palette.empty")}</CommandEmpty>
-        {items.length > 0 && (
+        {!loaded && <SkeletonRows count={3} />}
+        {loaded && items.length > 0 && (
           <CommandGroup heading={t("palette.sessions")}>
             {items.map((session) => (
               <CommandItem
