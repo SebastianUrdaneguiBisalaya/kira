@@ -18,12 +18,17 @@ pub struct PermissionRequest {
     pub detail: String,
 }
 
-/// The user's answer. It applies to that one request only.
+/// The user's answer. `Allow` and `Deny` apply to that one request only.
+///
+/// Drivers only ever receive `Allow` and `Deny`: the session manager turns `AllowAlways` into
+/// `Allow` and remembers it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum PermissionDecision {
     /// Do it.
     Allow,
+    /// Do it, and do not ask again for this tool in this session, until Kira quits.
+    AllowAlways,
     /// Do not do it. The agent is told and continues.
     Deny,
 }

@@ -1,6 +1,7 @@
 //! In-memory side of one session: its running agent and what it is doing.
 
 use std::{
+    collections::HashSet,
     path::PathBuf,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
@@ -10,8 +11,8 @@ use std::{
 };
 
 use kira_core::{
-    AgentEvent, ExtensionUse, PermissionId, PermissionRequest, SessionHandle, SessionId,
-    SessionState, Subagent, ToolKind,
+    AgentEvent, ExtensionUse, PermissionDecision, PermissionId, PermissionRequest, SessionHandle,
+    SessionId, SessionState, Subagent, SubagentId, ToolKind,
 };
 use kira_storage::{MAX_EXTENSIONS, ProjectId, SessionRecord, TurnExtensions};
 use tokio::{sync::mpsc, time::sleep_until};
@@ -25,6 +26,9 @@ pub(crate) struct Slot {
     /// `None` while no agent is running.
     pub(crate) connection: tokio::sync::Mutex<Option<Connection>>,
     activity: Mutex<Activity>,
+    /// Tools the user allowed for the rest of the session. Kept when the agent restarts, and
+    /// forgotten when Kira quits.
+    always_allowed: Mutex<HashSet<String>>,
     /// Tells apart the current connection from earlier ones.
     generation: AtomicU64,
 }
@@ -56,6 +60,7 @@ impl Slot {
                 permissions: Vec::new(),
                 turn: None,
             }),
+            always_allowed: Mutex::new(HashSet::new()),
             generation: AtomicU64::new(0),
         }
     }
@@ -136,6 +141,38 @@ impl Slot {
             .collect()
     }
 
+    /// The pending request with this id, if it is still waiting.
+    pub(crate) fn pending_permission(&self, id: &PermissionId) -> Option<PermissionRequest> {
+        self.activity()
+            .permissions
+            .iter()
+            .find(|(request, _)| &request.id == id)
+            .map(|(request, _)| request.clone())
+    }
+
+    /// From now on, requests for `tool` are answered with an allow.
+    pub(crate) fn allow_always(&self, tool: String) {
+        self.always_allowed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(tool);
+    }
+
+    pub(crate) fn is_always_allowed(&self, tool: &str) -> bool {
+        self.always_allowed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(tool)
+    }
+
+    /// Whether a subagent is running in this session.
+    pub(crate) fn has_subagent(&self, id: &SubagentId) -> bool {
+        self.activity()
+            .subagents
+            .iter()
+            .any(|(subagent, _)| &subagent.id == id)
+    }
+
     /// Removes a pending request. `false` if it was not there.
     pub(crate) fn take_permission(&self, id: &PermissionId) -> bool {
         let mut activity = self.activity();
@@ -207,6 +244,10 @@ pub(crate) async fn listen(
         if !slot.is_current(generation) {
             return;
         }
+        // The user already said yes to this tool for the session: nobody is asked.
+        if answered_by_rule(&slot, &event).await {
+            continue;
+        }
         if let Err(error) = apply(&shared, &slot, &event).await {
             let message = format!("Could not save the session: {error}");
             shared.publish(
@@ -232,6 +273,24 @@ pub(crate) async fn listen(
         // Nobody to report a failure to; storage settles states on restart.
         let _ = shared.set_state(&slot, SessionState::Done).await;
     }
+}
+
+/// Allows a request for a tool the user allowed for the session. `true` if it did.
+async fn answered_by_rule(slot: &Slot, event: &AgentEvent) -> bool {
+    let AgentEvent::PermissionRequested { request } = event else {
+        return false;
+    };
+    if !slot.is_always_allowed(&request.tool) {
+        return false;
+    }
+    let Some(handle) = slot.handle().await else {
+        return false;
+    };
+    // If the agent is gone the request is gone with it, so the failure is not reported.
+    handle
+        .respond(&request.id, PermissionDecision::Allow)
+        .await
+        .is_ok()
 }
 
 async fn apply(shared: &Shared, slot: &Slot, event: &AgentEvent) -> Result<()> {

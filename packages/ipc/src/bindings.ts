@@ -196,7 +196,7 @@ summary: string,
  */
 detail: string, };
 
-export type PermissionDecision = "allow" | "deny";
+export type PermissionDecision = "allow" | "allowAlways" | "deny";
 
 export type PermissionMode = "ask" | "acceptEdits" | "plan";
 
@@ -221,6 +221,10 @@ resume: boolean,
  * The agent spawns subagents and reports them.
  */
 subagents: boolean, 
+/**
+ * One running subagent can be stopped without ending the session.
+ */
+stop_subagents: boolean, 
 /**
  * Messages can carry images.
  */

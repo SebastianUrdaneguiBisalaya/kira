@@ -7,7 +7,7 @@ use std::{path::Path, process::Stdio, time::Duration};
 
 use kira_core::{
     AgentEvent, AgentSession, DriverFuture, EVENT_BUFFER, Error, PermissionDecision, PermissionId,
-    Prompt, Result, SessionHandle,
+    Prompt, Result, SessionHandle, SubagentId,
 };
 use serde_json::json;
 use tokio::{
@@ -135,7 +135,10 @@ impl SessionHandle for Handle {
                 .remove(request.as_str())
                 .ok_or(Error::UnknownPermissionRequest)?;
             let answer = match decision {
-                PermissionDecision::Allow => json!({ "behavior": "allow", "updatedInput": input }),
+                // The session manager has already turned "always" into a plain allow.
+                PermissionDecision::Allow | PermissionDecision::AllowAlways => {
+                    json!({ "behavior": "allow", "updatedInput": input })
+                }
                 PermissionDecision::Deny => {
                     json!({ "behavior": "deny", "message": "The user denied this action." })
                 }
@@ -147,6 +150,17 @@ impl SessionHandle for Handle {
                     "request_id": request.as_str(),
                     "response": answer,
                 },
+            }))
+            .await
+        })
+    }
+
+    fn stop_subagent<'a>(&'a self, id: &'a SubagentId) -> DriverFuture<'a, ()> {
+        Box::pin(async move {
+            self.write(json!({
+                "type": "control_request",
+                "request_id": format!("kira-stop-{}", id.as_str()),
+                "request": { "subtype": "stop_task", "task_id": id.as_str() },
             }))
             .await
         })

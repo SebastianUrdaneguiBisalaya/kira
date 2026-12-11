@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use kira_core::{
     Capabilities, Image, MAX_IMAGES, Model, ModelId, Page, PermissionDecision, PermissionId,
     PermissionMode, PermissionRequest, Prompt, ProviderId, SessionId, SessionState, SlashCommand,
-    Usage,
+    SubagentId, Usage,
 };
 use kira_git::{Removal, Repository};
 use kira_sessions::{RunningSubagent, Workspace};
@@ -443,6 +443,15 @@ pub(super) async fn respond_permission(
     decision: PermissionDecision,
 ) -> CommandResult<()> {
     Ok(state.sessions.respond(&id, &request, decision).await?)
+}
+
+#[tauri::command]
+pub(super) async fn stop_subagent(
+    state: State<'_, AppState>,
+    id: SessionId,
+    subagent: SubagentId,
+) -> CommandResult<()> {
+    Ok(state.sessions.stop_subagent(&id, &subagent).await?)
 }
 
 #[tauri::command]

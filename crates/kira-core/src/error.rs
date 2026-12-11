@@ -55,6 +55,10 @@ pub enum Error {
     #[error("this permission request is no longer pending")]
     UnknownPermissionRequest,
 
+    /// The provider cannot stop one subagent.
+    #[error("this provider cannot stop a single subagent")]
+    StopSubagentUnsupported,
+
     /// The session was stopped or its process exited.
     #[error("the session is closed")]
     SessionClosed,

@@ -17,6 +17,7 @@ use tokio::sync::{broadcast, mpsc};
 
 type Events = Arc<Mutex<Option<mpsc::Sender<AgentEvent>>>>;
 type Answers = Arc<Mutex<Vec<(PermissionId, PermissionDecision)>>>;
+type Stopped = Arc<Mutex<Vec<SubagentId>>>;
 
 /// One agent the driver started.
 #[derive(Clone)]
@@ -26,6 +27,8 @@ struct Agent {
     resumed_with: Option<ResumeToken>,
     /// Permission answers it received.
     answers: Answers,
+    /// Subagents it was asked to stop.
+    stopped: Stopped,
 }
 
 impl Agent {
@@ -57,15 +60,18 @@ impl TestDriver {
         let (sender, events) = mpsc::channel(16);
         let shared: Events = Arc::new(Mutex::new(Some(sender)));
         let answers = Answers::default();
+        let stopped = Stopped::default();
         self.agents.lock().expect("lock").push(Agent {
             events: Arc::clone(&shared),
             resumed_with,
             answers: Arc::clone(&answers),
+            stopped: Arc::clone(&stopped),
         });
         AgentSession {
             handle: Box::new(TestHandle {
                 events: shared,
                 answers,
+                stopped,
             }),
             events,
         }
@@ -108,6 +114,7 @@ impl AgentDriver for TestDriver {
 struct TestHandle {
     events: Events,
     answers: Answers,
+    stopped: Stopped,
 }
 
 impl SessionHandle for TestHandle {
@@ -128,6 +135,13 @@ impl SessionHandle for TestHandle {
         Box::pin(async move {
             let answer = (request.clone(), decision);
             self.answers.lock().expect("lock").push(answer);
+            Ok(())
+        })
+    }
+
+    fn stop_subagent<'a>(&'a self, id: &'a SubagentId) -> DriverFuture<'a, ()> {
+        Box::pin(async move {
+            self.stopped.lock().expect("lock").push(id.clone());
             Ok(())
         })
     }
@@ -314,6 +328,21 @@ async fn tracks_subagents_until_they_finish() {
     assert_eq!(running.len(), 1);
     assert_eq!(running[0].subagent, subagent);
 
+    app.manager
+        .stop_subagent(&id, &subagent.id)
+        .await
+        .expect("stops it");
+    assert_eq!(
+        *app.driver.agent(0).stopped.lock().expect("lock"),
+        std::slice::from_ref(&subagent.id)
+    );
+    assert!(
+        app.manager
+            .stop_subagent(&id, &SubagentId::new("other"))
+            .await
+            .is_err()
+    );
+
     let finished = AgentEvent::SubagentFinished { id: subagent.id };
     app.driver.agent(0).emit(finished.clone()).await;
     app.wait_for(&id, event(finished)).await;
@@ -442,6 +471,41 @@ async fn waits_for_the_user_and_delivers_the_answer_once() {
         *app.driver.agent(0).answers.lock().expect("lock"),
         [(r1, PermissionDecision::Deny)]
     );
+}
+
+#[tokio::test]
+async fn allowing_a_tool_always_stops_asking_for_it() {
+    let mut app = App::new().await;
+    let id = blocked_session(&mut app).await;
+    let r1 = PermissionId::new("r1");
+    app.manager
+        .respond(&id, &r1, PermissionDecision::AllowAlways)
+        .await
+        .expect("answers");
+    // The agent is told a plain allow.
+    assert_eq!(
+        *app.driver.agent(0).answers.lock().expect("lock"),
+        [(r1, PermissionDecision::Allow)]
+    );
+
+    // The same tool again: answered without asking.
+    let again = AgentEvent::PermissionRequested {
+        request: request("r2"),
+    };
+    app.driver.agent(0).emit(again).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while app.driver.agent(0).answers.lock().expect("lock").len() < 2 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("answered by itself");
+    assert_eq!(
+        app.driver.agent(0).answers.lock().expect("lock")[1],
+        (PermissionId::new("r2"), PermissionDecision::Allow)
+    );
+    assert!(app.manager.pending_permissions(&id).is_empty());
+    assert_eq!(app.state(&id).await, SessionState::Working);
 }
 
 #[tokio::test]

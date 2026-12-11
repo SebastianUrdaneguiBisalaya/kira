@@ -21,6 +21,8 @@ pub struct Capabilities {
     pub resume: bool,
     /// The agent spawns subagents and reports them.
     pub subagents: bool,
+    /// One running subagent can be stopped without ending the session.
+    pub stop_subagents: bool,
     /// Messages can carry images.
     pub images: bool,
     /// The agent offers commands the user can call with `/`.
