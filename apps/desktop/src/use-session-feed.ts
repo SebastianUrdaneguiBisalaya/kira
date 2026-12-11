@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { confirmQuit, dialogs, notifications, sessions, settings } from "@kira/ipc";
 import type { Feed, SessionId, SessionState } from "@kira/ipc";
 
-// Texts are translated once packages/i18n exists.
+import { text } from "./preferences";
 
 /** Tells the user, who is looking elsewhere, that a session needs them. */
 async function notify(id: SessionId, state: SessionState) {
@@ -11,13 +11,16 @@ async function notify(id: SessionId, state: SessionState) {
     return;
   }
   const { title } = await sessions.get(id);
-  notifications.show(title, state === "waiting" ? "Waiting for your approval" : "Finished");
+  notifications.show(
+    title,
+    text(state === "waiting" ? "notification.waiting" : "notification.finished"),
+  );
 }
 
 /** Asks before quitting would interrupt an agent. */
 async function confirmInterrupting(activeSessions: number) {
-  const question = `Sessions still working: ${activeSessions}. Quit anyway?`;
-  if (await dialogs.confirm(question, "Quit Kira")) {
+  const question = text("quit.question", { count: activeSessions });
+  if (await dialogs.confirm(question, text("quit.title"))) {
     await confirmQuit();
   }
 }

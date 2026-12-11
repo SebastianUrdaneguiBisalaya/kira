@@ -12,6 +12,8 @@ mod voice;
 
 use tauri::{AppHandle, ipc::Invoke};
 
+#[cfg(any(test, target_os = "macos"))]
+pub(crate) use desktop::MenuLabels;
 // Named by the type export.
 #[cfg(test)]
 pub(crate) use github::GitHubTarget;
@@ -36,6 +38,7 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         desktop::open_notification_settings,
         desktop::watch_github,
         desktop::unwatch_github,
+        desktop::set_menu_labels,
         updates::check_for_update,
         updates::install_update,
         voice::voice_model_status,

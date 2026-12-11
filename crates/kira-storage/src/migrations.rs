@@ -56,6 +56,9 @@ const MIGRATIONS: &[&str] = &[
         github_check    INTEGER NOT NULL,
         editor          TEXT
     );",
+    // 4: appearance and language. No locale means the system's.
+    "ALTER TABLE settings ADD COLUMN theme TEXT NOT NULL DEFAULT 'dark';
+    ALTER TABLE settings ADD COLUMN locale TEXT;",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.

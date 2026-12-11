@@ -25,7 +25,7 @@ pub use error::{Error, Result};
 pub use messages::StoredMessage;
 pub use projects::{Project, ProjectId};
 pub use sessions::{NewSession, SessionCursor, SessionFilter, SessionRecord};
-pub use settings::Settings;
+pub use settings::{Locale, Settings, Theme};
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 

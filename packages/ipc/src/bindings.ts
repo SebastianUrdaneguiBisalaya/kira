@@ -20,6 +20,8 @@ worktreeBranch: string | null, };
 
 export type GitHubTarget = { "kind": "folder", path: string, } | { "kind": "remote", name: string, };
 
+export type MenuLabels = { about: string, hide: string, hideOthers: string, showAll: string, quit: string, edit: string, undo: string, redo: string, cut: string, copy: string, paste: string, selectAll: string, window: string, minimize: string, zoom: string, fullScreen: string, closeWindow: string, };
+
 export type AvailableUpdate = { version: string, currentVersion: string, 
 /**
  * What changed, in Markdown.
@@ -337,6 +339,10 @@ message: Message,
  */
 createdAt: number, };
 
+export type Theme = "light" | "dark";
+
+export type Locale = "en" | "es";
+
 export type Settings = { 
 /**
  * Notify when a session finishes or needs approval, and about new issues
@@ -350,7 +356,15 @@ githubCheck: boolean,
 /**
  * Editor to open projects in, if one was chosen.
  */
-editor: string | null, };
+editor: string | null, 
+/**
+ * Colors of the interface.
+ */
+theme: Theme, 
+/**
+ * Chosen language. `None` follows the system.
+ */
+locale: Locale | null, };
 
 export type Editor = { 
 /**

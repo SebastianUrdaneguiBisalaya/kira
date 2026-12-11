@@ -123,6 +123,7 @@ All business logic lives in Rust crates that know nothing about the UI. Provider
 | `apps/desktop` | React interface and Tauri shell |
 | `packages/ui` | Shared components and theme |
 | `packages/ipc` | Typed bridge between the interface and Rust |
+| `packages/i18n` | English and Spanish translations |
 | `crates/kira-core` | Shared types and the agent driver trait |
 | `crates/kira-claude` | Claude Code driver |
 | `crates/kira-sessions` | Concurrent session manager |
