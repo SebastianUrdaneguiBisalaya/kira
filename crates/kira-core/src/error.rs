@@ -35,6 +35,22 @@ pub enum Error {
     #[error("this provider cannot resume sessions")]
     ResumeUnsupported,
 
+    /// The file is not an image the agent can read.
+    #[error("only PNG, JPEG, GIF and WebP images are supported")]
+    UnsupportedImage,
+
+    /// The image exceeds [`MAX_IMAGE_BYTES`](crate::MAX_IMAGE_BYTES).
+    #[error("the image is larger than 5 MB")]
+    ImageTooLarge,
+
+    /// More than [`MAX_IMAGES`](crate::MAX_IMAGES) in one message.
+    #[error("too many images in one message")]
+    TooManyImages,
+
+    /// The provider only accepts text.
+    #[error("this provider does not accept images")]
+    ImagesUnsupported,
+
     /// The request was already answered, withdrawn, or never existed.
     #[error("this permission request is no longer pending")]
     UnknownPermissionRequest,

@@ -17,7 +17,8 @@ use std::{
 
 use kira_core::{
     AgentDriver, AgentEvent, Message, ModelId, PermissionDecision, PermissionId, PermissionMode,
-    PermissionRequest, ProviderId, Role, SessionConfig, SessionHandle, SessionId, SessionState,
+    PermissionRequest, Prompt, ProviderId, Role, SessionConfig, SessionHandle, SessionId,
+    SessionState,
 };
 use kira_storage::{NewSession, ProjectId, SessionRecord, Storage};
 use tokio::{sync::broadcast, task::JoinSet};
@@ -123,8 +124,11 @@ impl SessionManager {
     ///
     /// Fails if the session does not exist, the agent cannot be started or
     /// reached, or the app is quitting.
-    pub async fn send(&self, id: &SessionId, text: String) -> Result<()> {
+    pub async fn send(&self, id: &SessionId, prompt: Prompt) -> Result<()> {
         let record = self.shared.storage.session(id.clone()).await?;
+        if !prompt.images().is_empty() && !self.driver(&record.provider)?.capabilities().images {
+            return Err(kira_core::Error::ImagesUnsupported.into());
+        }
         let slot = self.slot(&record)?;
         let handle = self.connect(&slot, &record).await?;
 
@@ -134,13 +138,13 @@ impl SessionManager {
                 id.clone(),
                 Message {
                     role: Role::User,
-                    text: text.clone(),
+                    text: history_text(&prompt),
                 },
             )
             .await?;
         // Before sending, so that a fast reply cannot be overwritten by it.
         self.shared.set_state(&slot, SessionState::Working).await?;
-        if let Err(error) = handle.send(&text).await {
+        if let Err(error) = handle.send(&prompt).await {
             self.shared.set_state(&slot, SessionState::Done).await?;
             return Err(error.into());
         }
@@ -353,6 +357,21 @@ impl SessionManager {
         ));
         Ok(handle)
     }
+}
+
+/// The message as saved. Images are not stored, only that they were there.
+fn history_text(prompt: &Prompt) -> String {
+    let mut text = prompt.text.clone();
+    for number in 1..=prompt.images().len() {
+        let marker = format!("[Image #{number}]");
+        if !text.contains(&marker) {
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            text.push_str(&marker);
+        }
+    }
+    text
 }
 
 async fn stop_slot(shared: &Shared, slot: &Slot) -> Result<()> {

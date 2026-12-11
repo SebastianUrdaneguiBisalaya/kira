@@ -23,6 +23,8 @@ pub struct Capabilities {
     pub subagents: bool,
     /// Messages can carry images.
     pub images: bool,
+    /// The agent offers commands the user can call with `/`.
+    pub commands: bool,
     /// Usage events include a monetary cost.
     pub cost: bool,
     /// Permission modes the provider can enforce.

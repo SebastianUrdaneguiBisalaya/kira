@@ -8,7 +8,7 @@ use tokio::sync::mpsc;
 
 use crate::{
     AgentDriver, AgentEvent, AgentSession, Capabilities, DriverFuture, EVENT_BUFFER, Error,
-    Message, Model, ModelId, PermissionDecision, PermissionId, PermissionMode, ProviderId,
+    Message, Model, ModelId, PermissionDecision, PermissionId, PermissionMode, Prompt, ProviderId,
     ResumeToken, Role, SessionConfig, SessionHandle,
 };
 
@@ -92,13 +92,13 @@ impl FakeHandle {
 }
 
 impl SessionHandle for FakeHandle {
-    fn send<'a>(&'a self, text: &'a str) -> DriverFuture<'a, ()> {
+    fn send<'a>(&'a self, prompt: &'a Prompt) -> DriverFuture<'a, ()> {
         Box::pin(async move {
             let sender = self.sender().ok_or(Error::SessionClosed)?;
             let reply = AgentEvent::Message {
                 message: Message {
                     role: Role::Assistant,
-                    text: text.to_owned(),
+                    text: prompt.text.clone(),
                 },
             };
             for event in [reply, AgentEvent::TurnCompleted] {
@@ -148,7 +148,11 @@ mod tests {
             session.events.recv().await,
             Some(AgentEvent::Started { .. })
         ));
-        session.handle.send("hello").await.expect("message is sent");
+        session
+            .handle
+            .send(&"hello".into())
+            .await
+            .expect("message is sent");
         assert!(matches!(
             session.events.recv().await,
             Some(AgentEvent::Message { message }) if message.text == "hello"
@@ -159,7 +163,7 @@ mod tests {
         session.handle.stop().await.expect("stopping twice is fine");
         assert_eq!(session.events.recv().await, None);
         assert!(matches!(
-            session.handle.send("late").await,
+            session.handle.send(&"late".into()).await,
             Err(Error::SessionClosed)
         ));
     }

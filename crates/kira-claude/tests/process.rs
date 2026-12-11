@@ -6,7 +6,8 @@ use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, time::Duration};
 
 use kira_claude::ClaudeDriver;
 use kira_core::{
-    AgentDriver, AgentEvent, Error, ModelId, PermissionDecision, PermissionMode, SessionConfig,
+    AgentDriver, AgentEvent, Error, Image, ModelId, PermissionDecision, PermissionMode, Prompt,
+    SessionConfig,
 };
 
 /// Starts a long-lived grandchild, like a dev server run by the agent.
@@ -77,7 +78,7 @@ async fn assert_dies(pid: libc::pid_t) {
 async fn stopping_ends_the_whole_process_tree() {
     let cli = FakeCli::new("stop", 0, SESSION);
     let mut session = cli.driver().start(cli.config()).await.expect("starts");
-    session.handle.send("hi").await.expect("sends");
+    session.handle.send(&"hi".into()).await.expect("sends");
 
     assert!(matches!(
         session.events.recv().await,
@@ -89,7 +90,7 @@ async fn stopping_ends_the_whole_process_tree() {
     assert_dies(cli.grandchild()).await;
     assert_eq!(session.events.recv().await, None);
     assert!(matches!(
-        session.handle.send("late").await,
+        session.handle.send(&"late".into()).await,
         Err(Error::SessionClosed)
     ));
 }
@@ -98,7 +99,7 @@ async fn stopping_ends_the_whole_process_tree() {
 async fn dropping_the_handle_ends_the_whole_process_tree() {
     let cli = FakeCli::new("drop", 0, SESSION);
     let mut session = cli.driver().start(cli.config()).await.expect("starts");
-    session.handle.send("hi").await.expect("sends");
+    session.handle.send(&"hi".into()).await.expect("sends");
     session.events.recv().await.expect("the script is running");
 
     drop(session.handle);
@@ -130,7 +131,7 @@ read -r end
 async fn answer_with(name: &str, decision: PermissionDecision) -> String {
     let cli = FakeCli::new(name, 0, ASKS);
     let mut session = cli.driver().start(cli.config()).await.expect("starts");
-    session.handle.send("go").await.expect("sends");
+    session.handle.send(&"go".into()).await.expect("sends");
     let Some(AgentEvent::PermissionRequested { request }) = session.events.recv().await else {
         panic!("expected a permission request");
     };
@@ -167,6 +168,47 @@ async fn denying_never_sends_an_approval() {
 }
 
 #[tokio::test]
+async fn sends_images_inside_the_message() {
+    let cli = FakeCli::new(
+        "images",
+        0,
+        r#"read -r message; printf '%s' "$message" > message.json; echo '{"type":"result","subtype":"success"}'; read -r end"#,
+    );
+    let mut session = cli.driver().start(cli.config()).await.expect("starts");
+    let image = Image::new(b"GIF89a".to_vec()).expect("image");
+    let prompt = Prompt::with_images("", vec![image]).expect("prompt");
+
+    session.handle.send(&prompt).await.expect("sends");
+    assert_eq!(session.events.recv().await, Some(AgentEvent::TurnCompleted));
+
+    let sent = fs::read_to_string(cli.dir.join("message.json")).expect("message");
+    assert!(sent.contains(r#""media_type":"image/gif""#), "{sent}");
+    assert!(sent.contains(r#""data":"R0lGODlh""#), "{sent}");
+    assert!(!sent.contains(r#""type":"text""#), "{sent}");
+    session.handle.stop().await.expect("stops");
+}
+
+#[tokio::test]
+async fn lists_commands_without_sending_a_message() {
+    let cli = FakeCli::new(
+        "commands",
+        0,
+        r#"read -r request; printf '%s' "$request" > request.json
+echo '{"type":"system","subtype":"hook"}'
+echo '{"type":"control_response","response":{"subtype":"success","request_id":"kira-commands","response":{"account":{"email":"x"},"commands":[{"name":"review","description":"Review changes","argumentHint":"[file]"}]}}}'
+read -r end"#,
+    );
+
+    let commands = cli.driver().commands(&cli.dir).await.expect("lists");
+
+    assert_eq!(commands.len(), 1);
+    assert_eq!(commands[0].name, "review");
+    assert_eq!(commands[0].argument_hint, "[file]");
+    let request = fs::read_to_string(cli.dir.join("request.json")).expect("request");
+    assert!(request.contains("initialize"), "{request}");
+}
+
+#[tokio::test]
 async fn reports_a_signed_out_cli() {
     let cli = FakeCli::new("signed-out", 1, "");
 
@@ -186,7 +228,7 @@ async fn talks_to_the_real_cli() {
     let mut session = driver.start(cli.config()).await.expect("starts");
     session
         .handle
-        .send("Reply with the single word: ready")
+        .send(&"Reply with the single word: ready".into())
         .await
         .expect("sends");
 

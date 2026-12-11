@@ -1,12 +1,12 @@
 //! The contract between Kira and an agent provider.
 
-use std::{future::Future, pin::Pin};
+use std::{future::Future, path::Path, pin::Pin};
 
 use tokio::sync::mpsc;
 
 use crate::{
-    AgentEvent, Capabilities, Model, PermissionDecision, PermissionId, ProviderId, Result,
-    ResumeToken, SessionConfig,
+    AgentEvent, Capabilities, Model, PermissionDecision, PermissionId, Prompt, ProviderId, Result,
+    ResumeToken, SessionConfig, SlashCommand,
 };
 
 /// Capacity of a session's event channel. It is bounded so that a slow reader
@@ -36,7 +36,7 @@ pub trait SessionHandle: Send + Sync {
     ///
     /// [`Error::SessionClosed`](crate::Error::SessionClosed) if the session
     /// was stopped, or an I/O error if the agent cannot be reached.
-    fn send<'a>(&'a self, text: &'a str) -> DriverFuture<'a, ()>;
+    fn send<'a>(&'a self, prompt: &'a Prompt) -> DriverFuture<'a, ()>;
 
     /// Answers an [`AgentEvent::PermissionRequested`]. A denied action is
     /// never executed.
@@ -74,6 +74,17 @@ pub trait AgentDriver: Send + Sync {
     ///
     /// Fails if the provider is not installed or cannot be queried.
     fn models(&self) -> DriverFuture<'_, Vec<Model>>;
+
+    /// Commands and skills available in a folder. Empty for providers
+    /// without them.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the provider is not installed or does not answer.
+    fn commands<'a>(&'a self, working_dir: &'a Path) -> DriverFuture<'a, Vec<SlashCommand>> {
+        let _ = working_dir;
+        Box::pin(async { Ok(Vec::new()) })
+    }
 
     /// Opens a new session.
     ///

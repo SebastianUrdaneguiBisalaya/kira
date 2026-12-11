@@ -6,10 +6,10 @@ use std::{
 };
 
 use kira_core::{
-    AgentDriver, AgentEvent, AgentSession, Capabilities, DriverFuture, Error as AgentError,
+    AgentDriver, AgentEvent, AgentSession, Capabilities, DriverFuture, Error as AgentError, Image,
     Message, Model, ModelId, PermissionDecision, PermissionId, PermissionMode, PermissionRequest,
-    ProviderId, ResumeToken, Role, SessionConfig, SessionHandle, SessionId, SessionState, Subagent,
-    SubagentId,
+    Prompt, ProviderId, ResumeToken, Role, SessionConfig, SessionHandle, SessionId, SessionState,
+    Subagent, SubagentId,
 };
 use kira_sessions::{Change, Error, SessionManager, SessionUpdate, Workspace};
 use kira_storage::{NewSession, ProjectId, Storage};
@@ -103,7 +103,7 @@ struct TestHandle {
 }
 
 impl SessionHandle for TestHandle {
-    fn send<'a>(&'a self, _: &'a str) -> DriverFuture<'a, ()> {
+    fn send<'a>(&'a self, _: &'a Prompt) -> DriverFuture<'a, ()> {
         Box::pin(async {
             match *self.events.lock().expect("lock") {
                 Some(_) => Ok(()),
@@ -450,4 +450,17 @@ async fn changes_the_permission_mode_only_between_turns() {
     set(PermissionMode::Plan).await.expect("changes");
     let stored = app.storage.session(id.clone()).await.expect("stored");
     assert_eq!(stored.permission_mode, PermissionMode::Plan);
+}
+
+#[tokio::test]
+async fn refuses_images_for_a_provider_without_them() {
+    let app = App::new().await;
+    let id = app.session().await;
+    let image = Image::new(b"GIF89a".to_vec()).expect("image");
+    let prompt = Prompt::with_images("look", vec![image]).expect("prompt");
+
+    assert!(app.manager.send(&id, prompt).await.is_err());
+
+    assert!(app.history(&id).await.is_empty());
+    assert_eq!(app.state(&id).await, SessionState::Done);
 }
