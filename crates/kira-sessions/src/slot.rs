@@ -1,6 +1,7 @@
 //! In-memory side of one session: its running agent and what it is doing.
 
 use std::{
+    path::PathBuf,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
@@ -19,6 +20,7 @@ use crate::{Change, Result, RunningSubagent, Shared, deny_expired};
 pub(crate) struct Slot {
     pub(crate) id: SessionId,
     pub(crate) project_id: ProjectId,
+    pub(crate) working_dir: PathBuf,
     /// `None` while no agent is running.
     pub(crate) connection: tokio::sync::Mutex<Option<Connection>>,
     activity: Mutex<Activity>,
@@ -43,6 +45,7 @@ impl Slot {
         Self {
             id: record.id.clone(),
             project_id: record.project_id.clone(),
+            working_dir: record.working_dir.clone(),
             connection: tokio::sync::Mutex::new(None),
             activity: Mutex::new(Activity {
                 state: SessionState::Done,

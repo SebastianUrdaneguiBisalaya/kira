@@ -12,6 +12,7 @@ import type {
   ProjectId,
   ProviderId,
   ProviderInfo,
+  RestorePoint,
   RunningSubagent,
   SessionCursor,
   SessionFilter,
@@ -52,6 +53,10 @@ export const sessions = {
   attachImage: (bytes: Uint8Array) => invoke<number>("attach_image", bytes),
   send: (id: SessionId, text: string, images: number[] = []) =>
     invoke<void>("send_message", { id, text, images }),
+  /** Where the session can go back to, newest first. `null` without git: no undo. */
+  restorePoints: (id: SessionId) => invoke<RestorePoint[] | null>("restore_points", { id }),
+  /** Replaces the session's files. Ask the user to confirm first. */
+  restore: (id: SessionId, point: number) => invoke<void>("restore_session", { id, point }),
   stop: (id: SessionId) => invoke<void>("stop_session", { id }),
   pendingPermissions: (id: SessionId) => invoke<PermissionRequest[]>("pending_permissions", { id }),
   respondPermission: (id: SessionId, request: PermissionId, decision: PermissionDecision) =>

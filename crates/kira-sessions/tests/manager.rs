@@ -488,3 +488,66 @@ async fn refuses_images_for_a_provider_without_them() {
     assert!(app.history(&id).await.is_empty());
     assert_eq!(app.state(&id).await, SessionState::Done);
 }
+
+#[tokio::test]
+async fn saves_files_before_each_message_and_restores_them() {
+    let mut app = App::new().await;
+    let dir = std::env::temp_dir().join(format!("kira-sessions-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("folder");
+    let init = std::process::Command::new("git")
+        .args(["init", "--quiet"])
+        .current_dir(&dir)
+        .status()
+        .expect("git runs");
+    assert!(init.success());
+    let file = dir.join("a.txt");
+    std::fs::write(&file, "before").expect("writes");
+    let id = app
+        .manager
+        .create(NewSession {
+            project_id: app.project.clone(),
+            title: "t".into(),
+            provider: ProviderId::new("test"),
+            model: ModelId::new("m"),
+            permission_mode: PermissionMode::Ask,
+            working_dir: dir.clone(),
+        })
+        .await
+        .expect("session")
+        .id;
+
+    app.manager
+        .send(&id, "break it".into())
+        .await
+        .expect("sends");
+    std::fs::write(&file, "after").expect("writes");
+    let points = app.manager.restore_points(&id).await.expect("reads");
+    let point = points.expect("has git")[0].clone();
+    assert!(point.message_id.is_some());
+
+    // Not while the agent is working.
+    let refused = app.manager.restore(&id, point.id).await;
+    assert!(matches!(refused, Err(Error::Busy)));
+    assert_eq!(std::fs::read_to_string(&file).expect("reads"), "after");
+
+    app.driver.agent(0).emit(AgentEvent::TurnCompleted).await;
+    app.wait_for(&id, DONE).await;
+    app.manager.restore(&id, point.id).await.expect("restores");
+
+    assert_eq!(std::fs::read_to_string(&file).expect("reads"), "before");
+    // The files from before restoring are a point of their own.
+    let points = app.manager.restore_points(&id).await.expect("reads");
+    assert_eq!(points.expect("has git").len(), 2);
+    std::fs::remove_dir_all(&dir).expect("cleans up");
+}
+
+#[tokio::test]
+async fn there_is_no_undo_without_git() {
+    let app = App::new().await;
+    let id = app.session().await;
+
+    app.manager.send(&id, "hello".into()).await.expect("sends");
+
+    assert_eq!(app.manager.restore_points(&id).await.expect("reads"), None);
+}

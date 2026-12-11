@@ -2,8 +2,9 @@
 //! `gh`.
 //!
 //! Nothing here discards work: removing a worktree that holds changes needs an
-//! explicit confirmation, and there is no reset, clean or forced push. Pull
-//! requests are merged only on GitHub, when the user asks.
+//! explicit confirmation, restoring files saves them first, and there is no
+//! reset, clean or forced push. Pull requests are merged only on GitHub, when
+//! the user asks.
 
 #![warn(missing_docs)]
 
@@ -17,6 +18,7 @@ mod github_actions;
 mod github_news;
 mod github_runs;
 mod project;
+mod restore;
 mod run;
 mod search;
 mod status;
@@ -37,6 +39,7 @@ pub use github_actions::{ItemKind, MergeMethod};
 pub use github_news::{News, Seen};
 pub use github_runs::{Job, Log, Rerun, RunDetail, RunState, Step, WorkflowRun};
 pub use project::{NewRepository, UploadPreview, Visibility, create_project_folder};
+pub use restore::PendingRestore;
 pub use search::search_files;
 pub use status::{ChangeKind, FileChange, Status};
 pub use worktree::{Removal, Worktree};

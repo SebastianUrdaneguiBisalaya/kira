@@ -6,11 +6,13 @@
 #![warn(missing_docs)]
 
 mod error;
+mod restore;
 mod slot;
 mod update;
 
 use std::{
     collections::HashMap,
+    path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
@@ -52,6 +54,7 @@ struct Shared {
 #[derive(Default)]
 struct Registry {
     slots: HashMap<SessionId, Arc<Slot>>,
+    folders: HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>,
     shutting_down: bool,
 }
 
@@ -119,11 +122,12 @@ impl SessionManager {
     }
 
     /// Sends a message, starting or resuming the agent if it is not running.
+    /// In a git folder, the files are saved first so the turn can be undone.
     ///
     /// # Errors
     ///
-    /// Fails if the session does not exist, the agent cannot be started or
-    /// reached, or the app is quitting.
+    /// Fails if the session does not exist, its files cannot be saved, the
+    /// agent cannot be started or reached, or the app is quitting.
     pub async fn send(&self, id: &SessionId, prompt: Prompt) -> Result<()> {
         let record = self.shared.storage.session(id.clone()).await?;
         if !prompt.images().is_empty() && !self.driver(&record.provider)?.capabilities().images {
@@ -132,7 +136,14 @@ impl SessionManager {
         let slot = self.slot(&record)?;
         let handle = self.connect(&slot, &record).await?;
 
-        self.shared
+        let folder = self.folder(&record.working_dir);
+        // Held until the session counts as working, so a restore cannot start
+        // in between.
+        let _folder = folder.lock().await;
+        // Nothing is sent if the files cannot be saved.
+        let snapshot = self.save_files(&record).await?;
+        let message = self
+            .shared
             .storage
             .append_message(
                 id.clone(),
@@ -142,6 +153,9 @@ impl SessionManager {
                 },
             )
             .await?;
+        if let Some(snapshot) = snapshot {
+            self.record_restore_point(id, message.id, snapshot).await?;
+        }
         // Before sending, so that a fast reply cannot be overwritten by it.
         self.shared.set_state(&slot, SessionState::Working).await?;
         if let Err(error) = handle.send(&prompt).await {
@@ -232,6 +246,7 @@ impl SessionManager {
     /// Fails if the session does not exist or cannot be stopped or deleted.
     pub async fn delete(&self, id: &SessionId) -> Result<()> {
         self.stop(id).await?;
+        self.delete_restore_points(id).await?;
         self.shared.storage.delete_session(id.clone()).await?;
         self.shared.registry().slots.remove(id);
         Ok(())

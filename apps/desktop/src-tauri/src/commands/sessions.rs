@@ -9,7 +9,7 @@ use kira_core::{
 use kira_git::{Removal, Repository};
 use kira_sessions::{RunningSubagent, Workspace};
 use kira_storage::{
-    NewSession, ProjectId, SessionCursor, SessionFilter, SessionRecord, StoredMessage,
+    NewSession, ProjectId, RestorePoint, SessionCursor, SessionFilter, SessionRecord, StoredMessage,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -265,10 +265,30 @@ pub(super) async fn send_message(
             .collect::<CommandResult<Vec<_>>>()?
     };
     let prompt = Prompt::with_images(text, attached)?;
-    state.sessions.send(&id, prompt).await?;
+    // Saving the files runs git.
+    state.cancellable(state.sessions.send(&id, prompt)).await?;
     // Kept until now so a failed message can be retried.
     lock(&state.images).retain(|(image_id, _)| !images.contains(image_id));
     Ok(())
+}
+
+/// Where the session can go back to. `None` if its folder is not under git.
+#[tauri::command]
+pub(super) async fn restore_points(
+    state: State<'_, AppState>,
+    id: SessionId,
+) -> CommandResult<Option<Vec<RestorePoint>>> {
+    state.cancellable(state.sessions.restore_points(&id)).await
+}
+
+/// The UI asks the user to confirm before calling this.
+#[tauri::command]
+pub(super) async fn restore_session(
+    state: State<'_, AppState>,
+    id: SessionId,
+    point: i64,
+) -> CommandResult<()> {
+    state.cancellable(state.sessions.restore(&id, point)).await
 }
 
 #[tauri::command]

@@ -9,6 +9,7 @@ mod error;
 mod messages;
 mod migrations;
 mod projects;
+mod restore_points;
 mod sessions;
 mod settings;
 mod usage;
@@ -24,6 +25,7 @@ use rusqlite::Connection;
 pub use error::{Error, Result};
 pub use messages::StoredMessage;
 pub use projects::{Project, ProjectId};
+pub use restore_points::{MAX_RESTORE_POINTS, RestorePoint};
 pub use sessions::{NewSession, SessionCursor, SessionFilter, SessionRecord};
 pub use settings::{Locale, Settings, Theme};
 
