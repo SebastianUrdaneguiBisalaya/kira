@@ -375,6 +375,10 @@ projectId: ProjectId | null,
  */
 query: string | null, 
 /**
+ * Only sessions in one of these states. Empty means any state.
+ */
+states: Array<SessionState>, 
+/**
  * Only sessions after this position.
  */
 after: SessionCursor | null, 

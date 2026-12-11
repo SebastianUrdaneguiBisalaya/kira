@@ -18,6 +18,7 @@
     "@kira/ipc": "workspace:*",
     "@kira/ui": "workspace:*",
     "@ridemountainpig/svgl-react": "catalog:",
+    "@tanstack/react-virtual": "catalog:",
     "@usehotkeys/core": "catalog:",
     "@usehotkeys/react": "catalog:",
     "react": "catalog:",

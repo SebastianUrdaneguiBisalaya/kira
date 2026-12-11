@@ -82,6 +82,8 @@ pub struct SessionFilter {
     pub project_id: Option<ProjectId>,
     /// Only titles containing this text.
     pub query: Option<String>,
+    /// Only sessions in one of these states. Empty means any state.
+    pub states: Vec<SessionState>,
     /// Only sessions after this position.
     pub after: Option<SessionCursor>,
     /// Page size, at most [`MAX_PAGE`](kira_core::MAX_PAGE). Zero means the maximum.
@@ -229,6 +231,11 @@ impl Storage {
                 .query
                 .filter(|query| !query.is_empty())
                 .map(|query| contains_pattern(&query));
+            // The three states are fixed placeholders, so a short list repeats its first one.
+            let mut states = filter.states.iter().copied().map(state_text);
+            let first = states.next();
+            let second = states.next().or(first);
+            let third = states.next().or(first);
             let after_time = filter.after.as_ref().map(|cursor| cursor.updated_at);
             let after_id = filter.after.as_ref().map(|cursor| cursor.id.as_str());
             let size = page_size(filter.limit);
@@ -237,12 +244,22 @@ impl Storage {
                  WHERE (?1 IS NULL OR project_id = ?1)
                    AND (?2 IS NULL OR title LIKE ?2 ESCAPE '\\')
                    AND (?3 IS NULL OR (updated_at, id) < (?3, ?4))
+                   AND (?6 IS NULL OR state IN (?6, ?7, ?8))
                  ORDER BY updated_at DESC, id DESC
                  LIMIT ?5",
             )?;
             let sessions = statement
                 .query_map(
-                    params![project, pattern, after_time, after_id, size + 1],
+                    params![
+                        project,
+                        pattern,
+                        after_time,
+                        after_id,
+                        size + 1,
+                        first,
+                        second,
+                        third
+                    ],
                     from_row,
                 )?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -428,6 +445,49 @@ mod tests {
 
         let wildcard = search(None, "%").await.expect("searches");
         assert_eq!(titles(&wildcard.items), ["Fix 100% CPU"]);
+    }
+
+    #[tokio::test]
+    async fn filters_by_state() {
+        let storage = Storage::open_in_memory().await.expect("opens");
+        let id = project(&storage, "/code").await;
+        let working = session(&storage, &id, "working").await.id;
+        let waiting = session(&storage, &id, "waiting").await.id;
+        session(&storage, &id, "done").await;
+        storage
+            .set_session_state(working, SessionState::Working)
+            .await
+            .expect("sets");
+        storage
+            .set_session_state(waiting, SessionState::Waiting)
+            .await
+            .expect("sets");
+        let with = |states: Vec<SessionState>| {
+            storage.sessions(SessionFilter {
+                states,
+                ..SessionFilter::default()
+            })
+        };
+
+        let one = with(vec![SessionState::Working]).await.expect("lists");
+        assert_eq!(titles(&one.items), ["working"]);
+
+        let two = with(vec![SessionState::Waiting, SessionState::Done])
+            .await
+            .expect("lists");
+        assert_eq!(titles(&two.items), ["done", "waiting"]);
+
+        let all = with(vec![
+            SessionState::Working,
+            SessionState::Waiting,
+            SessionState::Done,
+        ])
+        .await
+        .expect("lists");
+        assert_eq!(all.items.len(), 3);
+
+        let any = with(Vec::new()).await.expect("lists");
+        assert_eq!(any.items.len(), 3);
     }
 
     #[tokio::test]
