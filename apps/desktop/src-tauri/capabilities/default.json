@@ -1,11 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions of the main window: Kira's own commands, native dialogs, notifications and the window theme.",
+  "description": "Permissions of the main window: Kira's own commands, native dialogs, notifications, the window theme and the app version.",
   "windows": ["main"],
   "permissions": ["dialog:allow-open", "dialog:allow-message",
     "notification:allow-is-permission-granted",
     "notification:allow-request-permission",
     "notification:allow-notify",
-    "core:window:allow-set-theme"]
+    "core:window:allow-set-theme",
+    "core:app:allow-version"]
 }
