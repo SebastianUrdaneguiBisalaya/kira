@@ -37,7 +37,7 @@ pub use github::{
 };
 pub use github_account::{CommitSummary, GitHubAccount, RemoteRepository};
 pub use github_actions::{ItemKind, MergeMethod};
-pub use github_news::{News, Seen};
+pub use github_news::{FinishedChecks, News, Seen};
 pub use github_runs::{Job, Log, Rerun, RunDetail, RunState, Step, WorkflowRun};
 pub use issue_work::{IssueWork, branch_name, first_message};
 pub use project::{NewRepository, UploadPreview, Visibility, create_project_folder};
