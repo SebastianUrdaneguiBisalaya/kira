@@ -88,6 +88,8 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE settings ADD COLUMN session_model TEXT;
     ALTER TABLE settings ADD COLUMN session_permission_mode TEXT NOT NULL DEFAULT 'ask';
     ALTER TABLE settings ADD COLUMN onboarded INTEGER NOT NULL DEFAULT 0;",
+    // 8: the branch a session started on. Older sessions have none.
+    "ALTER TABLE sessions ADD COLUMN branch TEXT;",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.

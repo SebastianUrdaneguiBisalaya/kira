@@ -25,6 +25,8 @@ pub struct NewSession {
     pub permission_mode: PermissionMode,
     /// Project folder or worktree the agent works in.
     pub working_dir: PathBuf,
+    /// Branch it starts on, if the folder is a git repository.
+    pub branch: Option<String>,
 }
 
 /// A stored session.
@@ -47,6 +49,8 @@ pub struct SessionRecord {
     pub state: SessionState,
     /// Project folder or worktree the agent works in.
     pub working_dir: PathBuf,
+    /// Branch it started on; it can differ from the folder's current one later.
+    pub branch: Option<String>,
     /// Value to continue the conversation with the provider.
     pub resume_token: Option<ResumeToken>,
     /// Milliseconds since the Unix epoch.
@@ -150,6 +154,7 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<SessionRecord> {
             other => return Err(unknown_value("state", other)),
         },
         working_dir: row.get::<_, String>("working_dir")?.into(),
+        branch: row.get("branch")?,
         resume_token: row
             .get::<_, Option<String>>("resume_token")?
             .map(ResumeToken::new),
@@ -188,8 +193,8 @@ impl Storage {
         self.run(move |connection| {
             Ok(connection.query_row(
                 "INSERT INTO sessions
-                    (project_id, title, provider, model, permission_mode, state, working_dir)
-                 VALUES (?1, ?2, ?3, ?4, ?5, 'done', ?6)
+                    (project_id, title, provider, model, permission_mode, state, working_dir, branch)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 'done', ?6, ?7)
                  RETURNING *",
                 params![
                     new.project_id.0,
@@ -198,6 +203,7 @@ impl Storage {
                     new.model.as_str(),
                     mode_text(new.permission_mode),
                     working_dir,
+                    new.branch,
                 ],
                 from_row,
             )?)
@@ -422,6 +428,7 @@ mod tests {
                 model: ModelId::new("fake-model"),
                 permission_mode: PermissionMode::AcceptEdits,
                 working_dir: "/code".into(),
+                branch: None,
             })
             .await
             .expect("session")
@@ -486,6 +493,28 @@ mod tests {
 
         let wildcard = search(None, "%").await.expect("searches");
         assert_eq!(titles(&wildcard.items), ["Fix 100% CPU"]);
+    }
+
+    #[tokio::test]
+    async fn keeps_the_branch_the_session_started_on() {
+        let storage = Storage::open_in_memory().await.expect("opens");
+        let id = project(&storage, "/code").await;
+        let created = storage
+            .create_session(NewSession {
+                project_id: id.clone(),
+                title: "a".into(),
+                provider: ProviderId::new("fake"),
+                model: ModelId::new("fake-model"),
+                permission_mode: PermissionMode::Ask,
+                working_dir: "/code".into(),
+                branch: Some("feat/1-x".into()),
+            })
+            .await
+            .expect("session");
+
+        let stored = storage.session(created.id).await.expect("reads");
+        assert_eq!(stored.branch.as_deref(), Some("feat/1-x"));
+        assert_eq!(session(&storage, &id, "b").await.branch, None);
     }
 
     #[tokio::test]

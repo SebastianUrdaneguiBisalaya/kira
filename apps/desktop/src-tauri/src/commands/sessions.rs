@@ -184,7 +184,7 @@ pub(super) async fn create_session(
     state.driver(&choice.provider)?;
 
     let mut worktree = None;
-    let working_dir = match &request.worktree_branch {
+    let (working_dir, branch) = match &request.worktree_branch {
         Some(branch) => {
             let repository = state.cancellable(Repository::open(&project.path)).await?;
             let path = worktree_path(&state, &project.id, branch);
@@ -192,9 +192,16 @@ pub(super) async fn create_session(
                 .cancellable(repository.add_worktree(&path, branch))
                 .await?;
             worktree = Some((repository, path.clone()));
-            path
+            (path, Some(branch.clone()))
         }
-        None => project.path,
+        // A folder that is not a git repository has no branch.
+        None => {
+            let branch = match Repository::open(&project.path).await {
+                Ok(repository) => state.cancellable(repository.status()).await?.branch,
+                Err(_) => None,
+            };
+            (project.path, branch)
+        }
     };
 
     let created = state
@@ -206,6 +213,7 @@ pub(super) async fn create_session(
             model: choice.model,
             permission_mode: choice.permission_mode,
             working_dir,
+            branch,
         })
         .await;
     if created.is_err()
@@ -266,6 +274,7 @@ pub(super) async fn start_issue_session(
             model: choice.model,
             permission_mode: choice.permission_mode,
             working_dir: path.clone(),
+            branch: Some(work.branch.clone()),
         })
         .await;
     match created {

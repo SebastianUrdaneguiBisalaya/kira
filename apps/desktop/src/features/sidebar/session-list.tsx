@@ -1,5 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, GitBranchIcon } from "lucide-react";
 import { useRef } from "react";
 
 import { useLoadNearEnd } from "#hooks/use-load-near-end";
@@ -13,7 +13,7 @@ import { useSidebar } from "./store";
 
 type Row =
   | { kind: "project"; project: Project; count: number; folded: boolean }
-  | { kind: "session"; session: SessionRecord; worktree: string | null };
+  | { kind: "session"; session: SessionRecord; place: string | null };
 
 const lastSegment = (path: string) =>
   path
@@ -41,10 +41,11 @@ function toRows(
     rows.push({ kind: "project", project, count, folded: isFolded });
     if (!isFolded) {
       for (const session of own) {
-        // A session in its own worktree shows that folder; one in the project shows nothing.
-        const worktree =
-          session.workingDir === project.path ? null : lastSegment(session.workingDir);
-        rows.push({ kind: "session", session, worktree });
+        // The branch it started on; older sessions have none, so a worktree shows its folder.
+        const place =
+          session.branch ??
+          (session.workingDir === project.path ? null : lastSegment(session.workingDir));
+        rows.push({ kind: "session", session, place });
       }
     }
   }
@@ -116,7 +117,7 @@ export function SessionList({
               </button>
             );
           }
-          const { session, worktree } = row;
+          const { session, place } = row;
           const time = ago(session.updatedAt, now);
           return (
             <button
@@ -134,8 +135,11 @@ export function SessionList({
                   {t(time.key, { count: time.count })}
                 </span>
               </span>
-              {worktree && (
-                <span className="truncate pl-4 text-xs text-muted-foreground">{worktree}</span>
+              {place && (
+                <span className="flex items-center gap-1 truncate pl-4 text-xs text-muted-foreground">
+                  <GitBranchIcon className="size-3 shrink-0" />
+                  <span className="truncate">{place}</span>
+                </span>
               )}
             </button>
           );

@@ -29,6 +29,8 @@ async function confirmInterrupting(activeSessions: number) {
 async function handle(message: Feed) {
   if (message.type === "quitRequested") {
     await confirmInterrupting(message.activeSessions);
+  } else if (message.type === "update" && message.update.change.kind === "created") {
+    useSessions.getState().touch();
   } else if (message.type === "update" && message.update.change.kind === "state") {
     useSessions.getState().touch();
     await notify(message.update.sessionId, message.update.change.state);

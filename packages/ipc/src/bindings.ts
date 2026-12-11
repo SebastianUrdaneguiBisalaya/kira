@@ -343,6 +343,10 @@ state: SessionState,
  */
 workingDir: string, 
 /**
+ * Branch it started on; it can differ from the folder's current one later.
+ */
+branch: string | null, 
+/**
  * Value to continue the conversation with the provider.
  */
 resumeToken: ResumeToken | null, 
@@ -557,7 +561,7 @@ sessionId: SessionId,
  */
 change: Change, };
 
-export type Change = { "kind": "state", 
+export type Change = { "kind": "created" } | { "kind": "state", 
 /**
  * The new state.
  */

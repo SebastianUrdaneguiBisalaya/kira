@@ -20,6 +20,8 @@ pub struct SessionUpdate {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Change {
+    /// The session was just created, so lists must read it.
+    Created,
     /// The session moved to another state.
     State {
         /// The new state.

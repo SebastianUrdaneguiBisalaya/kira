@@ -87,6 +87,7 @@ mod tests {
                 model: ModelId::new("fake-model"),
                 permission_mode: PermissionMode::Ask,
                 working_dir: path.into(),
+                branch: None,
             })
             .await
             .expect("session")
