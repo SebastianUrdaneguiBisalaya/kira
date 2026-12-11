@@ -10,6 +10,8 @@ import {
 import type { ReactNode } from "react";
 import { useMemo } from "react";
 
+import { useOnMount } from "#hooks/use-on-mount";
+
 import { CommandPalette } from "../features/palette/command-palette";
 import { usePalette } from "../features/palette/store";
 import { usePaletteCommands } from "../features/palette/use-palette-commands";
@@ -17,6 +19,8 @@ import { useText } from "../features/preferences/store";
 import { addProject } from "../features/projects/add-project";
 import { useStartNew } from "../features/sessions/navigation";
 import { SettingsDialog } from "../features/settings/settings-dialog";
+import { useUpdates } from "../features/updates/store";
+import { UpdateDialog } from "../features/updates/update-dialog";
 import { MenuBar } from "./menu-bar";
 import { StatusBar } from "./status-bar";
 import { useLayout } from "./store";
@@ -46,6 +50,10 @@ export function AppLayout({
   const togglePanel = useLayout((state) => state.togglePanel);
   const setSettingsOpen = useLayout((state) => state.setSettingsOpen);
   const setPaletteOpen = usePalette((state) => state.setOpen);
+  const checkForUpdate = useUpdates((state) => state.check);
+
+  // Once per launch: the store ignores the announcement after the first.
+  useOnMount(() => checkForUpdate(true));
 
   useHotkeyAction("newSession", startNew, { label: t("sidebar.newSession") });
   useHotkeyAction("openPalette", () => setPaletteOpen(true), { label: t("sidebar.search") });
@@ -116,6 +124,7 @@ export function AppLayout({
       </div>
       <StatusBar />
       <SettingsDialog />
+      <UpdateDialog />
       <CommandPalette />
     </div>
   );

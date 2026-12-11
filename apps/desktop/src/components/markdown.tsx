@@ -15,7 +15,7 @@ import {
   CodeBlockTitle,
 } from "@kira/ui/components/code-block";
 
-import { useText } from "../preferences/store";
+import { useText } from "../features/preferences/store";
 
 /** A fenced block of code, highlighted as it streams. */
 function Code({ code, language }: { code: string; language: string }) {
