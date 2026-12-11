@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { MenuBar } from "./menu-bar";
 import { SettingsDialog } from "./settings-dialog";
+import { StatusBar } from "./status-bar";
 import { useLayout } from "./store";
 
 /** What every page after onboarding sits in: the menu bar, the sidebar, the page and the panel. */
@@ -37,6 +38,7 @@ export function AppLayout({
           </aside>
         )}
       </div>
+      <StatusBar />
       <SettingsDialog />
     </div>
   );
