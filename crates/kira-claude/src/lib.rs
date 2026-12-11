@@ -22,8 +22,8 @@ use std::{
 };
 
 use kira_core::{
-    AgentDriver, AgentSession, Capabilities, DriverFuture, Error, Model, ModelId, PermissionMode,
-    ProviderId, Result, ResumeToken, SessionConfig, SlashCommand,
+    AgentDriver, AgentSession, Capabilities, DriverFuture, Effort, Error, Model, ModelId,
+    PermissionMode, ProviderId, Result, ResumeToken, SessionConfig, SlashCommand,
 };
 use tokio::{process::Command, time::timeout};
 
@@ -173,6 +173,13 @@ impl AgentDriver for ClaudeDriver {
                 PermissionMode::AcceptEdits,
                 PermissionMode::Plan,
             ],
+            efforts: vec![
+                Effort::Low,
+                Effort::Medium,
+                Effort::High,
+                Effort::XHigh,
+                Effort::Max,
+            ],
         }
     }
 
@@ -223,6 +230,16 @@ fn arguments(config: &SessionConfig, resume: Option<&ResumeToken>) -> Vec<String
     .into();
     arguments.push(format!("--model={}", config.model));
     arguments.push(format!("--permission-mode={permission_mode}"));
+    if let Some(effort) = config.effort {
+        let effort = match effort {
+            Effort::Low => "low",
+            Effort::Medium => "medium",
+            Effort::High => "high",
+            Effort::XHigh => "xhigh",
+            Effort::Max => "max",
+        };
+        arguments.push(format!("--effort={effort}"));
+    }
     if let Some(token) = resume {
         arguments.push(format!("--resume={token}"));
     }
@@ -252,6 +269,7 @@ mod tests {
             working_dir: ".".into(),
             model: ModelId::new("haiku"),
             permission_mode,
+            effort: None,
         }
     }
 
@@ -263,6 +281,18 @@ mod tests {
         assert!(args.contains(&"--permission-prompt-tool=stdio".to_owned()));
         assert!(!args.iter().any(|arg| arg.contains("skip-permissions")));
         assert!(!args.iter().any(|arg| arg.starts_with("--resume")));
+    }
+
+    #[test]
+    fn passes_the_effort_only_when_one_is_chosen() {
+        let mut chosen = config(PermissionMode::Ask);
+        assert!(
+            !arguments(&chosen, None)
+                .iter()
+                .any(|arg| arg.starts_with("--effort"))
+        );
+        chosen.effort = Some(Effort::XHigh);
+        assert!(arguments(&chosen, None).contains(&"--effort=xhigh".to_owned()));
     }
 
     #[test]

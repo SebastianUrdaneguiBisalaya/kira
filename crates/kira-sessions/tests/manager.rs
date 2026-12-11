@@ -6,10 +6,10 @@ use std::{
 };
 
 use kira_core::{
-    AgentDriver, AgentEvent, AgentSession, Capabilities, DriverFuture, Error as AgentError, Image,
-    Message, Model, ModelId, PermissionDecision, PermissionId, PermissionMode, PermissionRequest,
-    Prompt, ProviderId, ResumeToken, Role, SessionConfig, SessionHandle, SessionId, SessionState,
-    Subagent, SubagentId, Usage,
+    AgentDriver, AgentEvent, AgentSession, Capabilities, DriverFuture, Effort, Error as AgentError,
+    Image, Message, Model, ModelId, PermissionDecision, PermissionId, PermissionMode,
+    PermissionRequest, Prompt, ProviderId, ResumeToken, Role, SessionConfig, SessionHandle,
+    SessionId, SessionState, Subagent, SubagentId, Usage,
 };
 use kira_sessions::{Change, Error, SessionManager, SessionUpdate, Workspace};
 use kira_storage::{NewSession, ProjectId, Storage};
@@ -94,6 +94,7 @@ impl AgentDriver for TestDriver {
     fn capabilities(&self) -> Capabilities {
         Capabilities {
             permission_modes: vec![PermissionMode::Ask, PermissionMode::Plan],
+            efforts: vec![Effort::Low, Effort::High],
             ..Capabilities::default()
         }
     }
@@ -195,6 +196,7 @@ impl App {
                 provider: ProviderId::new("test"),
                 model: ModelId::new("m"),
                 permission_mode: PermissionMode::Ask,
+                effort: None,
                 working_dir: "/code".into(),
                 branch: None,
             })
@@ -546,7 +548,7 @@ async fn stopping_discards_pending_requests() {
 async fn changes_the_permission_mode_only_between_turns() {
     let app = App::new().await;
     let id = app.session().await;
-    let set = |mode| app.manager.set_settings(&id, ModelId::new("m"), mode);
+    let set = |mode| app.manager.set_settings(&id, ModelId::new("m"), mode, None);
 
     app.manager.send(&id, "go".into()).await.expect("sends");
     assert!(matches!(set(PermissionMode::Plan).await, Err(Error::Busy)));
@@ -556,6 +558,25 @@ async fn changes_the_permission_mode_only_between_turns() {
     set(PermissionMode::Plan).await.expect("changes");
     let stored = app.storage.session(id.clone()).await.expect("stored");
     assert_eq!(stored.permission_mode, PermissionMode::Plan);
+}
+
+#[tokio::test]
+async fn saves_the_effort_and_refuses_one_the_provider_lacks() {
+    let app = App::new().await;
+    let id = app.session().await;
+    let set = |effort| {
+        app.manager
+            .set_settings(&id, ModelId::new("m"), PermissionMode::Ask, effort)
+    };
+
+    assert!(set(Some(Effort::Max)).await.is_err());
+    set(Some(Effort::High)).await.expect("changes");
+    let stored = app.storage.session(id.clone()).await.expect("stored");
+    assert_eq!(stored.effort, Some(Effort::High));
+
+    set(None).await.expect("clears");
+    let stored = app.storage.session(id.clone()).await.expect("stored");
+    assert_eq!(stored.effort, None);
 }
 
 #[tokio::test]
@@ -593,6 +614,7 @@ async fn saves_files_before_each_message_and_restores_them() {
             provider: ProviderId::new("test"),
             model: ModelId::new("m"),
             permission_mode: PermissionMode::Ask,
+            effort: None,
             working_dir: dir.clone(),
             branch: None,
         })

@@ -39,13 +39,16 @@ export function tokenAt(text: string, caret: number): Token | null {
   return null;
 }
 
-/** Files of the working folder and the provider's commands that match the word at the caret. */
+/**
+ * Files of the working folder and the provider's commands that match the word at the caret. `ready`
+ * is false while they are being read, so "no matches" is only said once it is true.
+ */
 export function useSuggestions(
   token: Token | null,
   dir: string | null,
   provider: ProviderId | null,
   commandsSupported: boolean,
-): Suggestion[] {
+): { items: Suggestion[]; ready: boolean } {
   const query = useDebounced(token?.kind === "file" ? token.query : null, 120);
   const [files, setFiles] = useState<{ key: string; paths: string[] }>({ key: "", paths: [] });
   const [commands, setCommands] = useState<{ key: string; list: SlashCommand[] }>({
@@ -97,17 +100,22 @@ export function useSuggestions(
   if (token?.kind === "file") {
     // Results of an older word are not shown for the new one.
     const fresh = files.key === filesKey ? files.paths : [];
-    return fresh.map((path) => ({ kind: "file", value: path, hint: "" }));
+    const items: Suggestion[] = fresh.map((path) => ({ kind: "file", value: path, hint: "" }));
+    return { items, ready: files.key === filesKey };
   }
-  if (token?.kind === "command" && commandsSupported && commands.key === commandsKey) {
+  if (token?.kind === "command" && commandsSupported) {
+    if (commands.key !== commandsKey) {
+      return { items: [], ready: false };
+    }
     const needle = token.query.toLowerCase();
     const matching = commands.list.filter((command) => command.name.toLowerCase().includes(needle));
     // Commands that start with what was typed come first.
     const starting = matching.filter((command) => command.name.toLowerCase().startsWith(needle));
     const others = matching.filter((command) => !command.name.toLowerCase().startsWith(needle));
-    return [...starting, ...others]
+    const items: Suggestion[] = [...starting, ...others]
       .slice(0, FILES)
       .map((command) => ({ kind: "command", value: command.name, hint: command.description }));
+    return { items, ready: true };
   }
-  return [];
+  return { items: [], ready: true };
 }

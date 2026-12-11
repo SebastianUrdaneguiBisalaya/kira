@@ -1,9 +1,10 @@
 import { memo } from "react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { useHighlightedCode } from "#hooks/use-highlighted-code";
+import { links } from "@kira/ipc";
 import {
   CodeBlock,
   CodeBlockActions,
@@ -13,6 +14,8 @@ import {
   CodeBlockLine,
   CodeBlockTitle,
 } from "@kira/ui/components/code-block";
+
+import { useText } from "../preferences/store";
 
 /** A fenced block of code, highlighted as it streams. */
 function Code({ code, language }: { code: string; language: string }) {
@@ -33,6 +36,31 @@ function Code({ code, language }: { code: string; language: string }) {
         ))}
       </CodeBlockContent>
     </CodeBlock>
+  );
+}
+
+const isMac = navigator.platform.toLowerCase().includes("mac");
+
+/**
+ * A link of the agent's text. A plain click does nothing, so the page is never left by accident;
+ * `⌘` click on macOS and `Ctrl` click elsewhere open it in the system browser.
+ */
+function Link({ href, children }: { href?: string; children?: ReactNode }) {
+  const t = useText();
+  return (
+    <a
+      href={href}
+      title={t("chat.link.open", { key: isMac ? "⌘" : "Ctrl" })}
+      className="underline underline-offset-2"
+      onClick={(event) => {
+        event.preventDefault();
+        if (href && (isMac ? event.metaKey : event.ctrlKey)) {
+          links.open(href).catch((error: unknown) => console.error(error));
+        }
+      }}
+    >
+      {children}
+    </a>
   );
 }
 
@@ -62,8 +90,7 @@ const components: ComponentProps<typeof ReactMarkdown>["components"] = {
   blockquote: ({ children }) => (
     <blockquote className="my-2 border-s-2 ps-3 text-muted-foreground">{children}</blockquote>
   ),
-  // Links are shown but not followed: the app has no browser, and a click must not leave the page.
-  a: ({ children }) => <span className="underline underline-offset-2">{children}</span>,
+  a: Link,
   table: ({ children }) => (
     <div className="my-2 [scrollbar-gutter:stable] overflow-auto">
       <table className="w-full border-collapse text-left">{children}</table>

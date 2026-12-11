@@ -95,13 +95,20 @@ export function AppLayout({
     <div className="flex h-screen flex-col">
       <MenuBar title={title} />
       <div className="flex min-h-0 flex-1">
-        {sidebarOpen && <aside className="w-64 shrink-0 overflow-hidden border-r">{sidebar}</aside>}
+        {/* Hidden, not removed: the sidebar keeps what it read, so showing it again asks for nothing. */}
+        <aside
+          className="w-64 shrink-0 overflow-hidden border-r data-[open=false]:hidden"
+          data-open={sidebarOpen}
+        >
+          {sidebar}
+        </aside>
         <main className="min-w-0 flex-1 overflow-hidden">{children}</main>
-        {panelOpen && (
-          <aside className="w-80 shrink-0 [scrollbar-gutter:stable] overflow-auto border-l">
-            {panel}
-          </aside>
-        )}
+        <aside
+          className="w-80 shrink-0 [scrollbar-gutter:stable] overflow-auto border-l data-[open=false]:hidden"
+          data-open={panelOpen}
+        >
+          {panel}
+        </aside>
       </div>
       <StatusBar />
       <SettingsDialog />

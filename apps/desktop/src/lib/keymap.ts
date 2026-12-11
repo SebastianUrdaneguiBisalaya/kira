@@ -10,6 +10,7 @@ export const keymap = {
   openPalette: "mod+k",
   focusComposer: "mod+l",
   stopSession: "mod+.",
+  cycleMode: "shift+tab",
 } as const satisfies Keymap;
 
 /** A name in the keymap. */

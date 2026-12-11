@@ -1,11 +1,25 @@
 import { useHotkeyAction } from "@usehotkeys/react";
-import { ArrowUpIcon, ImagePlusIcon, SquareIcon, XIcon } from "lucide-react";
+import {
+  ArrowUpIcon,
+  FileIcon,
+  ImageIcon,
+  MicIcon,
+  PaperclipIcon,
+  SquareIcon,
+  XIcon,
+} from "lucide-react";
 import { useRef, useState } from "react";
 import type { ClipboardEvent, KeyboardEvent } from "react";
 
-import { sessions } from "@kira/ipc";
-import type { PermissionMode, ProjectId, SessionId, Workspace } from "@kira/ipc";
+import { dialogs, sessions } from "@kira/ipc";
+import type { Effort, PermissionMode, ProjectId, SessionId, Workspace } from "@kira/ipc";
 import { Button } from "@kira/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@kira/ui/components/dropdown-menu";
 import {
   InputGroup,
   InputGroupAddon,
@@ -16,9 +30,8 @@ import {
 import { usePreferences, useText } from "../preferences/store";
 import { useSidebar } from "../sidebar/store";
 import { ContextMeter } from "./context-meter";
-import { ModeSelect } from "./mode-select";
-import { ModelSelect } from "./model-select";
-import type { ModelChoice } from "./model-select";
+import { ModelMenu } from "./model-menu";
+import type { ModelChoice } from "./model-menu";
 import { sendMessage } from "./send";
 import { useChat } from "./store";
 import { SubagentBar } from "./subagent-bar";
@@ -62,6 +75,7 @@ export function Composer({ session }: { session: SessionId | null }) {
   const [workspacePick, setWorkspacePick] = useState<Workspace | null>(null);
   const [choicePick, setChoicePick] = useState<ModelChoice | null>(null);
   const [modePick, setModePick] = useState<PermissionMode | null>(null);
+  const [effortPick, setEffortPick] = useState<Effort | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
 
@@ -90,6 +104,7 @@ export function Composer({ session }: { session: SessionId | null }) {
     : (choicePick ?? defaultChoice);
   const mode: PermissionMode =
     record?.permissionMode ?? modePick ?? saved?.sessionPermissionMode ?? "ask";
+  const effort: Effort | null = record ? record.effort : effortPick;
   const capabilities = providers?.providers.find(
     (item) => item.id === choice?.provider,
   )?.capabilities;
@@ -100,13 +115,21 @@ export function Composer({ session }: { session: SessionId | null }) {
 
   // Suggestions for the word at the caret.
   const token = tokenAt(text, caret);
-  const suggestions = useSuggestions(
+  const { items: suggestions, ready } = useSuggestions(
     token,
     dir,
     choice?.provider ?? null,
     capabilities?.commands ?? false,
   );
-  const open = token !== null && closedAt !== token.start && suggestions.length > 0;
+  const open = token !== null && closedAt !== token.start;
+  // Said once the search ended, so the list does not flash "no matches" while it is read.
+  const suggestionsMessage = !dir
+    ? t("chat.composer.noProject")
+    : token?.kind === "command" && !capabilities?.commands
+      ? null
+      : ready
+        ? t("chat.suggestions.empty")
+        : null;
   const highlighted = Math.min(active, Math.max(0, suggestions.length - 1));
 
   const canSend =
@@ -131,7 +154,13 @@ export function Composer({ session }: { session: SessionId | null }) {
     const message = text.trim();
     const sent = attachments.map((item) => item.id);
     const target = project
-      ? { project, workspace, choice: choicePick ?? defaultChoice, mode: modePick ?? mode }
+      ? {
+          project,
+          workspace,
+          choice: choicePick ?? defaultChoice,
+          mode: modePick ?? mode,
+          effort: effortPick,
+        }
       : null;
     setSending(true);
     setFailed(false);
@@ -157,9 +186,14 @@ export function Composer({ session }: { session: SessionId | null }) {
     }
   };
 
-  const change = (next: { choice?: ModelChoice; mode?: PermissionMode }) => {
+  const change = (next: {
+    choice?: ModelChoice;
+    mode?: PermissionMode;
+    effort?: Effort | null;
+  }) => {
     const model = next.choice ?? choice;
     const permission = next.mode ?? mode;
+    const level = next.effort === undefined ? effort : next.effort;
     if (!record || !model) {
       if (next.choice) {
         setChoicePick(next.choice);
@@ -167,11 +201,41 @@ export function Composer({ session }: { session: SessionId | null }) {
       if (next.mode) {
         setModePick(next.mode);
       }
+      if (next.effort !== undefined) {
+        setEffortPick(next.effort);
+      }
       return;
     }
-    sessions.setSettings(record.id, model.model, permission).then(
+    sessions.setSettings(record.id, model.model, permission, level).then(
       () => {
-        setRecord({ ...record, model: model.model, permissionMode: permission });
+        setRecord({ ...record, model: model.model, permissionMode: permission, effort: level });
+        return undefined;
+      },
+      (error: unknown) => console.error(error),
+    );
+  };
+
+  /** Moves to the next permission mode the provider supports. */
+  const cycleMode = () => {
+    const modes = capabilities?.permission_modes ?? [];
+    const next = modes[(modes.indexOf(mode) + 1) % Math.max(1, modes.length)];
+    if (next && !busy) {
+      change({ mode: next });
+    }
+  };
+
+  /** Adds the files the user picked to the message as `@` mentions. */
+  const mention = () => {
+    dialogs.pickFiles(t("chat.pickFiles")).then(
+      (picked) => {
+        if (picked && picked.length > 0) {
+          const mentions = picked.map((path) => `@${path} `).join("");
+          const separator = text === "" || text.endsWith(" ") ? "" : " ";
+          const joined = `${text}${separator}${mentions}`;
+          setText(joined);
+          setCaret(joined.length);
+          box.current?.focus();
+        }
         return undefined;
       },
       (error: unknown) => console.error(error),
@@ -191,7 +255,7 @@ export function Composer({ session }: { session: SessionId | null }) {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (open) {
+    if (open && suggestions.length > 0) {
       const last = suggestions.length - 1;
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
@@ -230,6 +294,10 @@ export function Composer({ session }: { session: SessionId | null }) {
   useHotkeyAction("focusComposer", () => box.current?.focus(), {
     label: t("keymap.focusComposer"),
   });
+  useHotkeyAction("cycleMode", cycleMode, {
+    label: t("keymap.cycleMode"),
+    ignoreInputs: false,
+  });
   useHotkeyAction("stopSession", stop, { label: t("keymap.stopSession") });
 
   return (
@@ -251,7 +319,14 @@ export function Composer({ session }: { session: SessionId | null }) {
         />
       )}
       <div className="relative">
-        {open && <Suggestions items={suggestions} active={highlighted} onPick={pick} />}
+        {open && (
+          <Suggestions
+            items={suggestions}
+            active={highlighted}
+            message={suggestionsMessage}
+            onPick={pick}
+          />
+        )}
         <InputGroup className="rounded-xl">
           {attachments.length > 0 && (
             <InputGroupAddon align="block-start" className="flex-wrap">
@@ -279,7 +354,7 @@ export function Composer({ session }: { session: SessionId | null }) {
             placeholder={
               project || session ? t("chat.composer.placeholder") : t("chat.composer.noProject")
             }
-            className="max-h-48 min-h-12 text-[13px]"
+            className="max-h-48 min-h-12 text-[13px] md:text-[13px]"
             aria-invalid={failed || undefined}
             onChange={(event) => {
               setText(event.target.value);
@@ -293,62 +368,80 @@ export function Composer({ session }: { session: SessionId | null }) {
             onPaste={onPaste}
           />
           <InputGroupAddon align="block-end">
-            {capabilities?.images && (
-              <>
-                <input
-                  ref={files}
-                  type="file"
-                  accept="image/png,image/jpeg,image/gif,image/webp"
-                  multiple
-                  hidden
-                  onChange={(event) => {
-                    attach([...(event.target.files ?? [])]);
-                    event.target.value = "";
-                  }}
-                />
-                <InputGroupButton
-                  size="icon-xs"
-                  aria-label={t("chat.attach")}
-                  onClick={() => files.current?.click()}
-                >
-                  <ImagePlusIcon />
-                </InputGroupButton>
-              </>
-            )}
-            {providers && (
-              <ModelSelect
-                choice={choice}
-                providers={providers}
-                only={record?.provider}
-                disabled={busy}
-                onChange={(next) => change({ choice: next })}
-              />
-            )}
-            {capabilities && (
-              <ModeSelect
-                mode={mode}
-                modes={capabilities.permission_modes}
-                disabled={busy}
-                onChange={(next) => change({ mode: next })}
-              />
-            )}
+            <input
+              ref={files}
+              type="file"
+              accept="image/png,image/jpeg,image/gif,image/webp"
+              multiple
+              hidden
+              onChange={(event) => {
+                attach([...(event.target.files ?? [])]);
+                event.target.value = "";
+              }}
+            />
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<InputGroupButton size="icon-xs" aria-label={t("chat.attach")} />}
+              >
+                <PaperclipIcon />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top" align="start" className="text-xs">
+                {capabilities?.images && (
+                  <DropdownMenuItem onClick={() => files.current?.click()}>
+                    <ImageIcon />
+                    {t("chat.attach.image")}
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onClick={mention}>
+                  <FileIcon />
+                  {t("chat.attach.file")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {/* Dictation comes later: the button is drawn, dimmed, so its place is already there. */}
+            <InputGroupButton
+              size="icon-xs"
+              aria-label={t("chat.dictate")}
+              title={t("chat.dictate")}
+              disabled
+              className="opacity-50"
+            >
+              <MicIcon />
+            </InputGroupButton>
             <span className="ml-auto flex items-center gap-1">
               {chat && <ContextMeter totals={chat.totals} />}
+              {providers && capabilities && (
+                <ModelMenu
+                  choice={choice}
+                  providers={providers}
+                  only={record?.provider}
+                  effort={effort}
+                  efforts={capabilities.efforts}
+                  mode={mode}
+                  modes={capabilities.permission_modes}
+                  disabled={busy}
+                  onChoice={(next) => change({ choice: next })}
+                  onEffort={(next) => change({ effort: next })}
+                  onMode={(next) => change({ mode: next })}
+                />
+              )}
               {busy ? (
                 <InputGroupButton
-                  size="icon-xs"
+                  size="icon-sm"
                   variant="secondary"
                   aria-label={t("chat.stop")}
+                  className="size-7 rounded-full"
                   onClick={stop}
                 >
                   <SquareIcon />
                 </InputGroupButton>
               ) : (
                 <InputGroupButton
-                  size="icon-xs"
+                  size="icon-sm"
                   variant="default"
                   aria-label={t("chat.send")}
                   disabled={!canSend}
+                  className="size-7 rounded-full"
                   onClick={submit}
                 >
                   <ArrowUpIcon />

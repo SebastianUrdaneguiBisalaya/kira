@@ -19,6 +19,24 @@ pub enum PermissionMode {
     Plan,
 }
 
+/// How much the agent thinks before it answers: more is slower and costs more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "lowercase")]
+pub enum Effort {
+    /// Quick answers.
+    Low,
+    /// Balanced.
+    Medium,
+    /// Careful.
+    High,
+    /// Very careful.
+    #[serde(rename = "xhigh")]
+    #[ts(rename = "xhigh")]
+    XHigh,
+    /// As much as the model can.
+    Max,
+}
+
 /// Where a session is in its lifecycle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
@@ -41,4 +59,6 @@ pub struct SessionConfig {
     pub model: ModelId,
     /// How much the agent may do without asking.
     pub permission_mode: PermissionMode,
+    /// How much it thinks. `None` leaves the provider's own default.
+    pub effort: Option<Effort>,
 }

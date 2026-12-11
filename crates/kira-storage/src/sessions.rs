@@ -3,7 +3,8 @@
 use std::path::PathBuf;
 
 use kira_core::{
-    ModelId, Page, PermissionMode, ProviderId, ResumeToken, SessionId, SessionState, page_size,
+    Effort, ModelId, Page, PermissionMode, ProviderId, ResumeToken, SessionId, SessionState,
+    page_size,
 };
 use rusqlite::{Connection, Row, ToSql, params, types::Type};
 use serde::{Deserialize, Serialize};
@@ -23,6 +24,8 @@ pub struct NewSession {
     pub model: ModelId,
     /// How much the agent may do without asking.
     pub permission_mode: PermissionMode,
+    /// How much it thinks; `None` leaves the provider's default.
+    pub effort: Option<Effort>,
     /// Project folder or worktree the agent works in.
     pub working_dir: PathBuf,
     /// Branch it starts on, if the folder is a git repository.
@@ -45,6 +48,8 @@ pub struct SessionRecord {
     pub model: ModelId,
     /// How much the agent may do without asking.
     pub permission_mode: PermissionMode,
+    /// How much it thinks; `None` leaves the provider's default.
+    pub effort: Option<Effort>,
     /// Where it is in its lifecycle.
     pub state: SessionState,
     /// Project folder or worktree the agent works in.
@@ -121,6 +126,27 @@ pub(crate) fn mode_from_text(text: &str) -> rusqlite::Result<PermissionMode> {
     }
 }
 
+fn effort_text(effort: Effort) -> &'static str {
+    match effort {
+        Effort::Low => "low",
+        Effort::Medium => "medium",
+        Effort::High => "high",
+        Effort::XHigh => "xhigh",
+        Effort::Max => "max",
+    }
+}
+
+fn effort_from_text(text: &str) -> rusqlite::Result<Effort> {
+    match text {
+        "low" => Ok(Effort::Low),
+        "medium" => Ok(Effort::Medium),
+        "high" => Ok(Effort::High),
+        "xhigh" => Ok(Effort::XHigh),
+        "max" => Ok(Effort::Max),
+        other => Err(unknown_value("effort", other)),
+    }
+}
+
 fn state_text(state: SessionState) -> &'static str {
     match state {
         SessionState::Working => "working",
@@ -147,6 +173,10 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<SessionRecord> {
         provider: ProviderId::new(row.get::<_, String>("provider")?),
         model: ModelId::new(row.get::<_, String>("model")?),
         permission_mode: mode_from_text(&mode)?,
+        effort: row
+            .get::<_, Option<String>>("effort")?
+            .map(|text| effort_from_text(&text))
+            .transpose()?,
         state: match state.as_str() {
             "working" => SessionState::Working,
             "waiting" => SessionState::Waiting,
@@ -193,8 +223,8 @@ impl Storage {
         self.run(move |connection| {
             Ok(connection.query_row(
                 "INSERT INTO sessions
-                    (project_id, title, provider, model, permission_mode, state, working_dir, branch)
-                 VALUES (?1, ?2, ?3, ?4, ?5, 'done', ?6, ?7)
+                    (project_id, title, provider, model, permission_mode, effort, state, working_dir, branch)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'done', ?7, ?8)
                  RETURNING *",
                 params![
                     new.project_id.0,
@@ -202,6 +232,7 @@ impl Storage {
                     new.provider.as_str(),
                     new.model.as_str(),
                     mode_text(new.permission_mode),
+                    new.effort.map(effort_text),
                     working_dir,
                     new.branch,
                 ],
@@ -355,7 +386,7 @@ impl Storage {
         .await
     }
 
-    /// Changes the model and permission mode.
+    /// Changes the model, permission mode and effort.
     ///
     /// # Errors
     ///
@@ -365,11 +396,17 @@ impl Storage {
         id: SessionId,
         model: ModelId,
         permission_mode: PermissionMode,
+        effort: Option<Effort>,
     ) -> Result<()> {
         self.run(move |connection| {
             let changed = connection.execute(
-                "UPDATE sessions SET model = ?2, permission_mode = ?3 WHERE id = ?1",
-                params![id.as_str(), model.as_str(), mode_text(permission_mode)],
+                "UPDATE sessions SET model = ?2, permission_mode = ?3, effort = ?4 WHERE id = ?1",
+                params![
+                    id.as_str(),
+                    model.as_str(),
+                    mode_text(permission_mode),
+                    effort.map(effort_text)
+                ],
             )?;
             found(changed)
         })
@@ -427,6 +464,7 @@ mod tests {
                 provider: ProviderId::new("fake"),
                 model: ModelId::new("fake-model"),
                 permission_mode: PermissionMode::AcceptEdits,
+                effort: None,
                 working_dir: "/code".into(),
                 branch: None,
             })
@@ -506,6 +544,7 @@ mod tests {
                 provider: ProviderId::new("fake"),
                 model: ModelId::new("fake-model"),
                 permission_mode: PermissionMode::Ask,
+                effort: None,
                 working_dir: "/code".into(),
                 branch: Some("feat/1-x".into()),
             })

@@ -39,12 +39,12 @@ export function TargetRow({
           }
         }}
       >
-        <SelectTrigger size="sm" aria-label={t("chat.target.project")} className="w-auto">
+        <SelectTrigger size="sm" aria-label={t("chat.target.project")} className="w-auto text-xs">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           {items.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
+            <SelectItem key={item.value} value={item.value} className="text-xs">
               {item.label}
             </SelectItem>
           ))}
@@ -62,11 +62,19 @@ export function TargetRow({
           }
         }}
       >
-        <ToggleGroupItem value="projectFolder" aria-label={t("chat.target.folder")}>
+        <ToggleGroupItem
+          value="projectFolder"
+          aria-label={t("chat.target.folder")}
+          className="text-xs"
+        >
           <FolderIcon />
           {t("chat.target.folder")}
         </ToggleGroupItem>
-        <ToggleGroupItem value="newWorktree" aria-label={t("chat.target.worktree")}>
+        <ToggleGroupItem
+          value="newWorktree"
+          aria-label={t("chat.target.worktree")}
+          className="text-xs"
+        >
           <GitBranchIcon />
           {t("chat.target.worktree")}
         </ToggleGroupItem>

@@ -41,6 +41,7 @@ fn generate() -> String {
         kira_core::PermissionRequest,
         kira_core::PermissionDecision,
         kira_core::PermissionMode,
+        kira_core::Effort,
         kira_core::SessionState,
         kira_core::Model,
         kira_core::Capabilities,

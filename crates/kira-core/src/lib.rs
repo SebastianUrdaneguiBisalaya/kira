@@ -30,6 +30,6 @@ pub use model::{Capabilities, Model};
 pub use page::{MAX_PAGE, Page, page_size};
 pub use permission::{PermissionDecision, PermissionRequest};
 pub use prompt::{Image, ImageType, MAX_IMAGE_BYTES, MAX_IMAGES, Prompt};
-pub use session::{PermissionMode, SessionConfig, SessionState};
+pub use session::{Effort, PermissionMode, SessionConfig, SessionState};
 pub use tool::{ExtensionUse, ToolKind};
 pub use usage::Usage;

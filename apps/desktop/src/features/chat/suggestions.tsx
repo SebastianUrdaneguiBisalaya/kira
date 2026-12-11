@@ -14,16 +14,23 @@ const idOf = (item: Suggestion) => `${item.kind}:${item.value}`;
 export function Suggestions({
   items,
   active,
+  message,
   onPick,
 }: {
   items: Suggestion[];
   active: number;
+  /** What to say when there is nothing to pick; nothing is drawn while it is `null` and the list is empty. */
+  message: string | null;
   onPick: (item: Suggestion) => void;
 }) {
   const t = useText();
   const first = items[0];
   if (!first) {
-    return null;
+    return message ? (
+      <div className="absolute inset-x-0 bottom-full mb-2 rounded-xl border bg-popover px-3 py-2 text-muted-foreground shadow-md">
+        {message}
+      </div>
+    ) : null;
   }
   const current = items[active] ?? first;
   return (

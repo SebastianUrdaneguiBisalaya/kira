@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 
 import type {
   AgentCli,
+  Effort,
   Feed,
   IssueSession,
   IssueSessionRequest,
@@ -56,8 +57,12 @@ export const sessions = {
   startFromIssue: (request: IssueSessionRequest) =>
     invoke<IssueSession>("start_issue_session", { request }),
   rename: (id: SessionId, title: string) => invoke<void>("rename_session", { id, title }),
-  setSettings: (id: SessionId, model: ModelId, permissionMode: PermissionMode) =>
-    invoke<void>("set_session_settings", { id, model, permissionMode }),
+  setSettings: (
+    id: SessionId,
+    model: ModelId,
+    permissionMode: PermissionMode,
+    effort: Effort | null,
+  ) => invoke<void>("set_session_settings", { id, model, permissionMode, effort }),
   delete: (id: SessionId) => invoke<void>("delete_session", { id }),
   /** A page of history. Pass `next` as `before` to load older messages. */
   messages: (id: SessionId, before: number | null, limit: number) =>

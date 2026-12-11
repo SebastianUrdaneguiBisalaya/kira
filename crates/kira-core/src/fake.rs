@@ -141,6 +141,7 @@ mod tests {
             working_dir: ".".into(),
             model: ModelId::new(model),
             permission_mode,
+            effort: None,
         }
     }
 

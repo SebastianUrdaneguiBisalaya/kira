@@ -90,6 +90,8 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE settings ADD COLUMN onboarded INTEGER NOT NULL DEFAULT 0;",
     // 8: the branch a session started on. Older sessions have none.
     "ALTER TABLE sessions ADD COLUMN branch TEXT;",
+    // 9: how much a session's agent thinks. Older sessions use the provider's default.
+    "ALTER TABLE sessions ADD COLUMN effort TEXT;",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.

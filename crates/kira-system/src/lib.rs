@@ -1,4 +1,4 @@
-//! Opening things outside Kira: the user's editor and the system settings;
+//! Opening things outside Kira: the user's editor, links and the system settings;
 //! and finding the agent CLIs installed.
 //!
 //! What is opened belongs to the user, so it keeps running when Kira quits.
@@ -7,6 +7,7 @@
 
 mod agents;
 mod editor;
+mod link;
 mod settings;
 
 use std::{
@@ -17,6 +18,7 @@ use std::{
 
 pub use agents::{AgentCli, agent_clis};
 pub use editor::{Editor, editors, open_in_editor};
+pub use link::open_link;
 pub use settings::open_notification_settings;
 
 /// Result of opening something.
@@ -32,6 +34,10 @@ pub enum Error {
     /// Editors only open existing folders.
     #[error("`{0}` is not a folder")]
     NotADirectory(PathBuf),
+
+    /// Only `http` and `https` links are opened.
+    #[error("only http and https links can be opened")]
+    NotAWebLink,
 
     /// This system has no such settings page to open.
     #[error("open the notification settings of your system")]

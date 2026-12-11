@@ -18,9 +18,9 @@ use std::{
 };
 
 use kira_core::{
-    AgentDriver, AgentEvent, Message, ModelId, PermissionDecision, PermissionId, PermissionMode,
-    PermissionRequest, Prompt, ProviderId, Role, SessionConfig, SessionHandle, SessionId,
-    SessionState, SubagentId,
+    AgentDriver, AgentEvent, Effort, Message, ModelId, PermissionDecision, PermissionId,
+    PermissionMode, PermissionRequest, Prompt, ProviderId, Role, SessionConfig, SessionHandle,
+    SessionId, SessionState, SubagentId,
 };
 use kira_storage::{NewSession, ProjectId, SessionRecord, Storage};
 use tokio::{sync::broadcast, task::JoinSet};
@@ -224,23 +224,27 @@ impl SessionManager {
         Ok(handle.stop_subagent(subagent).await?)
     }
 
-    /// Changes the model and permission mode. A running agent is restarted
-    /// with them on the next message.
+    /// Changes the model, permission mode and effort. A running agent is
+    /// restarted with them on the next message.
     ///
     /// # Errors
     ///
     /// [`Error::Busy`] during a turn, or if the provider does not support the
-    /// mode.
+    /// mode or the effort.
     pub async fn set_settings(
         &self,
         id: &SessionId,
         model: ModelId,
         permission_mode: PermissionMode,
+        effort: Option<Effort>,
     ) -> Result<()> {
         let record = self.shared.storage.session(id.clone()).await?;
         let capabilities = self.driver(&record.provider)?.capabilities();
         if !capabilities.permission_modes.contains(&permission_mode) {
             return Err(kira_core::Error::UnsupportedPermissionMode(permission_mode).into());
+        }
+        if effort.is_some_and(|effort| !capabilities.efforts.contains(&effort)) {
+            return Err(kira_core::Error::UnsupportedEffort.into());
         }
         let slot = self.shared.registry().slots.get(id).cloned();
         if slot.is_some_and(|slot| slot.is_active()) {
@@ -250,7 +254,7 @@ impl SessionManager {
         Ok(self
             .shared
             .storage
-            .set_session_settings(id.clone(), model, permission_mode)
+            .set_session_settings(id.clone(), model, permission_mode, effort)
             .await?)
     }
 
@@ -380,6 +384,7 @@ impl SessionManager {
             working_dir: record.working_dir.clone(),
             model: record.model.clone(),
             permission_mode: record.permission_mode,
+            effort: record.effort,
         };
         let session = match &record.resume_token {
             Some(token) => driver.resume(token.clone(), config).await?,
