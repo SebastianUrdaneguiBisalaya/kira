@@ -4,7 +4,7 @@ use std::{collections::HashSet, time::Duration};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, Repository, Result, check_path, run::Git};
+use crate::{Error, Repository, Result, check_path, run::Run};
 
 /// Hooks may run a whole test suite.
 const COMMIT_TIME_LIMIT: Duration = Duration::from_secs(10 * 60);
@@ -46,13 +46,13 @@ impl Repository {
 
         match paths {
             None => {
-                Git::new(&self.root, add).run().await?;
+                Run::git(&self.root, add).run().await?;
             }
             Some(files) => {
                 let stageable = self.stageable(files).await?;
                 if !stageable.is_empty() {
                     add.extend(["--pathspec-from-file=-", "--pathspec-file-nul"]);
-                    Git::new(&self.root, add)
+                    Run::git(&self.root, add)
                         .input(nul_separated(&stageable))
                         .run()
                         .await?;
@@ -63,19 +63,19 @@ impl Repository {
         // The message goes through stdin, so the paths cannot.
         commit.push("--");
         commit.extend(paths.into_iter().flatten().map(String::as_str));
-        Git::new(&self.root, commit)
+        Run::git(&self.root, commit)
             .input(message.as_bytes().to_vec())
             .time_limit(COMMIT_TIME_LIMIT)
             .run()
             .await?;
 
-        let head = Git::new(&self.root, ["rev-parse", "HEAD"]).run().await?;
+        let head = Run::git(&self.root, ["rev-parse", "HEAD"]).run().await?;
         Ok(head.line())
     }
 
     /// The files `git add` accepts: it rejects a deletion already staged.
     async fn stageable<'a>(&self, files: &'a [String]) -> Result<Vec<&'a str>> {
-        let output = Git::new(&self.root, ["ls-files", "--deleted", "-z"])
+        let output = Run::git(&self.root, ["ls-files", "--deleted", "-z"])
             .run()
             .await?;
         let deleted: HashSet<_> = output.stdout.split(|&byte| byte == 0).collect();

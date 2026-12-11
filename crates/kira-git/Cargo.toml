@@ -1,13 +1,15 @@
 [package]
 name = "kira-git"
-description = "Git status, diffs, commits, branches and worktrees through the user's git"
+description = "Git and GitHub through the user's git and gh"
 version.workspace = true
 edition.workspace = true
 repository.workspace = true
 publish = false
 
 [dependencies]
+kira-core.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "process", "rt", "time"] }
 

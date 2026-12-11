@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, Repository, Result, run::Git};
+use crate::{Error, Repository, Result, run::Run};
 
 /// Most branches listed, the recently used ones first.
 const MAX_BRANCHES: usize = 200;
@@ -31,7 +31,7 @@ impl Repository {
             "--format=%(HEAD)%(refname:lstrip=2)",
             "refs/heads",
         ];
-        let output = Git::new(&self.root, args).run().await?;
+        let output = Run::git(&self.root, args).run().await?;
         Ok(String::from_utf8_lossy(&output.stdout)
             .lines()
             .filter_map(|line| {
@@ -53,7 +53,7 @@ impl Repository {
     /// Fails if the name is invalid or already taken.
     pub async fn create_branch(&self, name: &str) -> Result<()> {
         self.check_branch_name(name).await?;
-        Git::new(&self.root, ["switch", "--create", name])
+        Run::git(&self.root, ["switch", "--create", name])
             .run()
             .await?;
         Ok(())
@@ -67,7 +67,7 @@ impl Repository {
         }
         let reference = format!("refs/heads/{name}");
         let args = ["check-ref-format", &reference];
-        if Git::new(&self.root, args).output().await?.success {
+        if Run::git(&self.root, args).output().await?.success {
             Ok(())
         } else {
             Err(invalid())

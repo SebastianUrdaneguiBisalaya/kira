@@ -9,7 +9,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Repository, Result, run::Git};
+use crate::{Repository, Result, run::Run};
 
 /// Most changed files listed at once.
 const MAX_FILES: usize = 1000;
@@ -77,13 +77,13 @@ impl Repository {
             "--ignore-submodules=none",
             "--renames",
         ];
-        let output = Git::new(&self.root, args).run().await?;
+        let output = Run::git(&self.root, args).run().await?;
         let mut status = parse(&output.stdout);
         status.truncated |= output.truncated;
 
         let base = self.diff_base().await?;
         let args = ["diff", "--numstat", "-z", "--find-renames", &base, "--"];
-        let counts = parse_counts(&Git::new(&self.root, args).run().await?.stdout);
+        let counts = parse_counts(&Run::git(&self.root, args).run().await?.stdout);
         for change in &mut status.changes {
             if let Some(&(added, removed)) = counts.get(&change.path) {
                 change.added = added;
@@ -107,7 +107,7 @@ impl Repository {
         }
         // The empty tree, whose name depends on the repository's hash.
         let args = ["hash-object", "-t", "tree", "--stdin"];
-        let output = Git::new(&self.root, args).input(Vec::new()).run().await?;
+        let output = Run::git(&self.root, args).input(Vec::new()).run().await?;
         Ok(output.line())
     }
 }
