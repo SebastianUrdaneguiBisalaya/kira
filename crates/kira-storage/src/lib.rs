@@ -23,9 +23,6 @@ pub use messages::StoredMessage;
 pub use projects::{Project, ProjectId};
 pub use sessions::{NewSession, SessionCursor, SessionFilter, SessionRecord};
 
-/// Largest page any query returns, so memory use stays bounded.
-pub const MAX_PAGE: u32 = 200;
-
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Handle to the database. Cloning it is cheap and shares one connection.

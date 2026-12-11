@@ -13,6 +13,7 @@ mod event;
 pub mod fake;
 mod id;
 mod model;
+mod page;
 mod session;
 mod usage;
 
@@ -21,5 +22,6 @@ pub use error::{Error, Result};
 pub use event::{AgentEvent, Message, Role, Subagent};
 pub use id::{ModelId, ProviderId, ResumeToken, SessionId, SubagentId, ToolCallId};
 pub use model::{Capabilities, Model};
+pub use page::{MAX_PAGE, Page, page_size};
 pub use session::{PermissionMode, SessionConfig, SessionState};
 pub use usage::Usage;
