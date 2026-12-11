@@ -17,6 +17,7 @@
         "@kira/i18n": "workspace:*",
         "@kira/ipc": "workspace:*",
         "@kira/ui": "workspace:*",
+        "@ridemountainpig/svgl-react": "catalog:",
         "react": "catalog:",
         "react-dom": "catalog:",
         "zustand": "catalog:",
@@ -77,6 +78,7 @@
     "@base-ui/react": "1.9.0",
     "@fontsource-variable/cascadia-code": "5.3.1",
     "@fontsource-variable/manrope": "5.3.2",
+    "@ridemountainpig/svgl-react": "1.0.20",
     "@tailwindcss/vite": "4.3.5",
     "@tauri-apps/api": "2.13.0",
     "@tauri-apps/cli": "2.13.0",
@@ -322,6 +324,8 @@
     "@radix-ui/react-use-layout-effect": ["@radix-ui/react-use-layout-effect@1.1.6", "", { "peerDependencies": { "@types/react": "*", "react": "^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc" }, "optionalPeers": ["@types/react"] }, "sha512-mnR6QNdzRgmbQdGUqsX87EfKC+4xYwrOJcRNAJB8P4GrNOPBovLC+0RNqYCsKY9wVy2UklIL+dnqR9g3WBEMDQ=="],
 
     "@radix-ui/utils": ["@radix-ui/utils@0.0.5", "", { "peerDependencies": { "@types/react": "*", "@types/react-dom": "*", "react": "^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc", "react-dom": "^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc" }, "optionalPeers": ["@types/react", "@types/react-dom", "react", "react-dom"] }, "sha512-oWD8ir4kwvjnW3Qk6NJLRSYxnzZeQWuLX1uGu5X3RR3IXMoGIGRipKLoVAXpYE0AGjZIs3rIQI/LTjN+7/ZmeA=="],
+
+    "@ridemountainpig/svgl-react": ["@ridemountainpig/svgl-react@1.0.20", "", { "peerDependencies": { "react": "^16.8 || ^17.0 || ^18.0 || ^19.0", "react-dom": "^16.8 || ^17.0 || ^18.0 || ^19.0" } }, "sha512-dTWwHgdBbXuqD4Qy+QYz+t1vQzmaZqH70B+C7G0k0x+g5lyj57besIcC/WzhMgrIP2l27jMBUIbXbYnD0w/UJQ=="],
 
     "@rolldown/binding-android-arm-eabi": ["@rolldown/binding-android-arm-eabi@1.4.0", "", { "os": "android", "cpu": "arm" }, "sha512-XvouOmCwiV6erLhn4u3gtzT3RE/tXmtG+0HS4r7t1sbUmSLzK4ZUsi8/dexfb/jGEgmjdh+9vWjsOz6pjpHw0Q=="],
 

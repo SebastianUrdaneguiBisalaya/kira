@@ -1,5 +1,6 @@
 //! The user's preferences.
 
+use kira_core::{ModelId, PermissionMode, ProviderId};
 use rusqlite::{
     OptionalExtension, params,
     types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef},
@@ -7,7 +8,10 @@ use rusqlite::{
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::{Result, Storage};
+use crate::{
+    Result, Storage,
+    sessions::{mode_from_text, mode_text},
+};
 
 /// The colors of the interface.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -18,6 +22,8 @@ pub enum Theme {
     /// Light text on a dark background.
     #[default]
     Dark,
+    /// Whichever the operating system uses, following its changes.
+    System,
 }
 
 /// A language the interface is translated into.
@@ -53,7 +59,7 @@ macro_rules! as_text {
     };
 }
 
-as_text!(Theme { Theme::Light => "light", Theme::Dark => "dark" });
+as_text!(Theme { Theme::Light => "light", Theme::Dark => "dark", Theme::System => "system" });
 as_text!(Locale { Locale::En => "en", Locale::Es => "es" });
 
 /// What the user can choose.
@@ -71,6 +77,14 @@ pub struct Settings {
     pub theme: Theme,
     /// Chosen language. `None` follows the system.
     pub locale: Option<Locale>,
+    /// Provider of `session_model`.
+    pub session_provider: Option<ProviderId>,
+    /// Model new sessions start with, if one was chosen.
+    pub session_model: Option<ModelId>,
+    /// Permission mode new sessions start with.
+    pub session_permission_mode: PermissionMode,
+    /// Onboarding was completed, so it is not shown again.
+    pub onboarded: bool,
 }
 
 impl Default for Settings {
@@ -81,6 +95,10 @@ impl Default for Settings {
             editor: None,
             theme: Theme::default(),
             locale: None,
+            session_provider: None,
+            session_model: None,
+            session_permission_mode: PermissionMode::Ask,
+            onboarded: false,
         }
     }
 }
@@ -95,7 +113,9 @@ impl Storage {
         self.run(|connection| {
             let saved = connection
                 .query_row(
-                    "SELECT notifications, github_check, editor, theme, locale FROM settings",
+                    "SELECT notifications, github_check, editor, theme, locale,
+                            session_provider, session_model, session_permission_mode, onboarded
+                     FROM settings",
                     [],
                     |row| {
                         Ok(Settings {
@@ -104,6 +124,10 @@ impl Storage {
                             editor: row.get(2)?,
                             theme: row.get(3)?,
                             locale: row.get(4)?,
+                            session_provider: row.get::<_, Option<String>>(5)?.map(ProviderId::new),
+                            session_model: row.get::<_, Option<String>>(6)?.map(ModelId::new),
+                            session_permission_mode: mode_from_text(&row.get::<_, String>(7)?)?,
+                            onboarded: row.get(8)?,
                         })
                     },
                 )
@@ -122,14 +146,19 @@ impl Storage {
         self.run(move |connection| {
             connection.execute(
                 "INSERT OR REPLACE INTO settings
-                     (id, notifications, github_check, editor, theme, locale)
-                 VALUES (1, ?1, ?2, ?3, ?4, ?5)",
+                     (id, notifications, github_check, editor, theme, locale,
+                      session_provider, session_model, session_permission_mode, onboarded)
+                 VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                 params![
                     settings.notifications,
                     settings.github_check,
                     settings.editor,
                     settings.theme,
-                    settings.locale
+                    settings.locale,
+                    settings.session_provider.as_ref().map(ProviderId::as_str),
+                    settings.session_model.as_ref().map(ModelId::as_str),
+                    mode_text(settings.session_permission_mode),
+                    settings.onboarded
                 ],
             )?;
             Ok(())
@@ -150,9 +179,22 @@ mod tests {
             Settings::default()
         );
 
-        for (editor, theme, locale) in [
-            ("zed", Theme::Light, Some(Locale::Es)),
-            ("cursor", Theme::Dark, None),
+        for (editor, theme, locale, model, mode) in [
+            (
+                "zed",
+                Theme::Light,
+                Some(Locale::Es),
+                Some("opus"),
+                PermissionMode::Plan,
+            ),
+            ("cursor", Theme::Dark, None, None, PermissionMode::Ask),
+            (
+                "vscode",
+                Theme::System,
+                Some(Locale::En),
+                Some("sonnet"),
+                PermissionMode::AcceptEdits,
+            ),
         ] {
             let chosen = Settings {
                 notifications: false,
@@ -160,6 +202,10 @@ mod tests {
                 editor: Some(editor.into()),
                 theme,
                 locale,
+                session_provider: model.map(|_| ProviderId::new("claude")),
+                session_model: model.map(ModelId::new),
+                session_permission_mode: mode,
+                onboarded: true,
             };
             storage.save_settings(chosen.clone()).await.expect("saves");
             assert_eq!(storage.settings().await.expect("reads"), chosen);

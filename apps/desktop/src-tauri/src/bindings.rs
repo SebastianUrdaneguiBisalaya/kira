@@ -62,6 +62,8 @@ fn generate() -> String {
         kira_system::Editor,
         kira_system::AgentCli,
         kira_git::News,
+        kira_git::GhState,
+        kira_git::Tools,
         kira_git::FinishedChecks,
         kira_sessions::SessionUpdate,
         kira_sessions::Change,

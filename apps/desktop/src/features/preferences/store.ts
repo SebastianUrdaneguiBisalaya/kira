@@ -12,7 +12,7 @@ interface Preferences {
   /** What is saved; `null` until it has been read. */
   saved: Settings | null;
   load: () => Promise<void>;
-  change: (changes: Partial<Pick<Settings, "theme" | "locale">>) => Promise<void>;
+  change: (changes: Partial<Settings>) => Promise<void>;
 }
 
 const systemLocale = detectLocale(navigator.languages);
@@ -40,18 +40,33 @@ function menuLabels(locale: Locale): MenuLabels {
   };
 }
 
+const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+
+/** Paints the page in the theme, resolving `system` to what the OS uses now. */
+function paint(theme: Theme) {
+  const resolved = theme === "system" ? (systemDark.matches ? "dark" : "light") : theme;
+  const root = document.documentElement;
+  root.classList.toggle("dark", resolved === "dark");
+  root.style.colorScheme = resolved;
+}
+
 /** Makes the page, the window and the menu match. */
 function apply(theme: Theme, locale: Locale) {
-  const root = document.documentElement;
-  root.classList.toggle("dark", theme === "dark");
-  root.style.colorScheme = theme;
-  root.lang = locale;
+  paint(theme);
+  document.documentElement.lang = locale;
   Promise.all([appWindow.setTheme(theme), appWindow.setMenuLabels(menuLabels(locale))]).catch(
     (error: unknown) => console.error(error),
   );
 }
 
 export const usePreferences = create<Preferences>()((set, get) => {
+  // The window follows the OS by itself; the page has to be repainted.
+  systemDark.addEventListener("change", () => {
+    if (get().theme === "system") {
+      paint("system");
+    }
+  });
+
   const show = (saved: Settings) => {
     const locale = saved.locale ?? systemLocale;
     set({ saved, theme: saved.theme, locale });

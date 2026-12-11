@@ -7,12 +7,15 @@ import type {
   Removal,
   Selection,
   Status,
+  Tools,
   UploadPreview,
   Worktree,
 } from "./bindings";
 
 /** Git in a project folder or worktree. */
 export const git = {
+  /** Whether `git` and `gh` are installed, and `gh` signed in. */
+  tools: () => invoke<Tools>("developer_tools"),
   init: (dir: string) => invoke<void>("git_init", { dir }),
   status: (dir: string) => invoke<Status>("git_status", { dir }),
   diff: (dir: string, change: FileChange) => invoke<Diff>("git_diff", { dir, change }),

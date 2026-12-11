@@ -417,7 +417,7 @@ messageId: number,
  */
 uses: Array<ExtensionUse>, };
 
-export type Theme = "light" | "dark";
+export type Theme = "light" | "dark" | "system";
 
 export type Locale = "en" | "es";
 
@@ -442,7 +442,23 @@ theme: Theme,
 /**
  * Chosen language. `None` follows the system.
  */
-locale: Locale | null, };
+locale: Locale | null, 
+/**
+ * Provider of `session_model`.
+ */
+sessionProvider: ProviderId | null, 
+/**
+ * Model new sessions start with, if one was chosen.
+ */
+sessionModel: ModelId | null, 
+/**
+ * Permission mode new sessions start with.
+ */
+sessionPermissionMode: PermissionMode, 
+/**
+ * Onboarding was completed, so it is not shown again.
+ */
+onboarded: boolean, };
 
 export type Editor = { 
 /**
@@ -485,6 +501,18 @@ pullRequests: Array<PullRequest>,
  * The user's open pull requests whose checks just finished.
  */
 finishedChecks: Array<FinishedChecks>, };
+
+export type GhState = "missing" | "signedOut" | "signedIn";
+
+export type Tools = { 
+/**
+ * `git` can be run.
+ */
+git: boolean, 
+/**
+ * The GitHub CLI.
+ */
+gh: GhState, };
 
 export type FinishedChecks = { 
 /**
