@@ -179,7 +179,6 @@ async fn tail(mut stderr: ChildStderr) -> String {
 
 /// The CLI and everything it started. Dropping it kills them all, which covers
 /// the runtime shutting down while a session is open.
-///
 struct ProcessTree {
     child: Child,
     #[cfg(unix)]
