@@ -18,6 +18,7 @@ const MAX_COUNTED_BYTES: u64 = 1024 * 1024;
 
 /// The state of a working tree.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
 pub struct Status {
     /// Checked out branch, or `None` when on a detached commit.
     pub branch: Option<String>,
@@ -25,6 +26,16 @@ pub struct Status {
     pub changes: Vec<FileChange>,
     /// There are more changes than the ones listed.
     pub truncated: bool,
+    /// The branch has at least one commit.
+    pub has_commits: bool,
+    /// The remote branch this one tracks, such as `origin/main`; `None` if it
+    /// was never published.
+    pub upstream: Option<String>,
+    /// Commits here that the upstream lacks. Zero without an upstream.
+    pub ahead: u32,
+    /// Commits in the upstream that are not here, as of the last fetch. Zero
+    /// without an upstream.
+    pub behind: u32,
 }
 
 /// One uncommitted file.
@@ -117,12 +128,33 @@ fn parse(bytes: &[u8]) -> Status {
         branch: None,
         changes: Vec::new(),
         truncated: false,
+        has_commits: true,
+        upstream: None,
+        ahead: 0,
+        behind: 0,
     };
     let mut records = bytes.split(|&byte| byte == 0);
     while let Some(record) = records.next() {
         let record = String::from_utf8_lossy(record);
         if let Some(head) = record.strip_prefix("# branch.head ") {
             status.branch = (head != "(detached)").then(|| head.to_owned());
+            continue;
+        }
+        if let Some(oid) = record.strip_prefix("# branch.oid ") {
+            status.has_commits = oid != "(initial)";
+            continue;
+        }
+        if let Some(upstream) = record.strip_prefix("# branch.upstream ") {
+            status.upstream = Some(upstream.to_owned());
+            continue;
+        }
+        if let Some(counts) = record.strip_prefix("# branch.ab ") {
+            // `+ahead -behind`
+            let mut numbers = counts
+                .split(' ')
+                .map(|count| count.trim_start_matches(['+', '-']).parse().unwrap_or(0));
+            status.ahead = numbers.next().unwrap_or(0);
+            status.behind = numbers.next().unwrap_or(0);
             continue;
         }
         // Fields before the path, which may itself contain spaces.

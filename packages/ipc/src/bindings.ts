@@ -643,7 +643,25 @@ changes: Array<FileChange>,
 /**
  * There are more changes than the ones listed.
  */
-truncated: boolean, };
+truncated: boolean, 
+/**
+ * The branch has at least one commit.
+ */
+hasCommits: boolean, 
+/**
+ * The remote branch this one tracks, such as `origin/main`; `None` if it
+ * was never published.
+ */
+upstream: string | null, 
+/**
+ * Commits here that the upstream lacks. Zero without an upstream.
+ */
+ahead: number, 
+/**
+ * Commits in the upstream that are not here, as of the last fetch. Zero
+ * without an upstream.
+ */
+behind: number, };
 
 export type FileChange = { 
 /**
