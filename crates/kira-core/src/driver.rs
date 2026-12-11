@@ -65,6 +65,13 @@ pub trait AgentDriver: Send + Sync {
     /// Stable identifier, stored with each session.
     fn id(&self) -> ProviderId;
 
+    /// Name that identifies the provider to the user, such as its CLI's.
+    fn name(&self) -> String;
+
+    /// Whether its CLI is on this computer. Only looks for the executable:
+    /// it is not run and no account or credential is read.
+    fn is_installed(&self) -> bool;
+
     /// Optional features this provider supports.
     fn capabilities(&self) -> Capabilities;
 

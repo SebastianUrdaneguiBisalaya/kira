@@ -454,6 +454,24 @@ id: string,
  */
 name: string, };
 
+export type AgentCli = { 
+/**
+ * Provider id, as stored with sessions for the supported ones.
+ */
+id: string, 
+/**
+ * Name to show.
+ */
+name: string, 
+/**
+ * Its executable is on this computer.
+ */
+installed: boolean, 
+/**
+ * Kira has a driver for it.
+ */
+supported: boolean, };
+
 export type News = { 
 /**
  * New issues.

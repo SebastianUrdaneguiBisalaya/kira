@@ -1,9 +1,11 @@
-//! Opening things outside Kira: the user's editor and the system settings.
+//! Opening things outside Kira: the user's editor and the system settings;
+//! and finding the agent CLIs installed.
 //!
 //! What is opened belongs to the user, so it keeps running when Kira quits.
 
 #![warn(missing_docs)]
 
+mod agents;
 mod editor;
 mod settings;
 
@@ -13,6 +15,7 @@ use std::{
     thread,
 };
 
+pub use agents::{AgentCli, agent_clis};
 pub use editor::{Editor, editors, open_in_editor};
 pub use settings::open_notification_settings;
 

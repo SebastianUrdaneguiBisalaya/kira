@@ -152,6 +152,14 @@ impl AgentDriver for ClaudeDriver {
         ProviderId::new(PROVIDER)
     }
 
+    fn name(&self) -> String {
+        "Claude Code".to_owned()
+    }
+
+    fn is_installed(&self) -> bool {
+        self.program().is_ok()
+    }
+
     fn capabilities(&self) -> Capabilities {
         Capabilities {
             resume: true,
