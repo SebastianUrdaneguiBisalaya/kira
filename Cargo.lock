@@ -2315,6 +2315,7 @@ name = "kira-voice"
 version = "0.1.0"
 dependencies = [
  "cpal",
+ "kira-core",
  "reqwest",
  "serde",
  "sha2",

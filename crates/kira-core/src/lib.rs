@@ -7,6 +7,7 @@
 #![warn(missing_docs)]
 
 mod command;
+mod dictation;
 mod driver;
 mod error;
 mod event;
@@ -22,6 +23,7 @@ mod tool;
 mod usage;
 
 pub use command::SlashCommand;
+pub use dictation::DictationLanguage;
 pub use driver::{AgentDriver, AgentSession, DriverFuture, EVENT_BUFFER, SessionHandle};
 pub use error::{Error, Result};
 pub use event::{AgentEvent, Message, Role, Subagent};

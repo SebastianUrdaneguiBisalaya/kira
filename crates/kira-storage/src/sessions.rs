@@ -126,7 +126,7 @@ pub(crate) fn mode_from_text(text: &str) -> rusqlite::Result<PermissionMode> {
     }
 }
 
-fn effort_text(effort: Effort) -> &'static str {
+pub(crate) fn effort_text(effort: Effort) -> &'static str {
     match effort {
         Effort::Low => "low",
         Effort::Medium => "medium",
@@ -136,7 +136,7 @@ fn effort_text(effort: Effort) -> &'static str {
     }
 }
 
-fn effort_from_text(text: &str) -> rusqlite::Result<Effort> {
+pub(crate) fn effort_from_text(text: &str) -> rusqlite::Result<Effort> {
     match text {
         "low" => Ok(Effort::Low),
         "medium" => Ok(Effort::Medium),
@@ -155,7 +155,7 @@ fn state_text(state: SessionState) -> &'static str {
     }
 }
 
-fn unknown_value(column: &str, value: &str) -> rusqlite::Error {
+pub(crate) fn unknown_value(column: &str, value: &str) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(
         0,
         Type::Text,

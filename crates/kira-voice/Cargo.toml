@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 cpal.workspace = true
+kira-core.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 sha2.workspace = true
