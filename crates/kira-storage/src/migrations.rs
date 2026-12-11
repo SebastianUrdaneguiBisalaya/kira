@@ -59,6 +59,16 @@ const MIGRATIONS: &[&str] = &[
     // 4: appearance and language. No locale means the system's.
     "ALTER TABLE settings ADD COLUMN theme TEXT NOT NULL DEFAULT 'dark';
     ALTER TABLE settings ADD COLUMN locale TEXT;",
+    // 5: snapshots of a session's files. No message means it was taken before
+    // restoring another one.
+    "CREATE TABLE restore_points (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id  TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        message_id  INTEGER REFERENCES messages(id) ON DELETE CASCADE,
+        commit_id   TEXT NOT NULL,
+        created_at  INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+    );
+    CREATE INDEX restore_points_by_session ON restore_points(session_id, id);",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.

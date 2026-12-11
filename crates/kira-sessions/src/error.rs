@@ -16,11 +16,15 @@ pub enum Error {
     #[error(transparent)]
     Storage(#[from] kira_storage::Error),
 
+    /// The session's files could not be saved or restored.
+    #[error(transparent)]
+    Git(#[from] kira_git::Error),
+
     /// No driver handles this provider.
     #[error("unknown provider `{0}`")]
     UnknownProvider(ProviderId),
 
-    /// Model and permission mode cannot change in the middle of a turn.
+    /// Settings and files cannot change in the middle of a turn.
     #[error("the session is busy; stop it first")]
     Busy,
 

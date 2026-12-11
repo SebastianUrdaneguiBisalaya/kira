@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 ts-rs.workspace = true
 kira-core.workspace = true
+kira-git.workspace = true
 kira-storage.workspace = true
 serde.workspace = true
 thiserror.workspace = true

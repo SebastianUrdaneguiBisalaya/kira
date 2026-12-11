@@ -50,6 +50,7 @@ fn generate() -> String {
         kira_storage::SessionCursor,
         kira_storage::SessionFilter,
         kira_storage::StoredMessage,
+        kira_storage::RestorePoint,
         kira_storage::Theme,
         kira_storage::Locale,
         kira_storage::Settings,

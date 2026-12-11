@@ -73,6 +73,7 @@ impl From<kira_sessions::Error> for CommandError {
         match error {
             kira_sessions::Error::Agent(error) => error.into(),
             kira_sessions::Error::Storage(error) => error.into(),
+            kira_sessions::Error::Git(error) => error.into(),
             kira_sessions::Error::Busy => Self::new(ErrorCode::Busy, error.to_string()),
             kira_sessions::Error::ShuttingDown => {
                 Self::new(ErrorCode::Cancelled, error.to_string())

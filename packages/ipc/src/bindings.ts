@@ -339,6 +339,25 @@ message: Message,
  */
 createdAt: number, };
 
+export type RestorePoint = { 
+/**
+ * Increases with time.
+ */
+id: number, 
+/**
+ * Message it was saved before, or `None` if it was saved before a
+ * restore.
+ */
+messageId: number | null, 
+/**
+ * The snapshot in git.
+ */
+commit: string, 
+/**
+ * Milliseconds since the Unix epoch.
+ */
+createdAt: number, };
+
 export type Theme = "light" | "dark";
 
 export type Locale = "en" | "es";
