@@ -23,7 +23,7 @@ import { useSessions } from "../sessions/store";
 import { StateDot } from "../sidebar/state-dot";
 import { useSidebar } from "../sidebar/store";
 import { usePalette } from "./store";
-import type { Command } from "./store";
+import type { Command as PaletteCommand } from "./store";
 
 const PAGE = 20;
 
@@ -54,7 +54,7 @@ function Body() {
     setOpen(false);
     action();
   };
-  const group = (kind: Command["group"], heading: string) => {
+  const group = (kind: PaletteCommand["group"], heading: string) => {
     const own = commands.filter((command) => command.group === kind);
     return (
       own.length > 0 && (
