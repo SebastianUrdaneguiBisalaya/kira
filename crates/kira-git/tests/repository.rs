@@ -238,6 +238,107 @@ async fn creates_branches_keeping_changes() {
     }
 }
 
+impl Temp {
+    /// Publishes the branch to a bare repository next to the working one.
+    fn with_remote(&self) -> PathBuf {
+        let remote = self.base.join("remote.git");
+        fs::create_dir_all(&remote).expect("folder");
+        git_in(&remote, &["init", "--quiet", "--bare"]);
+        let url = remote.to_str().expect("utf-8");
+        self.git(&["remote", "add", "origin", url]);
+        self.git(&["push", "--quiet", "--set-upstream", "origin", "main"]);
+        remote
+    }
+}
+
+#[tokio::test]
+async fn reports_no_upstream_before_the_first_publish() {
+    let temp = Temp::new();
+
+    let status = temp.open().await.status().await.expect("status");
+
+    assert!(status.has_commits);
+    assert_eq!(status.upstream, None);
+    assert_eq!((status.ahead, status.behind), (0, 0));
+}
+
+#[tokio::test]
+async fn reports_a_branch_without_commits() {
+    let temp = Temp::empty();
+
+    let status = temp.open().await.status().await.expect("status");
+
+    assert!(!status.has_commits);
+    assert_eq!(status.upstream, None);
+}
+
+#[tokio::test]
+async fn counts_the_commits_ahead_of_the_upstream() {
+    let temp = Temp::new();
+    temp.with_remote();
+    let repository = temp.open().await;
+    let synced = repository.status().await.expect("status");
+    assert_eq!(synced.upstream.as_deref(), Some("origin/main"));
+    assert_eq!((synced.ahead, synced.behind), (0, 0));
+
+    temp.write("b.txt", "new");
+    repository
+        .commit("second", &Selection::All)
+        .await
+        .expect("commits");
+
+    let status = repository.status().await.expect("status");
+    assert_eq!((status.ahead, status.behind), (1, 0));
+}
+
+#[tokio::test]
+async fn counts_the_commits_behind_the_upstream() {
+    let temp = Temp::new();
+    let remote = temp.with_remote();
+    // Someone else pushes a commit.
+    let other = temp.base.join("other");
+    let url = remote.to_str().expect("utf-8");
+    git_in(&temp.base, &["clone", "--quiet", url, "other"]);
+    fs::write(other.join("c.txt"), "theirs").expect("write");
+    for args in [
+        &["config", "user.name", "Other"][..],
+        &["config", "user.email", "other@example.com"],
+        &["config", "commit.gpgsign", "false"],
+        &["add", "--all"],
+        &["commit", "--quiet", "--message=theirs"],
+        &["push", "--quiet"],
+    ] {
+        git_in(&other, args);
+    }
+    temp.git(&["fetch", "--quiet"]);
+    temp.write("b.txt", "mine");
+    let repository = temp.open().await;
+    repository
+        .commit("mine", &Selection::All)
+        .await
+        .expect("commits");
+
+    let status = repository.status().await.expect("status");
+
+    assert_eq!((status.ahead, status.behind), (1, 1));
+}
+
+#[tokio::test]
+async fn publishing_sets_the_upstream_and_never_forces() {
+    let temp = Temp::new();
+    let remote = temp.base.join("remote.git");
+    fs::create_dir_all(&remote).expect("folder");
+    git_in(&remote, &["init", "--quiet", "--bare"]);
+    temp.git(&["remote", "add", "origin", remote.to_str().expect("utf-8")]);
+    let repository = temp.open().await;
+
+    repository.publish().await.expect("publishes");
+
+    let status = repository.status().await.expect("status");
+    assert_eq!(status.upstream.as_deref(), Some("origin/main"));
+    assert_eq!((status.ahead, status.behind), (0, 0));
+}
+
 #[tokio::test]
 async fn creates_lists_and_removes_worktrees() {
     let temp = Temp::new();
