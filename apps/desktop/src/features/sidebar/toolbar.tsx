@@ -24,7 +24,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@kira/ui/components/too
 
 import { useText } from "../preferences/store";
 import { addProject } from "../projects/add-project";
-import { useSessions } from "../sessions/store";
+import { useStartNew } from "../sessions/navigation";
 import { useSidebar } from "./store";
 
 const stateIcons: { state: SessionState; icon: ReactNode }[] = [
@@ -41,7 +41,7 @@ const divider = <Separator orientation="vertical" className="mx-1 h-4 data-verti
 /** One row of icon buttons in groups: where to start, which states to show, which project. */
 export function Toolbar({ projects }: { projects: Project[] }) {
   const t = useText();
-  const startNew = useSessions((state) => state.startNew);
+  const startNew = useStartNew();
   const project = useSidebar((state) => state.project);
   const states = useSidebar((state) => state.states);
   const setProject = useSidebar((state) => state.setProject);

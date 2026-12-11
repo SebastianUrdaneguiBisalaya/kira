@@ -1,3 +1,4 @@
+import { RouterProvider } from "@tanstack/react-router";
 import { HotkeysProvider } from "@usehotkeys/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -5,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import { keymap } from "#lib/keymap";
 import { TooltipProvider } from "@kira/ui/components/tooltip";
 
-import { App } from "./app";
+import { router } from "./router";
 
 import "@kira/ui/globals.css";
 
@@ -16,7 +17,7 @@ if (root) {
     <StrictMode>
       <HotkeysProvider options={{ keymap }}>
         <TooltipProvider>
-          <App />
+          <RouterProvider router={router} />
         </TooltipProvider>
       </HotkeysProvider>
     </StrictMode>,

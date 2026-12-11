@@ -55,6 +55,8 @@ export const es: Messages = {
   "home.title": "Inicio",
   "keymap.cycleMode": "Cambiar el modo de permisos",
   "keymap.focusComposer": "Enfocar el cuadro de mensaje",
+  "keymap.goBack": "Volver",
+  "keymap.goForward": "Avanzar",
   "keymap.stopSession": "Detener la sesión",
   "language.label": "Idioma",
   "menu.about": "Acerca de Kira",

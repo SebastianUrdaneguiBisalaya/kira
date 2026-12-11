@@ -1,11 +1,11 @@
+import { Outlet } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 import { OnboardingPage } from "./features/onboarding/onboarding-page";
 import { usePreferences } from "./features/preferences/store";
 import { useSessionFeed } from "./features/sessions/use-session-feed";
-import { HomePage } from "./pages/home-page";
 
-/** Onboarding until it is completed, then the main page. */
+/** The root route: onboarding until it is completed, then the current route. */
 export function App() {
   useSessionFeed();
   const load = usePreferences((state) => state.load);
@@ -21,5 +21,5 @@ export function App() {
   if (!saved.onboarded) {
     return <OnboardingPage />;
   }
-  return <HomePage />;
+  return <Outlet />;
 }

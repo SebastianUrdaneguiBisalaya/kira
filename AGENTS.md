@@ -134,7 +134,9 @@ Do not create empty crates or packages ahead of use.
 
 - `strict` and `noUncheckedIndexedAccess`. No `any`.
 - `bun run lint`, `bun run format:check` and `bun run typecheck` pass.
-- Global state always uses Zustand.
+- Global state always uses Zustand. Navigation uses TanStack Router: what the user is looking at (the open session, the page) lives in the route, not in a store.
+- Avoid re-renders: write only the code needed, subscribe to stores with narrow selectors, memoize with `useMemo` and `useCallback` what is passed down or used as a dependency, and keep every effect's dependency list exact. `make dev` runs react-scan to show them.
+- Every delete or remove action asks for confirmation in a dialog. When it cannot be undone and loses work (a worktree with changes, a GitHub repository), the user also types the item's name.
 - Keyboard shortcuts always use `@usehotkeys/react`.
 - Forms use `react-hook-form` with a `zod` schema through `@hookform/resolvers`, built from the shadcn `field` components. The schema lives next to its form, in the feature's folder. Error messages are translation keys, never literal text. Mark a required field with `required` (or `aria-required`) on its control: the global CSS draws the red asterisk next to the label, so no form draws it by hand.
 - Shared components and theme live in `packages/ui`.

@@ -1,3 +1,4 @@
+import { useRouter } from "@tanstack/react-router";
 import { useHotkeyAction } from "@usehotkeys/react";
 import {
   FolderPlusIcon,
@@ -14,7 +15,7 @@ import { usePalette } from "../features/palette/store";
 import { usePaletteCommands } from "../features/palette/use-palette-commands";
 import { useText } from "../features/preferences/store";
 import { addProject } from "../features/projects/add-project";
-import { useSessions } from "../features/sessions/store";
+import { useStartNew } from "../features/sessions/navigation";
 import { MenuBar } from "./menu-bar";
 import { SettingsDialog } from "./settings-dialog";
 import { StatusBar } from "./status-bar";
@@ -35,7 +36,10 @@ export function AppLayout({
   children: ReactNode;
 }) {
   const t = useText();
-  const startNew = useSessions((state) => state.startNew);
+  const startNew = useStartNew();
+  const history = useRouter().history;
+  useHotkeyAction("goBack", () => history.back(), { label: t("keymap.goBack") });
+  useHotkeyAction("goForward", () => history.forward(), { label: t("keymap.goForward") });
   const sidebarOpen = useLayout((state) => state.sidebarOpen);
   const panelOpen = useLayout((state) => state.panelOpen);
   const toggleSidebar = useLayout((state) => state.toggleSidebar);

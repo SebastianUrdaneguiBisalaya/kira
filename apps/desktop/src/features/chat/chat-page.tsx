@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-import { useSessions } from "../sessions/store";
+import { useSelectedSession } from "../sessions/navigation";
 import { Composer } from "./composer";
 import { EmptyState } from "./empty-state";
 import { useChat } from "./store";
@@ -8,7 +8,7 @@ import { Timeline } from "./timeline";
 
 /** The main area: the open session's conversation, or a greeting, and the message box underneath. */
 export function ChatPage() {
-  const selected = useSessions((state) => state.selected);
+  const selected = useSelectedSession();
   const chat = useChat((state) => (selected ? state.chats[selected] : undefined));
   const open = useChat((state) => state.open);
   const prune = useChat((state) => state.prune);

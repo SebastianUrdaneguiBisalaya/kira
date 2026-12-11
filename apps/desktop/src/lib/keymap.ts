@@ -11,6 +11,8 @@ export const keymap = {
   focusComposer: "mod+l",
   stopSession: "mod+.",
   cycleMode: "shift+tab",
+  goBack: "mod+[",
+  goForward: "mod+]",
 } as const satisfies Keymap;
 
 /** A name in the keymap. */
