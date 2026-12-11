@@ -12,7 +12,12 @@ export type ProviderInfo = { id: ProviderId, capabilities: Capabilities, models:
  */
 problem: CommandError | null, };
 
-export type NewSessionRequest = { projectId: ProjectId, title: string, provider: ProviderId, model: ModelId, permissionMode: PermissionMode, 
+export type NewSessionRequest = { projectId: ProjectId, title: string, 
+/**
+ * `None` uses the default chosen in onboarding. The default model is
+ * only used with its own provider.
+ */
+provider: ProviderId | null, model: ModelId | null, permissionMode: PermissionMode | null, 
 /**
  * Work in a new worktree on this new branch instead of the project folder.
  */
@@ -22,7 +27,11 @@ export type IssueSessionRequest = { projectId: ProjectId,
 /**
  * An open issue of the project.
  */
-number: number, provider: ProviderId, model: ModelId, permissionMode: PermissionMode, };
+number: number, 
+/**
+ * `None` uses the saved defaults, as for a new session.
+ */
+provider: ProviderId | null, model: ModelId | null, permissionMode: PermissionMode | null, };
 
 export type IssueSession = { session: SessionRecord, 
 /**

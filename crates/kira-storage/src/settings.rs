@@ -103,6 +103,41 @@ impl Default for Settings {
     }
 }
 
+/// The provider, model and permission mode a new session starts with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SessionChoice {
+    /// Agent that runs the session.
+    pub provider: ProviderId,
+    /// Model of that provider.
+    pub model: ModelId,
+    /// How tool calls are approved.
+    pub permission_mode: PermissionMode,
+}
+
+impl Settings {
+    /// Completes what the user chose for a new session with the saved
+    /// defaults. The default model is only used with its own provider, since
+    /// model ids mean nothing to another one. `None` when no model is known.
+    pub fn session_choice(
+        &self,
+        provider: Option<ProviderId>,
+        model: Option<ModelId>,
+        permission_mode: Option<PermissionMode>,
+    ) -> Option<SessionChoice> {
+        let provider = provider.or_else(|| self.session_provider.clone())?;
+        let model = model.or_else(|| {
+            (self.session_provider.as_ref() == Some(&provider))
+                .then(|| self.session_model.clone())
+                .flatten()
+        })?;
+        Some(SessionChoice {
+            provider,
+            model,
+            permission_mode: permission_mode.unwrap_or(self.session_permission_mode),
+        })
+    }
+}
+
 impl Storage {
     /// The saved preferences, or the defaults.
     ///
@@ -170,6 +205,51 @@ impl Storage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_sessions_fall_back_to_the_saved_defaults() {
+        let claude = ProviderId::new("claude");
+        let other = ProviderId::new("other");
+        let settings = Settings {
+            session_provider: Some(claude.clone()),
+            session_model: Some(ModelId::new("opus")),
+            session_permission_mode: PermissionMode::Plan,
+            ..Settings::default()
+        };
+
+        let defaults = settings.session_choice(None, None, None);
+        assert_eq!(
+            defaults,
+            Some(SessionChoice {
+                provider: claude.clone(),
+                model: ModelId::new("opus"),
+                permission_mode: PermissionMode::Plan,
+            })
+        );
+
+        let chosen = settings.session_choice(
+            Some(claude),
+            Some(ModelId::new("sonnet")),
+            Some(PermissionMode::Ask),
+        );
+        assert_eq!(
+            chosen.map(|choice| choice.model),
+            Some(ModelId::new("sonnet"))
+        );
+
+        // Another provider's model is never assumed.
+        assert_eq!(
+            settings.session_choice(Some(other.clone()), None, None),
+            None
+        );
+        assert_eq!(
+            settings
+                .session_choice(Some(other), Some(ModelId::new("m")), None)
+                .map(|choice| choice.permission_mode),
+            Some(PermissionMode::Plan)
+        );
+        assert_eq!(Settings::default().session_choice(None, None, None), None);
+    }
 
     #[tokio::test]
     async fn starts_with_defaults_and_keeps_the_latest_choice() {

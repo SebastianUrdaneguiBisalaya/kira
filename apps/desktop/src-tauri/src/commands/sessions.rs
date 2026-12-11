@@ -9,8 +9,8 @@ use kira_core::{
 use kira_git::{Removal, Repository};
 use kira_sessions::{RunningSubagent, Workspace};
 use kira_storage::{
-    NewSession, ProjectId, RestorePoint, SessionCursor, SessionFilter, SessionRecord,
-    StoredMessage, TurnExtensions,
+    NewSession, ProjectId, RestorePoint, SessionChoice, SessionCursor, SessionFilter,
+    SessionRecord, StoredMessage, TurnExtensions,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -42,9 +42,10 @@ pub(crate) struct IssueSessionRequest {
     project_id: ProjectId,
     /// An open issue of the project.
     number: u64,
-    provider: ProviderId,
-    model: ModelId,
-    permission_mode: PermissionMode,
+    /// `None` uses the saved defaults, as for a new session.
+    provider: Option<ProviderId>,
+    model: Option<ModelId>,
+    permission_mode: Option<PermissionMode>,
 }
 
 /// A session ready to work on an issue.
@@ -63,9 +64,11 @@ pub(crate) struct IssueSession {
 pub(crate) struct NewSessionRequest {
     project_id: ProjectId,
     title: String,
-    provider: ProviderId,
-    model: ModelId,
-    permission_mode: PermissionMode,
+    /// `None` uses the default chosen in onboarding. The default model is
+    /// only used with its own provider.
+    provider: Option<ProviderId>,
+    model: Option<ModelId>,
+    permission_mode: Option<PermissionMode>,
     /// Work in a new worktree on this new branch instead of the project folder.
     worktree_branch: Option<String>,
 }
@@ -161,8 +164,15 @@ pub(super) async fn create_session(
     request: NewSessionRequest,
 ) -> CommandResult<SessionRecord> {
     let project = state.project(&request.project_id).await?;
+    let choice = session_choice(
+        &state,
+        request.provider,
+        request.model,
+        request.permission_mode,
+    )
+    .await?;
     // Checked before creating a worktree for it.
-    state.driver(&request.provider)?;
+    state.driver(&choice.provider)?;
 
     let mut worktree = None;
     let working_dir = match &request.worktree_branch {
@@ -183,9 +193,9 @@ pub(super) async fn create_session(
         .create(NewSession {
             project_id: request.project_id,
             title: request.title,
-            provider: request.provider,
-            model: request.model,
-            permission_mode: request.permission_mode,
+            provider: choice.provider,
+            model: choice.model,
+            permission_mode: choice.permission_mode,
             working_dir,
         })
         .await;
@@ -198,6 +208,21 @@ pub(super) async fn create_session(
     Ok(created?)
 }
 
+/// What the user chose, completed with the defaults saved in onboarding.
+async fn session_choice(
+    state: &AppState,
+    provider: Option<ProviderId>,
+    model: Option<ModelId>,
+    permission_mode: Option<PermissionMode>,
+) -> CommandResult<SessionChoice> {
+    state
+        .storage
+        .settings()
+        .await?
+        .session_choice(provider, model, permission_mode)
+        .ok_or_else(|| CommandError::other("choose a model for the session"))
+}
+
 /// Creates a session in a new worktree on a branch named after an open issue,
 /// starting at the up-to-date default branch.
 #[tauri::command]
@@ -206,7 +231,14 @@ pub(super) async fn start_issue_session(
     request: IssueSessionRequest,
 ) -> CommandResult<IssueSession> {
     let project = state.project(&request.project_id).await?;
-    state.driver(&request.provider)?;
+    let choice = session_choice(
+        &state,
+        request.provider,
+        request.model,
+        request.permission_mode,
+    )
+    .await?;
+    state.driver(&choice.provider)?;
     let repository = state.cancellable(Repository::open(&project.path)).await?;
     let work = state
         .cancellable(repository.github().issue_work(request.number))
@@ -221,9 +253,9 @@ pub(super) async fn start_issue_session(
         .create(NewSession {
             project_id: request.project_id,
             title: work.title,
-            provider: request.provider,
-            model: request.model,
-            permission_mode: request.permission_mode,
+            provider: choice.provider,
+            model: choice.model,
+            permission_mode: choice.permission_mode,
             working_dir: path.clone(),
         })
         .await;
