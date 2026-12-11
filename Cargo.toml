@@ -24,6 +24,7 @@ tauri = "=2.13.0"
 tauri-build = "=2.8.0"
 tauri-plugin-dialog = "=2.9.0"
 tauri-plugin-notification = "=2.8.1"
+tauri-plugin-updater = "=2.14.1"
 thiserror = "=2.0.21"
 tokio = { version = "=1.54.1", default-features = false }
 ts-rs = { version = "=12.0.1", features = ["no-serde-warnings"] }

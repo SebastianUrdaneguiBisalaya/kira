@@ -7,6 +7,7 @@ mod github;
 mod projects;
 mod sessions;
 mod terminal;
+mod updates;
 
 use tauri::{AppHandle, ipc::Invoke};
 
@@ -15,6 +16,8 @@ use tauri::{AppHandle, ipc::Invoke};
 pub(crate) use github::GitHubTarget;
 #[cfg(test)]
 pub(crate) use sessions::{NewSessionRequest, ProviderInfo};
+#[cfg(test)]
+pub(crate) use updates::{AvailableUpdate, DownloadProgress};
 
 /// Quits after the user confirmed it.
 #[tauri::command]
@@ -32,6 +35,8 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         desktop::open_notification_settings,
         desktop::watch_github,
         desktop::unwatch_github,
+        updates::check_for_update,
+        updates::install_update,
         projects::list_projects,
         projects::add_project,
         projects::create_project,
