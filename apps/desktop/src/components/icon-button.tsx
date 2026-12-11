@@ -10,6 +10,7 @@ export function IconButton({
   label,
   action,
   pressed,
+  disabled,
   variant = "ghost",
   onClick,
   children,
@@ -18,6 +19,7 @@ export function IconButton({
   /** The shortcut shown next to the label. */
   action?: ActionId;
   pressed?: boolean;
+  disabled?: boolean;
   variant?: ComponentProps<typeof Button>["variant"];
   onClick: () => void;
   children: ReactNode;
@@ -31,6 +33,7 @@ export function IconButton({
             size="icon-sm"
             aria-label={label}
             aria-pressed={pressed}
+            disabled={disabled}
             onClick={onClick}
           />
         }

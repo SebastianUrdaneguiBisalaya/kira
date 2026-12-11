@@ -34,6 +34,7 @@
       "oxfmt": "0.82.0",
       "oxlint": "1.97.0",
       "react": "19.3.1",
+      "react-diff-view": "3.3.3",
       "react-dom": "19.3.1",
       "react-hook-form": "7.62.0",
       "react-markdown": "10.1.0",

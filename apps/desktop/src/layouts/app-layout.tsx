@@ -18,6 +18,7 @@ import { usePaletteCommands } from "../features/palette/use-palette-commands";
 import { useText } from "../features/preferences/store";
 import { addProject } from "../features/projects/add-project";
 import { DeleteDialog } from "../features/sessions/delete-dialog";
+import { useLive } from "../features/sessions/live";
 import { useStartNew } from "../features/sessions/navigation";
 import { RenameDialog } from "../features/sessions/rename-dialog";
 import { useLiveSession } from "../features/sessions/use-live-session";
@@ -40,7 +41,7 @@ export function AppLayout({
   title: ReactNode;
   /** Content of the left sidebar. */
   sidebar?: ReactNode;
-  /** Content of the floating panel. */
+  /** Content of the floating panel; without it the page takes the whole width. */
   panel?: ReactNode;
   children: ReactNode;
 }) {
@@ -53,6 +54,7 @@ export function AppLayout({
   const panelOpen = useLayout((state) => state.panelOpen);
   const toggleSidebar = useLayout((state) => state.toggleSidebar);
   const togglePanel = useLayout((state) => state.togglePanel);
+  const hasSession = useLive((state) => state.session !== null);
   const setSettingsOpen = useLayout((state) => state.setSettingsOpen);
   const setPaletteOpen = usePalette((state) => state.setOpen);
   const checkForUpdate = useUpdates((state) => state.check);
@@ -95,16 +97,21 @@ export function AppLayout({
         action: "toggleSidebar" as const,
         run: toggleSidebar,
       },
-      {
-        id: "toggle-panel",
-        group: "actions" as const,
-        label: t("menuBar.togglePanel"),
-        icon: PanelRightIcon,
-        action: "togglePanel" as const,
-        run: togglePanel,
-      },
+      // The panel exists only with an open session.
+      ...(hasSession
+        ? [
+            {
+              id: "toggle-panel",
+              group: "actions" as const,
+              label: t("menuBar.togglePanel"),
+              icon: PanelRightIcon,
+              action: "togglePanel" as const,
+              run: togglePanel,
+            },
+          ]
+        : []),
     ],
-    [t, startNew, setSettingsOpen, toggleSidebar, togglePanel],
+    [t, startNew, setSettingsOpen, toggleSidebar, togglePanel, hasSession],
   );
   usePaletteCommands(commands);
   useSessionCommands();
@@ -122,12 +129,15 @@ export function AppLayout({
           {sidebar}
         </aside>
         <main className="min-w-0 flex-1 overflow-hidden">{children}</main>
-        <aside
-          className="w-80 shrink-0 [scrollbar-gutter:stable] overflow-auto border-l data-[open=false]:hidden"
-          data-open={panelOpen}
-        >
-          {panel}
-        </aside>
+        {/* Floats beside the page, and exists only while there is something to show. */}
+        {panel && (
+          <aside
+            className="my-2 mr-2 w-80 shrink-0 [scrollbar-gutter:stable] overflow-auto rounded-xl bg-card ring-1 ring-foreground/10 data-[open=false]:hidden"
+            data-open={panelOpen}
+          >
+            {panel}
+          </aside>
+        )}
       </div>
       <StatusBar />
       <SettingsDialog />
