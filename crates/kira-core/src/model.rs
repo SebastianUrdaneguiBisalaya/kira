@@ -1,0 +1,30 @@
+//! What a provider offers: its models and optional features.
+
+use serde::{Deserialize, Serialize};
+
+use crate::{ModelId, PermissionMode};
+
+/// A model the user can pick for a session.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Model {
+    /// Identifier passed back to the driver.
+    pub id: ModelId,
+    /// Human-readable name.
+    pub name: String,
+}
+
+/// Optional features of a provider, so the UI can hide what is unsupported
+/// instead of checking which provider it is.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Capabilities {
+    /// Earlier conversations can be continued.
+    pub resume: bool,
+    /// The agent spawns subagents and reports them.
+    pub subagents: bool,
+    /// Messages can carry images.
+    pub images: bool,
+    /// Usage events include a monetary cost.
+    pub cost: bool,
+    /// Permission modes the provider can enforce.
+    pub permission_modes: Vec<PermissionMode>,
+}

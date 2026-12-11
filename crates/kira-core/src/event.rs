@@ -1,0 +1,97 @@
+//! Messages and the events a running session streams.
+
+use serde::{Deserialize, Serialize};
+
+use crate::{ResumeToken, SubagentId, ToolCallId, Usage};
+
+/// Who wrote a message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Role {
+    /// The person using Kira.
+    User,
+    /// The agent.
+    Assistant,
+}
+
+/// A complete message of the conversation.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Message {
+    /// Author.
+    pub role: Role,
+    /// Markdown text.
+    pub text: String,
+}
+
+/// A helper agent started by the session's agent. Kira only displays it; the
+/// agent does the orchestration.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Subagent {
+    /// Identifier, used to match the finish event.
+    pub id: SubagentId,
+    /// Short description of its task.
+    pub name: String,
+}
+
+/// Something that happened in a session, in the order it happened.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum AgentEvent {
+    /// The provider accepted the session.
+    Started {
+        /// Value to continue this conversation later, if supported.
+        resume_token: Option<ResumeToken>,
+    },
+    /// A fragment of the reply being generated.
+    TextDelta {
+        /// Text to append.
+        text: String,
+    },
+    /// A finished message. It replaces the fragments streamed for it.
+    Message {
+        /// The complete message.
+        message: Message,
+    },
+    /// The agent started using a tool.
+    ToolStarted {
+        /// Identifier, used to match the finish event.
+        id: ToolCallId,
+        /// Tool name as the provider calls it.
+        name: String,
+        /// One line describing what it is doing.
+        summary: String,
+    },
+    /// A tool finished.
+    ToolFinished {
+        /// The tool call that finished.
+        id: ToolCallId,
+        /// Whether it succeeded.
+        success: bool,
+    },
+    /// A subagent started.
+    SubagentStarted {
+        /// The new subagent.
+        subagent: Subagent,
+    },
+    /// A subagent finished.
+    SubagentFinished {
+        /// The subagent that finished.
+        id: SubagentId,
+    },
+    /// Tokens consumed since the previous usage event.
+    Usage {
+        /// The increment, not a running total.
+        usage: Usage,
+    },
+    /// The agent finished its turn and waits for the next message.
+    TurnCompleted,
+    /// The turn failed.
+    Failed {
+        /// Explanation for the user.
+        message: String,
+    },
+}

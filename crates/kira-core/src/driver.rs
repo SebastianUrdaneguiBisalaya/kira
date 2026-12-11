@@ -1,0 +1,77 @@
+//! The contract between Kira and an agent provider.
+
+use std::{future::Future, pin::Pin};
+
+use tokio::sync::mpsc;
+
+use crate::{AgentEvent, Capabilities, Model, ProviderId, Result, ResumeToken, SessionConfig};
+
+/// Capacity of a session's event channel. It is bounded so that a slow reader
+/// applies backpressure to the driver instead of growing memory without limit.
+pub const EVENT_BUFFER: usize = 256;
+
+/// A boxed future. Needed because drivers are used as trait objects, which
+/// `async fn` in traits does not allow.
+pub type DriverFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T>> + Send + 'a>>;
+
+/// An open session: a way to talk to the agent and the stream of what it does.
+pub struct AgentSession {
+    /// Sends input to the agent and stops it.
+    pub handle: Box<dyn SessionHandle>,
+    /// Events in order. The channel closes when the session ends.
+    pub events: mpsc::Receiver<AgentEvent>,
+}
+
+/// Controls one running session.
+///
+/// Dropping the handle must terminate the agent's process tree, so that no
+/// process outlives Kira.
+pub trait SessionHandle: Send + Sync {
+    /// Sends a user message, starting a new turn.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::SessionClosed`](crate::Error::SessionClosed) if the session
+    /// was stopped, or an I/O error if the agent cannot be reached.
+    fn send<'a>(&'a self, text: &'a str) -> DriverFuture<'a, ()>;
+
+    /// Ends the session and its processes. Stopping twice is not an error.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the processes cannot be terminated.
+    fn stop(&self) -> DriverFuture<'_, ()>;
+}
+
+/// An agent provider.
+pub trait AgentDriver: Send + Sync {
+    /// Stable identifier, stored with each session.
+    fn id(&self) -> ProviderId;
+
+    /// Optional features this provider supports.
+    fn capabilities(&self) -> Capabilities;
+
+    /// Models the user can choose from.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the provider is not installed or cannot be queried.
+    fn models(&self) -> DriverFuture<'_, Vec<Model>>;
+
+    /// Opens a new session.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the provider is not installed or signed in, or rejects the
+    /// configuration.
+    fn start(&self, config: SessionConfig) -> DriverFuture<'_, AgentSession>;
+
+    /// Continues an earlier conversation.
+    ///
+    /// # Errors
+    ///
+    /// As [`start`](Self::start), and
+    /// [`Error::ResumeUnsupported`](crate::Error::ResumeUnsupported) if the
+    /// provider cannot resume.
+    fn resume(&self, token: ResumeToken, config: SessionConfig) -> DriverFuture<'_, AgentSession>;
+}
