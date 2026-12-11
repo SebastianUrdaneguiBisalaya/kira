@@ -4,7 +4,7 @@ A minimal, local-first desktop ADE (agentic development environment) for macOS, 
 
 Kira is a clean chat interface over the coding agent you already have installed. Run several sessions in parallel, each in its own git worktree if you want, watch subagents work, and review changes before you merge them.
 
-> Early development. There is no release yet.
+> Early development.
 
 ## How it works
 
@@ -25,6 +25,47 @@ To build it:
 - [Rust](https://rustup.rs) (stable, edition 2024)
 - [Bun](https://bun.sh)
 - [Tauri system dependencies](https://tauri.app/start/prerequisites/)
+
+## Install
+
+Download your file from the [latest release](https://github.com/SebastianUrdaneguiBisalaya/kira/releases/latest).
+
+| System | File |
+| --- | --- |
+| macOS, Apple Silicon (M1 or newer) | `Kira_<version>_macos-apple-silicon.dmg` |
+| macOS, Intel | `Kira_<version>_macos-intel.dmg` |
+| Windows | `Kira_<version>_windows-x64.exe` |
+| Linux, any distribution | `Kira_<version>_linux-x64.AppImage` |
+| Debian and Ubuntu | `Kira_<version>_linux-x64.deb` |
+
+Kira is not signed with an Apple or Microsoft certificate, so your system warns you the first time. Later updates install from inside the app.
+
+### macOS
+
+1. Open the `.dmg` and drag Kira to Applications.
+2. Open Kira. macOS blocks it: close the message.
+3. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+
+If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/Kira.app` and open it again.
+
+### Windows
+
+Run the `.exe`. In the **Windows protected your PC** screen, click **More info**, then **Run anyway**.
+
+### Linux
+
+AppImage:
+
+```sh
+chmod +x Kira_*_linux-x64.AppImage
+./Kira_*_linux-x64.AppImage
+```
+
+Debian and Ubuntu:
+
+```sh
+sudo apt install ./Kira_*_linux-x64.deb
+```
 
 ## Development
 

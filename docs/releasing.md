@@ -1,5 +1,23 @@
 # Releasing
 
+## New version
+
+1. Set the same version in `apps/desktop/src-tauri/tauri.conf.json` and in
+   `[workspace.package]` of `Cargo.toml`, and merge it.
+2. Tag that commit and push the tag:
+
+   ```sh
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+
+3. The [release workflow](../.github/workflows/release.yml) builds every
+   installer, one after another, into a draft release.
+4. Review the draft on GitHub and publish it. Only then do installed copies see
+   the update.
+
+If a build fails, run the failed jobs again; the draft is reused.
+
 ## Signing key
 
 Updates are only installed if they are signed with Kira's private key. This is
