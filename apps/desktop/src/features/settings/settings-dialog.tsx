@@ -102,7 +102,7 @@ const sections: Section[] = [
     id: "about",
     group: 2,
     title: "settings.about",
-    terms: ["settings.about.version"],
+    terms: ["settings.about.version", "settings.about.updates"],
     icon: InfoIcon,
     Content: AboutSection,
   },

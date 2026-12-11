@@ -1,6 +1,7 @@
 import { BrainIcon, CheckIcon, LoaderCircleIcon, XIcon } from "lucide-react";
 import { memo } from "react";
 
+import { Markdown } from "#components/markdown";
 import { Bubble, BubbleContent } from "@kira/ui/components/bubble";
 import { Message, MessageContent } from "@kira/ui/components/message";
 import {
@@ -15,7 +16,6 @@ import {
 } from "@kira/ui/components/trace";
 
 import { useText } from "../preferences/store";
-import { Markdown } from "./markdown";
 import type { Item } from "./store";
 
 type Tool = Extract<Item, { kind: "tool" }>;
