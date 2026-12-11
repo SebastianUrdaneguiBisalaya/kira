@@ -1,14 +1,33 @@
-# dbee
+# Kira
 
-Minimal, fast, local-first desktop database client for PostgreSQL, SQLite and Redis. TablePlus is a reference, not a target to clone.
+Minimal, fast, local-first desktop ADE (agentic development environment) for macOS, Windows and Linux. A chat-first UI over the coding agents the user already has installed. Built for one developer's daily workflow: few features, done well.
 
-Priorities, in order: data safety, performance (startup, RAM, disk), UI quality, features.
+Priorities, in order: data safety (never lose or damage the user's code), performance (startup, RAM, disk), UI quality, features.
+
+## Product
+
+- Several independent agent sessions run in parallel, across projects and within one project.
+- Each session runs in the project folder or in its own git worktree (chosen at creation; worktree by default if another session is active).
+- The agent orchestrates its own subagents; Kira shows them live and can stop them.
+- Per-session model and permission mode: ask (default), auto-accept edits, plan.
+- Git and GitHub through the user's `git` and `gh`. The user approves every merge; Kira never merges.
+- Also: session search and states (working, waiting, done), integrated terminal, `@` files, `/` commands, image attachments, token and cost usage, notifications, open in external editor.
+- No code editor, no visual pipeline builder. Do not add features nobody asked for.
+- UI follows `ui-reference/` (local, not committed), keeping only what is listed here.
+
+## Providers
+
+- Business logic is provider-agnostic. A provider is a driver behind the trait in `kira-core`; the first one is Claude (`kira-claude`).
+- No provider-specific type or assumption outside its driver crate. Drivers declare capabilities; the UI hides what is unsupported.
+- Run the user's installed, unmodified CLI. Never offer a provider login, never read, store or forward provider credentials, never disable a CLI auth method.
+- Never use a provider's name or logo as part of Kira's brand. Showing them to identify a model is fine.
+- Terms: <https://code.claude.com/docs/en/legal-and-compliance>.
 
 ## Stack
 
-- Desktop: Tauri 2 (stable), React, TypeScript, Vite.
+- Desktop: Tauri 2 (stable), React, TypeScript, Vite, Tailwind CSS, shadcn.
 - Business logic: Rust (edition 2024).
-- Landing: Next.js.
+- Landing (later): Next.js.
 - JS package manager: Bun.
 
 ## Structure
@@ -18,89 +37,110 @@ apps/
   desktop/          # React UI
     src/
     src-tauri/      # Tauri shell: commands, state, wiring only
-  www/              # Next.js landing
+  www/              # Next.js landing (later)
 crates/             # Rust business logic, no Tauri dependency
-  dbee-core/        # shared types, errors, driver traits
-  dbee-postgres/
-  dbee-sqlite/
-  dbee-redis/
-  dbee-storage/     # saved connections, query history, keychain
-packages/           # shared TypeScript (create only when 2+ apps need it)
+  kira-core/        # shared types, errors, agent driver trait, sessions
+  kira-claude/      # Claude driver
+  kira-storage/     # SQLite: projects, sessions, history, usage
+  kira-git/         # git, worktrees, GitHub through gh
+  kira-terminal/    # PTY
+packages/
+  ui/               # shadcn components and theme
+  i18n/             # all translations (English, Spanish), typed, no i18n library
+  ipc/              # the only TypeScript that calls Tauri
 Cargo.toml          # virtual workspace, [workspace.dependencies]
-package.json        # Bun workspaces: apps/*, packages/*
+package.json        # Bun workspaces and version catalog
 tsconfig.base.json  # extended by every TS project
 ```
 
-The repo is not in this layout yet. Do not create empty crates or packages ahead of use.
+Do not create empty crates or packages ahead of use.
 
 ## Workflow
 
--  For any issue, commit or pull request, use the `github` skill (`.claude/skills/github/`). No exceptions.
--  Build backend (crates) first, then connect it to the UI.
--  Use the LSP tool (rust-analyzer) for definitions and references before text search.
+- For any issue, commit or pull request, use the `github` skill (`.claude/skills/github/`). No exceptions.
+- Build backend (crates) first, then connect it to the UI.
+- Use the LSP tool (rust-analyzer) for definitions and references before text search.
 
 ## Dependencies
 
--  Never install or download anything (crates, npm packages, tools, plugins, Docker images). This includes `cargo add`, `bun add`, `bun install`, scaffolding CLIs and builds that would fetch new dependencies.
--  List what is needed with the exact command, then wait until the user confirms it is installed.
--  npm versions are exact (no `^` or `~`).
--  Never add or download Playwright or Puppeteer. The user does all visual testing of the desktop app.
+- Never install or download anything (crates, npm packages, tools, plugins, Docker images). This includes `cargo add`, `bun add`, `bun install`, scaffolding CLIs and builds that would fetch new dependencies.
+- List what is needed with the exact command, then wait until the user confirms it is installed.
+- Versions are exact: no `^` or `~` in npm, `=x.y.z` in Cargo.
+- npm versions live only in the root Bun catalog; packages reference them with `catalog:`.
+- One `node_modules` at the root (hoisted linker, see `bunfig.toml`).
+- Never add or download Playwright or Puppeteer. The user does all visual testing of the desktop app.
 
-## Language
+## Language and documentation
 
--  Code, comments, documentation, issues, commits and pull requests are in English.
--  Documentation is short and concise, in Rust and TypeScript alike. Rust documentation is mandatory (see below).
+- Code, comments, documentation, issues, commits and pull requests are in English.
+- Documentation is short and clear, in Rust and TypeScript alike. Rust documentation is mandatory.
 
 ## Rust
 
--  `cargo fmt` and `cargo clippy --workspace --all-targets -- -D warnings` pass.
--  No `unwrap`, `expect` or `panic!` outside tests. `thiserror` for errors, `?` to propagate.
--  No `unsafe` without a `// SAFETY:` comment.
--  Never block the async runtime: SQLite runs on a dedicated thread or `spawn_blocking`.
--  Stream or paginate results. Never load an unbounded result set.
--  Every long operation is cancellable and has a timeout.
--  Parameterize values. Quote identifiers with one shared helper per driver.
--  Declare versions in `[workspace.dependencies]`. Disable unused default features.
+- `cargo fmt` and `cargo clippy --workspace --all-targets -- -D warnings` pass.
+- No `unwrap`, `expect` or `panic!` outside tests. `thiserror` for errors, `?` to propagate.
+- No `unsafe` without a `// SAFETY:` comment.
+- Never block the async runtime: SQLite runs on a dedicated thread or `spawn_blocking`.
+- Stream or paginate. Never load an unbounded history or output.
+- Every long operation and child process is cancellable. No orphan processes.
+- Pass process arguments as a list, never through a shell string.
+- Parameterize SQL values.
+- Declare versions in `[workspace.dependencies]`. Disable unused default features.
 
 ## Rust documentation
 
--  `//!` doc on every crate and module: what it owns.
--  `///` doc on every public item, with `# Errors` where it returns `Result`.
--  Explain why, not what.
--  `#![warn(missing_docs)]` in every library crate.
+- `//!` doc on every crate and module: what it owns.
+- `///` doc on every public item, with `# Errors` where it returns `Result`.
+- Explain why, not what.
+- `#![warn(missing_docs)]` in every library crate.
 
 ## Tests
 
--  Rust only. No frontend tests.
--  Test what breaks the app or loses data: query execution, type decoding, CRUD generation, quoting, transactions, secret storage. No coverage target.
--  SQLite tests use in-memory databases. PostgreSQL and Redis tests use real servers in Docker.
--  Never touch the real OS keychain in tests: use the keyring mock.
+- Rust only. No frontend tests.
+- Test what breaks the app or loses data: driver event parsing, session lifecycle, permissions, git and worktree operations, migrations. No coverage target.
+- SQLite tests use in-memory databases. Git tests use temporary repositories. Provider tests use fixtures, never the real CLI or account.
+
+## Shutdown
+
+- Quitting (Cmd+Q, closing the window, Ctrl+C or a signal in the terminal) exits completely, in development and production, on every OS.
+- No background mode, tray or daemon.
+- Every child process (agents, terminals) is terminated with its whole process tree on quit: process groups on macOS and Linux, Job Objects on Windows.
+- If sessions are working, ask for confirmation before quitting.
 
 ## Tauri
 
--  Commands are thin: validate, call a crate, map the error.
--  Commands are `async` and return serializable errors.
--  Use channels for large or streamed data, not events.
--  Least-privilege capabilities. Strict CSP. No remote content.
--  Generate TypeScript types from Rust; never write them twice.
--  Release profile: `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"`.
+- Commands are thin: validate, call a crate, map the error.
+- Commands are `async` and return serializable errors.
+- Use channels for large or streamed data, not events.
+- Least-privilege capabilities. Strict CSP. No remote content.
+- Generate TypeScript types from Rust; never write them twice.
+- Release profile: `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"`.
 
 ## TypeScript and React
 
--  `strict` and `noUncheckedIndexedAccess`. No `any`.
--  `bun run lint`, `bun run format:check` and `bun run typecheck` pass.
--  Global state always uses Zustand.
--  Keyboard shortcuts always use `@usehotkeys/react`.
--  Shared components and theme live in `packages/ui`. npm versions go in the Bun catalog.
--  `invoke` only through one typed IPC module.
--  No business logic or SQL building in the UI.
--  Virtualize every large list and grid.
--  Lazy-load heavy views (editor). Justify each new dependency by its size.
--  Keyboard-accessible, light and dark themes.
+- `strict` and `noUncheckedIndexedAccess`. No `any`.
+- `bun run lint`, `bun run format:check` and `bun run typecheck` pass.
+- Global state always uses Zustand.
+- Keyboard shortcuts always use `@usehotkeys/react`.
+- Shared components and theme live in `packages/ui`.
+- `invoke` only inside `packages/ipc`.
+- No business logic in the UI.
+- Virtualize every large list.
+- Lazy-load heavy views (terminal, diff). Justify each new dependency by its size.
+- Keyboard-accessible.
+- Two themes, light and dark. Style with theme tokens, never hardcoded colors.
+- The UI is available in English and Spanish. No hardcoded user-facing strings.
+- Everyday commands have a target in the `Makefile`; add one when you add a command.
+- Fonts: Manrope for headings, Cascadia Code for everything else. Bundled, never remote.
 
 ## Security and privacy
 
--  Secrets only in the OS credential store (`keyring`): macOS Keychain, Windows Credential Manager, Linux Secret Service.
--  Never write secrets to disk, logs, errors or query history. Never send them back to the UI.
--  No telemetry. No network traffic except the user's databases and the update check.
--  Confirm destructive statements; honor read-only connections.
+- Kira stores no secrets: provider CLIs and `gh` manage their own. If one is ever needed, only in the OS credential store.
+- Never write secrets to disk, logs, errors or history.
+- No telemetry. Network traffic only from the user's tools (agent CLIs, `git`, `gh`) and the update check.
+- Never run a destructive git operation, or remove a worktree with uncommitted changes, without confirmation.
+
+## Distribution
+
+- GitHub Releases, created as drafts that the maintainer publishes. In-app updates with the Tauri updater.
+- No Apple notarization or OS code signing.
