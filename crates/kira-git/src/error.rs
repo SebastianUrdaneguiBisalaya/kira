@@ -20,6 +20,10 @@ pub enum Error {
     #[error("`{0}` is not a valid name")]
     InvalidName(String),
 
+    /// A deletion was not confirmed with the repository's name.
+    #[error("type `{0}` to confirm")]
+    NameMismatch(String),
+
     /// Connecting would replace the existing `origin`.
     #[error("the project already has a remote called `origin`")]
     RemoteExists,

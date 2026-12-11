@@ -341,3 +341,28 @@ async fn refuses_bad_names_and_never_replaces_a_remote() {
     ));
     assert_eq!(read(&fake, "args.txt"), "");
 }
+
+/// A project whose repository is `octo/app`.
+const DELETES: &str = r#"
+echo "$@" >> args.txt
+case "$2" in view) echo '{"nameWithOwner":"octo/app"}' ;; esac
+"#;
+
+#[tokio::test]
+async fn deletes_only_when_the_exact_name_is_typed() {
+    let fake = Fake::new("delete", DELETES);
+    let github = fake.github().await;
+
+    for typed in ["", "app", "Octo/App", "octo/app ", "other/app"] {
+        assert!(matches!(
+            github.delete_repository(typed).await,
+            Err(Error::NameMismatch(name)) if name == "octo/app"
+        ));
+    }
+    assert!(!read(&fake, "args.txt").contains("delete"));
+
+    github.delete_repository("octo/app").await.expect("deletes");
+
+    assert!(read(&fake, "args.txt").ends_with("repo delete octo/app --yes\n"));
+    assert!(fake.dir.join(".git").exists());
+}

@@ -194,6 +194,43 @@ impl GitHub {
         Ok(NewRepository { url, commands })
     }
 
+    /// Permanently deletes this project's repository on GitHub, with its
+    /// issues and pull requests. Local files are not touched.
+    ///
+    /// `typed_name` is what the user typed to confirm: it must be the exact
+    /// `owner/name`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NameMismatch`] if the confirmation differs. Also fails if
+    /// `gh` lacks the `delete_repo` permission, which the user grants with
+    /// `gh auth refresh -s delete_repo`.
+    pub async fn delete_repository(&self, typed_name: &str) -> Result<()> {
+        let name = self.full_name().await?;
+        if typed_name != name {
+            return Err(Error::NameMismatch(name));
+        }
+        let args = ["repo", "delete", &name, "--yes"];
+        self.execute(Run::gh(&self.program, &self.dir, args))
+            .await?;
+        Ok(())
+    }
+
+    /// `owner/name` of this project's repository on GitHub.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the project is not on GitHub or `gh` is missing or signed out.
+    pub async fn full_name(&self) -> Result<String> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct View {
+            name_with_owner: String,
+        }
+        let view: View = self.query(["repo", "view", "--json=nameWithOwner"]).await?;
+        Ok(view.name_with_owner)
+    }
+
     /// The address to clone with, following the protocol chosen in `gh`.
     async fn remote_url(&self, page: &str) -> String {
         let run = Run::gh(&self.program, &self.dir, ["config", "get", "git_protocol"]);
