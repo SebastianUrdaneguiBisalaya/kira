@@ -4,7 +4,7 @@
 
 use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, process::Command};
 
-use kira_git::{Error, Filter, GitHub, Repository};
+use kira_git::{Error, Filter, GitHub, ItemKind, MergeMethod, Repository};
 
 /// A repository next to a shell script standing in for `gh`.
 struct Fake {
@@ -103,4 +103,114 @@ async fn passes_on_why_gh_failed() {
     let error = fake.github().await.issue(1).await.expect_err("fails");
 
     assert_eq!(error.to_string(), "no git remotes found");
+}
+
+/// Records what it was asked and what it received.
+const RECORDS: &str = r#"
+echo "$@" >> args.txt
+case "$*" in *--body-file=-*) cat >> input.txt ;; esac
+case "$*" in "issue create"*) echo "https://github.com/o/r/issues/42" ;; esac
+"#;
+
+const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+
+fn read(fake: &Fake, file: &str) -> String {
+    fs::read_to_string(fake.dir.join(file)).unwrap_or_default()
+}
+
+#[tokio::test]
+async fn merges_only_the_reviewed_commit_without_bypassing_anything() {
+    let fake = Fake::new("merge", RECORDS);
+
+    fake.github()
+        .await
+        .merge(7, MergeMethod::Squash, COMMIT)
+        .await
+        .expect("merges");
+
+    assert_eq!(
+        read(&fake, "args.txt").trim(),
+        format!("pr merge 7 --squash --match-head-commit={COMMIT}")
+    );
+}
+
+#[tokio::test]
+async fn does_not_merge_without_a_reviewed_commit() {
+    let fake = Fake::new("unreviewed", RECORDS);
+    let github = fake.github().await;
+
+    for commit in ["", "main", "--admin"] {
+        assert!(matches!(
+            github.merge(7, MergeMethod::Merge, commit).await,
+            Err(Error::InvalidCommit(_))
+        ));
+    }
+    assert_eq!(read(&fake, "args.txt"), "");
+}
+
+#[tokio::test]
+async fn explains_a_refused_merge() {
+    let fake = Fake::new("refused", "echo 'Head branch was modified' >&2; exit 1");
+
+    let error = fake
+        .github()
+        .await
+        .merge(7, MergeMethod::Rebase, COMMIT)
+        .await
+        .expect_err("refused");
+
+    assert_eq!(error.to_string(), "Head branch was modified");
+}
+
+#[tokio::test]
+async fn creates_and_changes_issues() {
+    let fake = Fake::new("issues", RECORDS);
+    let github = fake.github().await;
+
+    let number = github
+        .create_issue("--title with dashes", "description\n")
+        .await
+        .expect("creates");
+    github
+        .edit_issue(number, Some("new"), None)
+        .await
+        .expect("edits");
+    github
+        .comment(ItemKind::PullRequest, 3, "looks good")
+        .await
+        .expect("comments");
+    github.close(ItemKind::Issue, number).await.expect("closes");
+    github
+        .reopen(ItemKind::Issue, number)
+        .await
+        .expect("reopens");
+
+    assert_eq!(number, 42);
+    assert_eq!(
+        read(&fake, "args.txt").lines().collect::<Vec<_>>(),
+        [
+            "issue create --title=--title with dashes --body-file=-",
+            "issue edit 42 --title=new",
+            "pr comment 3 --body-file=-",
+            "issue close 42",
+            "issue reopen 42",
+        ]
+    );
+    assert_eq!(read(&fake, "input.txt"), "description\nlooks good");
+}
+
+#[tokio::test]
+async fn rejects_empty_text_before_calling_gh() {
+    let fake = Fake::new("empty", RECORDS);
+    let github = fake.github().await;
+
+    assert!(matches!(
+        github.create_issue("  ", "body").await,
+        Err(Error::EmptyText)
+    ));
+    assert!(matches!(
+        github.comment(ItemKind::Issue, 1, "").await,
+        Err(Error::EmptyText)
+    ));
+    assert_eq!(read(&fake, "args.txt"), "");
 }

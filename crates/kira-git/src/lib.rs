@@ -2,7 +2,8 @@
 //! `gh`.
 //!
 //! Nothing here discards work: removing a worktree that holds changes needs an
-//! explicit confirmation, and there is no reset, clean, forced push or merge.
+//! explicit confirmation, and there is no reset, clean or forced push. Pull
+//! requests are merged only on GitHub, when the user asks.
 
 #![warn(missing_docs)]
 
@@ -11,6 +12,7 @@ mod commit;
 mod diff;
 mod error;
 mod github;
+mod github_actions;
 mod run;
 mod status;
 mod worktree;
@@ -25,6 +27,7 @@ pub use github::{
     Check, CheckResult, Comment, Filter, GitHub, Issue, IssueDetail, ItemState, Label, PullRequest,
     PullRequestDetail,
 };
+pub use github_actions::{ItemKind, MergeMethod};
 pub use status::{ChangeKind, FileChange, Status};
 pub use worktree::{Removal, Worktree};
 
