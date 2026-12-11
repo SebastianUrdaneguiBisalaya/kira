@@ -285,6 +285,32 @@ impl GitHub {
         self.list(&command, PULL_REQUEST_FIELDS, after, limit).await
     }
 
+    /// The newest pull request, open or not, whose changes are on `branch`;
+    /// `None` if there is none. Asks `gh` for that one only, so a long list is
+    /// never paged.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidBranchName`] for an empty name or one that would read as
+    /// an option. Otherwise fails like [`pull_requests`](Self::pull_requests).
+    pub async fn pull_request_of_branch(&self, branch: &str) -> Result<Option<PullRequest>> {
+        if branch.is_empty() || branch.starts_with('-') {
+            return Err(Error::InvalidBranchName(branch.to_owned()));
+        }
+        let head = format!("--head={branch}");
+        let fields = format!("--json={PULL_REQUEST_FIELDS}");
+        let args = [
+            "pr",
+            "list",
+            "--state=all",
+            "--limit=1",
+            head.as_str(),
+            fields.as_str(),
+        ];
+        let found: Vec<PullRequest> = self.query(args).await?;
+        Ok(found.into_iter().next())
+    }
+
     /// One issue with its text and comments.
     ///
     /// # Errors

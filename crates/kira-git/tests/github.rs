@@ -416,3 +416,54 @@ esac
     assert_eq!(news.finished_checks[0].pull_request.issue.number, 4);
     assert!(!news.finished_checks[0].passed);
 }
+
+const PULL_REQUEST: &str = r#"{"number":7,"title":"t","state":"OPEN","author":{"login":"a"},"labels":[],"updatedAt":"u","url":"u","isDraft":false,"headRefName":"feat/x","baseRefName":"main","headRefOid":"abc"}"#;
+
+#[tokio::test]
+async fn finds_the_pull_request_of_a_branch_asking_for_one() {
+    let script = format!("echo \"$@\" >> args.txt\necho '[{PULL_REQUEST}]'");
+    let fake = Fake::new("by-branch", &script);
+
+    let found = fake
+        .github()
+        .await
+        .pull_request_of_branch("feat/x")
+        .await
+        .expect("finds")
+        .expect("there is one");
+
+    assert_eq!((found.issue.number, found.head_commit.as_str()), (7, "abc"));
+    let args = read(&fake, "args.txt");
+    assert!(
+        args.starts_with("pr list --state=all --limit=1 --head=feat/x --json="),
+        "{args}"
+    );
+}
+
+#[tokio::test]
+async fn finds_nothing_for_a_branch_without_a_pull_request() {
+    let fake = Fake::new("no-pr", "echo '[]'");
+
+    let found = fake
+        .github()
+        .await
+        .pull_request_of_branch("feat/y")
+        .await
+        .expect("finds");
+
+    assert_eq!(found, None);
+}
+
+#[tokio::test]
+async fn does_not_read_a_branch_as_an_option() {
+    let fake = Fake::new("option", "echo \"$@\" >> args.txt; echo '[]'");
+    let github = fake.github().await;
+
+    for branch in ["", "--state=merged", "-x"] {
+        assert!(matches!(
+            github.pull_request_of_branch(branch).await,
+            Err(Error::InvalidBranchName(_))
+        ));
+    }
+    assert_eq!(read(&fake, "args.txt"), "");
+}

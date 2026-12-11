@@ -91,6 +91,9 @@ export const github = {
     invoke<Page<PullRequest, number>>("github_pull_requests", { target, filter, after, limit }),
   pullRequest: (target: GitHubTarget, number: number) =>
     invoke<PullRequestDetail>("github_pull_request", { target, number }),
+  /** The newest pull request whose changes are on `branch`, or `null`. */
+  pullRequestOfBranch: (target: GitHubTarget, branch: string) =>
+    invoke<PullRequest | null>("github_pull_request_of_branch", { target, branch }),
   /** Only after the user confirmed it. `reviewedCommit` is the `headCommit` they saw. */
   merge: (target: GitHubTarget, number: number, method: MergeMethod, reviewedCommit: string) =>
     invoke<void>("github_merge", { target, number, method, reviewedCommit }),
