@@ -109,7 +109,7 @@ fn generate() -> String {
         kira_terminal::Size,
         kira_voice::ModelStatus,
         kira_voice::ModelProgress,
-        kira_voice::Language,
+        kira_core::DictationLanguage,
         kira_voice::DictationEvent,
     );
     file

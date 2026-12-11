@@ -1,6 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 
-import type { DictationEvent, Language, ModelProgress, ModelStatus } from "./bindings";
+import type { DictationEvent, DictationLanguage, ModelProgress, ModelStatus } from "./bindings";
 
 /** Dictation, transcribed on this computer. */
 export const voice = {
@@ -14,7 +14,7 @@ export const voice = {
   cancelDownload: () => invoke<void>("cancel_voice_download"),
   deleteModel: () => invoke<void>("delete_voice_model"),
   /** Rejects with `notFound` without the model, or `microphone`. */
-  start: (language: Language, onEvent: (event: DictationEvent) => void) => {
+  start: (language: DictationLanguage, onEvent: (event: DictationEvent) => void) => {
     const events = new Channel<DictationEvent>();
     events.onmessage = onEvent;
     return invoke<void>("start_dictation", { language, events });

@@ -175,15 +175,15 @@ pub(super) async fn create_session(
     request: NewSessionRequest,
 ) -> CommandResult<SessionRecord> {
     let project = state.project(&request.project_id).await?;
+    // Checks the provider before creating a worktree for it.
     let choice = session_choice(
         &state,
         request.provider,
         request.model,
         request.permission_mode,
+        request.effort,
     )
     .await?;
-    // Checked before creating a worktree for it.
-    state.driver(&choice.provider)?;
 
     let mut worktree = None;
     let (working_dir, branch) = match &request.worktree_branch {
@@ -214,7 +214,7 @@ pub(super) async fn create_session(
             provider: choice.provider,
             model: choice.model,
             permission_mode: choice.permission_mode,
-            effort: request.effort,
+            effort: choice.effort,
             working_dir,
             branch,
         })
@@ -228,19 +228,34 @@ pub(super) async fn create_session(
     Ok(created?)
 }
 
-/// What the user chose, completed with the defaults saved in onboarding.
+/// What the user chose, completed with the saved defaults. A saved effort the
+/// provider no longer accepts is left out rather than failing the session.
+///
+/// # Errors
+///
+/// Fails without a model to use or when the provider is unknown.
 async fn session_choice(
     state: &AppState,
     provider: Option<ProviderId>,
     model: Option<ModelId>,
     permission_mode: Option<PermissionMode>,
+    effort: Option<Effort>,
 ) -> CommandResult<SessionChoice> {
-    state
+    let mut choice = state
         .storage
         .settings()
         .await?
-        .session_choice(provider, model, permission_mode)
-        .ok_or_else(|| CommandError::other("choose a model for the session"))
+        .session_choice(provider, model, permission_mode, effort)
+        .ok_or_else(|| CommandError::other("choose a model for the session"))?;
+    let capabilities = state.driver(&choice.provider)?.capabilities();
+    if effort.is_none()
+        && choice
+            .effort
+            .is_some_and(|saved| !capabilities.efforts.contains(&saved))
+    {
+        choice.effort = None;
+    }
+    Ok(choice)
 }
 
 /// Creates a session in a new worktree on a branch named after an open issue,
@@ -256,9 +271,9 @@ pub(super) async fn start_issue_session(
         request.provider,
         request.model,
         request.permission_mode,
+        None,
     )
     .await?;
-    state.driver(&choice.provider)?;
     let repository = state.cancellable(Repository::open(&project.path)).await?;
     let work = state
         .cancellable(repository.github().issue_work(request.number))
@@ -276,7 +291,7 @@ pub(super) async fn start_issue_session(
             provider: choice.provider,
             model: choice.model,
             permission_mode: choice.permission_mode,
-            effort: None,
+            effort: choice.effort,
             working_dir: path.clone(),
             branch: Some(work.branch.clone()),
         })

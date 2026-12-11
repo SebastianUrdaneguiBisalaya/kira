@@ -10,8 +10,10 @@ use std::{
     time::Duration,
 };
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use ts_rs::TS;
+
+use kira_core::DictationLanguage;
 
 use crate::{
     Error, ModelStore,
@@ -29,29 +31,6 @@ const TICK: Duration = Duration::from_millis(100);
 const RECORDING: u8 = 0;
 const STOPPING: u8 = 1;
 const CANCELLED: u8 = 2;
-
-/// The language being spoken.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub enum Language {
-    /// Detected from the audio.
-    #[default]
-    Auto,
-    /// English.
-    English,
-    /// Spanish.
-    Spanish,
-}
-
-impl Language {
-    pub(crate) fn code(self) -> &'static str {
-        match self {
-            Self::Auto => "auto",
-            Self::English => "en",
-            Self::Spanish => "es",
-        }
-    }
-}
 
 /// What happens during a dictation.
 #[derive(Clone, Debug, Serialize, TS)]
@@ -88,7 +67,7 @@ impl Dictation {
     /// Fails if the model is not downloaded or the microphone cannot be used.
     pub fn start(
         models: &ModelStore,
-        language: Language,
+        language: DictationLanguage,
         on_event: impl FnMut(DictationEvent) + Send + 'static,
     ) -> Result<Self, Error> {
         let model = models.installed().ok_or(Error::ModelMissing)?;
@@ -105,7 +84,7 @@ impl Dictation {
     fn spawn<M, S: Speech>(
         open_microphone: impl FnOnce(SyncSender<Input>) -> Result<M, Error> + Send + 'static,
         load_model: impl FnOnce() -> Result<S, Error> + Send + 'static,
-        language: Language,
+        language: DictationLanguage,
         mut on_event: impl FnMut(DictationEvent) + Send + 'static,
     ) -> Result<Self, Error> {
         let state = Arc::new(AtomicU8::new(RECORDING));
@@ -157,11 +136,16 @@ impl Drop for Dictation {
 
 /// What turns audio into text.
 trait Speech {
-    fn transcribe(&mut self, audio: Vec<f32>, language: Language) -> Result<String, Error>;
+    fn transcribe(&mut self, audio: Vec<f32>, language: DictationLanguage)
+    -> Result<String, Error>;
 }
 
 impl Speech for Transcriber {
-    fn transcribe(&mut self, audio: Vec<f32>, language: Language) -> Result<String, Error> {
+    fn transcribe(
+        &mut self,
+        audio: Vec<f32>,
+        language: DictationLanguage,
+    ) -> Result<String, Error> {
         Transcriber::transcribe(self, audio, language)
     }
 }
@@ -170,7 +154,7 @@ impl Speech for Transcriber {
 /// for any reason releases both.
 fn listen<M>(
     mut model: impl Speech,
-    language: Language,
+    language: DictationLanguage,
     microphone: M,
     input: &Receiver<Input>,
     state: &AtomicU8,
@@ -238,7 +222,7 @@ mod tests {
     }
 
     impl Speech for FakeModel {
-        fn transcribe(&mut self, _: Vec<f32>, _: Language) -> Result<String, Error> {
+        fn transcribe(&mut self, _: Vec<f32>, _: DictationLanguage) -> Result<String, Error> {
             if self.broken {
                 return Err(Error::Transcription("broken".into()));
             }
@@ -264,7 +248,7 @@ mod tests {
                     broken,
                 })
             },
-            Language::Auto,
+            DictationLanguage::Auto,
             move |event| {
                 let _ = events.send(event);
             },

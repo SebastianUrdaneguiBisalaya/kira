@@ -518,6 +518,15 @@ sessionModel: ModelId | null,
  */
 sessionPermissionMode: PermissionMode, 
 /**
+ * Effort new sessions of `session_provider` start with. `None` leaves
+ * it to the provider.
+ */
+sessionEffort: Effort | null, 
+/**
+ * Language dictation listens for.
+ */
+dictationLanguage: DictationLanguage, 
+/**
  * Onboarding was completed, so it is not shown again.
  */
 onboarded: boolean, };
@@ -1207,7 +1216,7 @@ downloaded: number,
  */
 total: number, };
 
-export type Language = "auto" | "english" | "spanish";
+export type DictationLanguage = "english" | "spanish" | "auto";
 
 export type DictationEvent = { "type": "phrase", 
 /**

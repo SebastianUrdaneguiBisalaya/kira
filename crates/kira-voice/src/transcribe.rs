@@ -4,7 +4,9 @@ use std::path::Path;
 
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
-use crate::{Error, Language, audio::SAMPLE_RATE};
+use kira_core::DictationLanguage;
+
+use crate::{Error, audio::SAMPLE_RATE};
 
 /// The model ignores anything shorter than a second.
 const MIN_SAMPLES: usize = SAMPLE_RATE as usize * 11 / 10;
@@ -34,11 +36,11 @@ impl Transcriber {
     pub(crate) fn transcribe(
         &mut self,
         mut audio: Vec<f32>,
-        language: Language,
+        language: DictationLanguage,
     ) -> Result<String, Error> {
         audio.resize(audio.len().max(MIN_SAMPLES), 0.0);
         let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-        params.set_language(Some(language.code()));
+        params.set_language(Some(code(language)));
         params.set_n_threads(self.threads);
         params.set_no_context(true);
         params.set_suppress_nst(true);
@@ -55,6 +57,15 @@ impl Transcriber {
             }
         }
         Ok(spoken(&text).to_owned())
+    }
+}
+
+/// The code the model knows the language by.
+fn code(language: DictationLanguage) -> &'static str {
+    match language {
+        DictationLanguage::English => "en",
+        DictationLanguage::Spanish => "es",
+        DictationLanguage::Auto => "auto",
     }
 }
 

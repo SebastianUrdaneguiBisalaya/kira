@@ -92,6 +92,10 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE sessions ADD COLUMN branch TEXT;",
     // 9: how much a session's agent thinks. Older sessions use the provider's default.
     "ALTER TABLE sessions ADD COLUMN effort TEXT;",
+    // 10: the effort new sessions start with, and the language dictation
+    // listens for.
+    "ALTER TABLE settings ADD COLUMN session_effort TEXT;
+    ALTER TABLE settings ADD COLUMN dictation_language TEXT NOT NULL DEFAULT 'english';",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.
@@ -119,6 +123,36 @@ mod tests {
         let mut connection = Connection::open_in_memory().expect("opens");
         run(&mut connection).expect("migrates");
         run(&mut connection).expect("is already up to date");
+    }
+
+    #[test]
+    fn saved_settings_get_the_new_defaults() {
+        let mut connection = Connection::open_in_memory().expect("opens");
+        for (number, sql) in (1..).zip(&MIGRATIONS[..9]) {
+            connection.execute_batch(sql).expect("migrates");
+            connection
+                .pragma_update(None, "user_version", number)
+                .expect("sets version");
+        }
+        connection
+            .execute(
+                "INSERT INTO settings (id, notifications, github_check, onboarded)
+                 VALUES (1, 1, 1, 1)",
+                [],
+            )
+            .expect("saves settings");
+
+        run(&mut connection).expect("migrates");
+
+        let (effort, language): (Option<String>, String) = connection
+            .query_row(
+                "SELECT session_effort, dictation_language FROM settings",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .expect("reads");
+        assert_eq!(effort, None);
+        assert_eq!(language, "english");
     }
 
     #[test]

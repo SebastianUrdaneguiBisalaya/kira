@@ -16,8 +16,8 @@ import { usePaletteCommands } from "../features/palette/use-palette-commands";
 import { useText } from "../features/preferences/store";
 import { addProject } from "../features/projects/add-project";
 import { useStartNew } from "../features/sessions/navigation";
+import { SettingsDialog } from "../features/settings/settings-dialog";
 import { MenuBar } from "./menu-bar";
-import { SettingsDialog } from "./settings-dialog";
 import { StatusBar } from "./status-bar";
 import { useLayout } from "./store";
 

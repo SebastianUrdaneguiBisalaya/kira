@@ -1,4 +1,5 @@
 /** The user's preferences, and the interface's reaction to them. */
+import { useCallback } from "react";
 import { create } from "zustand";
 
 import { detectLocale, translate } from "@kira/i18n";
@@ -96,9 +97,22 @@ export function text(key: MessageKey, values?: Record<string, string | number>) 
   return translate(usePreferences.getState().locale, key, values);
 }
 
-/** Like `text`, and re-renders when the language changes. */
+/**
+ * Like `text`, and re-renders when the language changes. The function only changes with the
+ * language, so memoized values and effects that use it do not run again on every render.
+ */
 export function useText() {
   const locale = usePreferences((state) => state.locale);
-  return (key: MessageKey, values?: Record<string, string | number>) =>
-    translate(locale, key, values);
+  return useCallback(
+    (key: MessageKey, values?: Record<string, string | number>) => translate(locale, key, values),
+    [locale],
+  );
+}
+
+/** Saves a change of preferences, logging a failure. Stable, for the controls that call it. */
+export function save(changes: Partial<Settings>) {
+  usePreferences
+    .getState()
+    .change(changes)
+    .catch((error: unknown) => console.error(error));
 }

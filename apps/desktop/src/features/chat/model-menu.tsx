@@ -1,8 +1,10 @@
 import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
 
+import { ModelGroups } from "#components/model-groups";
+import type { ModelChoice } from "#components/model-groups";
 import { ProviderIcon } from "#components/provider-icon";
-import type { Effort, ModelId, PermissionMode, ProviderId } from "@kira/ipc";
+import type { Effort, PermissionMode, ProviderId } from "@kira/ipc";
 import { Button } from "@kira/ui/components/button";
 import { Command, CommandGroup, CommandItem, CommandList } from "@kira/ui/components/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@kira/ui/components/popover";
@@ -10,11 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@kira/ui/components/pop
 import { useText } from "../preferences/store";
 import type { Providers } from "./use-providers";
 
-/** A model and the provider that serves it. */
-export interface ModelChoice {
-  provider: ProviderId;
-  model: ModelId;
-}
+export type { ModelChoice };
 
 /**
  * The model, its effort and the permission mode, behind one button that reads like "Opus 4.6 High".
@@ -84,25 +82,14 @@ export function ModelMenu({
       <PopoverContent side="top" align="end" className="w-56 gap-0 p-0 text-xs">
         <Command>
           <CommandList className="max-h-80">
-            {groups.map((group) => (
-              <CommandGroup key={group.id} heading={group.name}>
-                {group.models.map((model) => (
-                  <CommandItem
-                    key={model.id}
-                    value={`model:${group.id}:${model.id}`}
-                    data-checked={choice?.provider === group.id && choice.model === model.id}
-                    className="text-xs"
-                    onSelect={() => {
-                      onChoice({ provider: group.id, model: model.id });
-                      setOpen(false);
-                    }}
-                  >
-                    <ProviderIcon provider={group.id} className="size-3.5" />
-                    {model.name}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            ))}
+            <ModelGroups
+              groups={groups}
+              choice={choice}
+              onChoice={(next) => {
+                onChoice(next);
+                setOpen(false);
+              }}
+            />
             {efforts.length > 0 && (
               <CommandGroup heading={t("chat.effort.label")}>
                 {[null, ...efforts].map((level) => (
