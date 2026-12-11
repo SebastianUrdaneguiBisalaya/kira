@@ -1,6 +1,14 @@
-import { CheckIcon, ClockIcon, FolderIcon, LoaderIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ClockIcon,
+  FolderIcon,
+  FolderPlusIcon,
+  LoaderIcon,
+  PlusIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
+import { IconButton } from "#components/icon-button";
 import type { Project, SessionState } from "@kira/ipc";
 import { Button } from "@kira/ui/components/button";
 import {
@@ -10,10 +18,13 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@kira/ui/components/dropdown-menu";
+import { Separator } from "@kira/ui/components/separator";
 import { ToggleGroup, ToggleGroupItem } from "@kira/ui/components/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kira/ui/components/tooltip";
 
 import { useText } from "../preferences/store";
+import { addProject } from "../projects/add-project";
+import { useSessions } from "../sessions/store";
 import { useSidebar } from "./store";
 
 const stateIcons: { state: SessionState; icon: ReactNode }[] = [
@@ -25,16 +36,26 @@ const stateIcons: { state: SessionState; icon: ReactNode }[] = [
 const isState = (value: string): value is SessionState =>
   stateIcons.some((item) => item.state === value);
 
-/** The project filter and the state toggles that narrow the list below them. */
-export function Filters({ projects }: { projects: Project[] }) {
+const divider = <Separator orientation="vertical" className="mx-1 h-4 data-vertical:self-center" />;
+
+/** One row of icon buttons in groups: where to start, which states to show, which project. */
+export function Toolbar({ projects }: { projects: Project[] }) {
   const t = useText();
+  const startNew = useSessions((state) => state.startNew);
   const project = useSidebar((state) => state.project);
   const states = useSidebar((state) => state.states);
   const setProject = useSidebar((state) => state.setProject);
   const setStates = useSidebar((state) => state.setStates);
 
   return (
-    <div className="flex items-center justify-between gap-1">
+    <div className="flex items-center gap-1">
+      <IconButton label={t("sidebar.newSession")} action="newSession" onClick={startNew}>
+        <PlusIcon />
+      </IconButton>
+      <IconButton label={t("sidebar.addProject")} onClick={() => void addProject()}>
+        <FolderPlusIcon />
+      </IconButton>
+      {divider}
       <ToggleGroup
         multiple
         size="sm"
@@ -53,6 +74,7 @@ export function Filters({ projects }: { projects: Project[] }) {
           </Tooltip>
         ))}
       </ToggleGroup>
+      {divider}
       <DropdownMenu>
         <Tooltip>
           <TooltipTrigger

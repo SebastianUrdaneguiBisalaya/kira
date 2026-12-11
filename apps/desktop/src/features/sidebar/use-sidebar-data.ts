@@ -54,6 +54,5 @@ export function useSidebarData() {
     loaded: list.loaded,
     hasMore: list.hasMore,
     loadMore: list.loadMore,
-    reloadProjects: readProjects,
   };
 }

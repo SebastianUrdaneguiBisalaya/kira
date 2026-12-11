@@ -5,6 +5,9 @@ import type { Page } from "@kira/ipc";
 /**
  * A list read page by page from an endpoint that returns a `Page`.
  *
+ * `loaded` is true once the first page of the current `fetchPage` has arrived; `items` may still
+ * hold the previous filter's results until then.
+ *
  * `fetchPage` must be stable (wrap it in `useCallback` with the filters it uses): when it
  * changes, the list starts again from the first page. Answers to an old `fetchPage` are dropped.
  */
@@ -13,7 +16,8 @@ export function usePagedList<T, Cursor>(
 ) {
   const [items, setItems] = useState<T[]>([]);
   const [next, setNext] = useState<Cursor | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  // The `fetchPage` whose first read arrived; `loaded` is false again when the filters change.
+  const [readFor, setReadFor] = useState<typeof fetchPage | null>(null);
   const busy = useRef(false);
   const size = useRef(0);
   // Grows with every start, so only the latest one is shown.
@@ -41,7 +45,7 @@ export function usePagedList<T, Cursor>(
             size.current = all.length;
             setItems(all);
             setNext(after);
-            setLoaded(true);
+            setReadFor(() => fetchPage);
           }
           return undefined;
         },
@@ -82,5 +86,5 @@ export function usePagedList<T, Cursor>(
   /** Reads again what is held, so the list changes in place and the user keeps their place. */
   const reload = useCallback(() => start(size.current), [start]);
 
-  return { items, loaded, hasMore: next !== null, loadMore, reload };
+  return { items, loaded: readFor === fetchPage, hasMore: next !== null, loadMore, reload };
 }

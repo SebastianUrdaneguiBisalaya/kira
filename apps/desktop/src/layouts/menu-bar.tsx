@@ -1,59 +1,11 @@
 import { useHotkeyAction } from "@usehotkeys/react";
 import { BellIcon, PanelLeftIcon, PanelRightIcon, SettingsIcon } from "lucide-react";
-import type { ReactNode } from "react";
 
-import { useShortcutText } from "#hooks/use-shortcut-text";
-import type { ActionId } from "#lib/keymap";
-import { Button } from "@kira/ui/components/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@kira/ui/components/tooltip";
+import { IconButton } from "#components/icon-button";
 
 import logo from "../../../../public/kira.png";
 import { useText } from "../features/preferences/store";
 import { useLayout } from "./store";
-
-/** The keys of an action, in muted text. */
-function ShortcutHint({ action }: { action: ActionId }) {
-  const shortcut = useShortcutText(action);
-  return shortcut ? <span className="opacity-70">{shortcut}</span> : null;
-}
-
-/** An icon button that names itself in a tooltip on hover and focus. */
-function IconButton({
-  label,
-  action,
-  pressed,
-  onClick,
-  children,
-}: {
-  label: string;
-  /** The shortcut shown next to the label. */
-  action?: ActionId;
-  pressed?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={label}
-            aria-pressed={pressed}
-            onClick={onClick}
-          />
-        }
-      >
-        {children}
-      </TooltipTrigger>
-      <TooltipContent side="bottom">
-        {label}
-        {action && <ShortcutHint action={action} />}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
 
 /** The bar shared by every page after onboarding. Only the title changes. */
 export function MenuBar({ title }: { title: string }) {

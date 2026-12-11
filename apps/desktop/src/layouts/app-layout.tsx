@@ -1,7 +1,19 @@
 import { useHotkeyAction } from "@usehotkeys/react";
+import {
+  FolderPlusIcon,
+  PanelLeftIcon,
+  PanelRightIcon,
+  PlusIcon,
+  SettingsIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
+import { useMemo } from "react";
 
+import { CommandPalette } from "../features/palette/command-palette";
+import { usePalette } from "../features/palette/store";
+import { usePaletteCommands } from "../features/palette/use-palette-commands";
 import { useText } from "../features/preferences/store";
+import { addProject } from "../features/projects/add-project";
 import { useSessions } from "../features/sessions/store";
 import { MenuBar } from "./menu-bar";
 import { SettingsDialog } from "./settings-dialog";
@@ -24,19 +36,66 @@ export function AppLayout({
 }) {
   const t = useText();
   const startNew = useSessions((state) => state.startNew);
-  useHotkeyAction("newSession", startNew, { label: t("sidebar.newSession") });
   const sidebarOpen = useLayout((state) => state.sidebarOpen);
   const panelOpen = useLayout((state) => state.panelOpen);
+  const toggleSidebar = useLayout((state) => state.toggleSidebar);
+  const togglePanel = useLayout((state) => state.togglePanel);
+  const setSettingsOpen = useLayout((state) => state.setSettingsOpen);
+  const setPaletteOpen = usePalette((state) => state.setOpen);
+
+  useHotkeyAction("newSession", startNew, { label: t("sidebar.newSession") });
+  useHotkeyAction("openPalette", () => setPaletteOpen(true), { label: t("sidebar.search") });
+  const commands = useMemo(
+    () => [
+      {
+        id: "new-session",
+        group: "actions" as const,
+        label: t("sidebar.newSession"),
+        icon: PlusIcon,
+        action: "newSession" as const,
+        run: startNew,
+      },
+      {
+        id: "add-project",
+        group: "actions" as const,
+        label: t("sidebar.addProject"),
+        icon: FolderPlusIcon,
+        run: () => void addProject(),
+      },
+      {
+        id: "settings",
+        group: "actions" as const,
+        label: t("menuBar.settings"),
+        icon: SettingsIcon,
+        action: "openSettings" as const,
+        run: () => setSettingsOpen(true),
+      },
+      {
+        id: "toggle-sidebar",
+        group: "actions" as const,
+        label: t("menuBar.toggleSidebar"),
+        icon: PanelLeftIcon,
+        action: "toggleSidebar" as const,
+        run: toggleSidebar,
+      },
+      {
+        id: "toggle-panel",
+        group: "actions" as const,
+        label: t("menuBar.togglePanel"),
+        icon: PanelRightIcon,
+        action: "togglePanel" as const,
+        run: togglePanel,
+      },
+    ],
+    [t, startNew, setSettingsOpen, toggleSidebar, togglePanel],
+  );
+  usePaletteCommands(commands);
 
   return (
     <div className="flex h-screen flex-col">
       <MenuBar title={title} />
       <div className="flex min-h-0 flex-1">
-        {sidebarOpen && (
-          <aside className="w-64 shrink-0 [scrollbar-gutter:stable] overflow-auto border-r">
-            {sidebar}
-          </aside>
-        )}
+        {sidebarOpen && <aside className="w-64 shrink-0 overflow-hidden border-r">{sidebar}</aside>}
         <main className="min-w-0 flex-1 [scrollbar-gutter:stable] overflow-auto">{children}</main>
         {panelOpen && (
           <aside className="w-80 shrink-0 [scrollbar-gutter:stable] overflow-auto border-l">
@@ -46,6 +105,7 @@ export function AppLayout({
       </div>
       <StatusBar />
       <SettingsDialog />
+      <CommandPalette />
     </div>
   );
 }
