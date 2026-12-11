@@ -45,7 +45,7 @@ export function StatusBar({
   const t = useText();
   // Nothing is selected yet: the other items show their empty text. Their values come with the sessions.
   return (
-    <footer className="flex h-7 shrink-0 items-center justify-between gap-4 border-t px-3 text-[11px] text-muted-foreground">
+    <footer className="flex h-7 shrink-0 items-center justify-between gap-4 border-t px-3 text-2xs text-muted-foreground">
       <div className="flex min-w-0 items-center gap-4">
         <Item icon={<FolderIcon />}>{t("statusBar.noProject")}</Item>
         <Item icon={<GitBranchIcon />}>{t("statusBar.noBranch")}</Item>

@@ -356,7 +356,7 @@ export function Composer({ session }: { session: SessionId | null }) {
             placeholder={
               project || session ? t("chat.composer.placeholder") : t("chat.composer.noProject")
             }
-            className="max-h-48 min-h-12 text-[13px] md:text-[13px]"
+            className="max-h-48 min-h-12 text-sm md:text-sm"
             aria-invalid={failed || undefined}
             onChange={(event) => {
               setText(event.target.value);
