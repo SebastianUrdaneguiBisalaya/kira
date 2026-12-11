@@ -1,5 +1,8 @@
+import { useHotkeyAction } from "@usehotkeys/react";
 import type { ReactNode } from "react";
 
+import { useText } from "../features/preferences/store";
+import { useSessions } from "../features/sessions/store";
 import { MenuBar } from "./menu-bar";
 import { SettingsDialog } from "./settings-dialog";
 import { StatusBar } from "./status-bar";
@@ -19,6 +22,9 @@ export function AppLayout({
   panel?: ReactNode;
   children: ReactNode;
 }) {
+  const t = useText();
+  const startNew = useSessions((state) => state.startNew);
+  useHotkeyAction("newSession", startNew, { label: t("sidebar.newSession") });
   const sidebarOpen = useLayout((state) => state.sidebarOpen);
   const panelOpen = useLayout((state) => state.panelOpen);
 

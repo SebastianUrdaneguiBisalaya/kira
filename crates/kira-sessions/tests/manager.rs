@@ -182,6 +182,7 @@ impl App {
                 model: ModelId::new("m"),
                 permission_mode: PermissionMode::Ask,
                 working_dir: "/code".into(),
+                branch: None,
             })
             .await
             .expect("session")
@@ -238,6 +239,13 @@ fn event(event: AgentEvent) -> Change {
 const DONE: Change = Change::State {
     state: SessionState::Done,
 };
+
+#[tokio::test]
+async fn creating_a_session_is_announced() {
+    let mut app = App::new().await;
+    let id = app.session().await;
+    app.wait_for(&id, Change::Created).await;
+}
 
 #[tokio::test]
 async fn sessions_run_in_parallel_without_mixing() {
@@ -520,6 +528,7 @@ async fn saves_files_before_each_message_and_restores_them() {
             model: ModelId::new("m"),
             permission_mode: PermissionMode::Ask,
             working_dir: dir.clone(),
+            branch: None,
         })
         .await
         .expect("session")

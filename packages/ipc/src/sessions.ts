@@ -20,7 +20,9 @@ import type {
   SessionCursor,
   SessionFilter,
   SessionId,
+  ProjectSessions,
   SessionRecord,
+  SessionState,
   SlashCommand,
   StoredMessage,
   TurnExtensions,
@@ -45,6 +47,8 @@ export const sessions = {
   },
   list: (filter: Partial<SessionFilter>) =>
     invoke<Page<SessionRecord, SessionCursor>>("list_sessions", { filter }),
+  /** How many sessions each project has in these states (any if empty). */
+  counts: (states: SessionState[]) => invoke<ProjectSessions[]>("session_counts", { states }),
   get: (id: SessionId) => invoke<SessionRecord>("get_session", { id }),
   create: (request: NewSessionRequest) => invoke<SessionRecord>("create_session", { request }),
   /** A session in a new worktree for an open issue. Its first message is returned, not sent. */

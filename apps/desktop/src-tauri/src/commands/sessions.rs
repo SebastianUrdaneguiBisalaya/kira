@@ -4,13 +4,14 @@ use std::path::PathBuf;
 
 use kira_core::{
     Capabilities, Image, MAX_IMAGES, Model, ModelId, Page, PermissionDecision, PermissionId,
-    PermissionMode, PermissionRequest, Prompt, ProviderId, SessionId, SlashCommand, Usage,
+    PermissionMode, PermissionRequest, Prompt, ProviderId, SessionId, SessionState, SlashCommand,
+    Usage,
 };
 use kira_git::{Removal, Repository};
 use kira_sessions::{RunningSubagent, Workspace};
 use kira_storage::{
-    NewSession, ProjectId, RestorePoint, SessionChoice, SessionCursor, SessionFilter,
-    SessionRecord, StoredMessage, TurnExtensions,
+    NewSession, ProjectId, ProjectSessions, RestorePoint, SessionChoice, SessionCursor,
+    SessionFilter, SessionRecord, StoredMessage, TurnExtensions,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -151,6 +152,14 @@ pub(super) async fn list_sessions(
 }
 
 #[tauri::command]
+pub(super) async fn session_counts(
+    state: State<'_, AppState>,
+    states: Vec<SessionState>,
+) -> CommandResult<Vec<ProjectSessions>> {
+    Ok(state.storage.session_counts(states).await?)
+}
+
+#[tauri::command]
 pub(super) async fn get_session(
     state: State<'_, AppState>,
     id: SessionId,
@@ -175,7 +184,7 @@ pub(super) async fn create_session(
     state.driver(&choice.provider)?;
 
     let mut worktree = None;
-    let working_dir = match &request.worktree_branch {
+    let (working_dir, branch) = match &request.worktree_branch {
         Some(branch) => {
             let repository = state.cancellable(Repository::open(&project.path)).await?;
             let path = worktree_path(&state, &project.id, branch);
@@ -183,9 +192,16 @@ pub(super) async fn create_session(
                 .cancellable(repository.add_worktree(&path, branch))
                 .await?;
             worktree = Some((repository, path.clone()));
-            path
+            (path, Some(branch.clone()))
         }
-        None => project.path,
+        // A folder that is not a git repository has no branch.
+        None => {
+            let branch = match Repository::open(&project.path).await {
+                Ok(repository) => state.cancellable(repository.status()).await?.branch,
+                Err(_) => None,
+            };
+            (project.path, branch)
+        }
     };
 
     let created = state
@@ -197,6 +213,7 @@ pub(super) async fn create_session(
             model: choice.model,
             permission_mode: choice.permission_mode,
             working_dir,
+            branch,
         })
         .await;
     if created.is_err()
@@ -257,6 +274,7 @@ pub(super) async fn start_issue_session(
             model: choice.model,
             permission_mode: choice.permission_mode,
             working_dir: path.clone(),
+            branch: Some(work.branch.clone()),
         })
         .await;
     match created {

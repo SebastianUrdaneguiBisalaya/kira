@@ -343,6 +343,10 @@ state: SessionState,
  */
 workingDir: string, 
 /**
+ * Branch it started on; it can differ from the folder's current one later.
+ */
+branch: string | null, 
+/**
  * Value to continue the conversation with the provider.
  */
 resumeToken: ResumeToken | null, 
@@ -375,6 +379,10 @@ projectId: ProjectId | null,
  */
 query: string | null, 
 /**
+ * Only sessions in one of these states. Empty means any state.
+ */
+states: Array<SessionState>, 
+/**
  * Only sessions after this position.
  */
 after: SessionCursor | null, 
@@ -382,6 +390,16 @@ after: SessionCursor | null,
  * Page size, at most [`MAX_PAGE`](kira_core::MAX_PAGE). Zero means the maximum.
  */
 limit: number, };
+
+export type ProjectSessions = { 
+/**
+ * The project.
+ */
+projectId: ProjectId, 
+/**
+ * Its sessions, in the states asked for.
+ */
+count: number, };
 
 export type StoredMessage = { 
 /**
@@ -543,7 +561,7 @@ sessionId: SessionId,
  */
 change: Change, };
 
-export type Change = { "kind": "state", 
+export type Change = { "kind": "created" } | { "kind": "state", 
 /**
  * The new state.
  */

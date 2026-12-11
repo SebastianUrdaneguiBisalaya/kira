@@ -125,6 +125,7 @@ mod tests {
                 model: ModelId::new("fake-model"),
                 permission_mode: PermissionMode::Ask,
                 working_dir: "/code".into(),
+                branch: None,
             })
             .await
             .expect("session")

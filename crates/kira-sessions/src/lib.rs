@@ -118,7 +118,9 @@ impl SessionManager {
     /// Fails if the provider is unknown or the session cannot be saved.
     pub async fn create(&self, new: NewSession) -> Result<SessionRecord> {
         self.driver(&new.provider)?;
-        Ok(self.shared.storage.create_session(new).await?)
+        let record = self.shared.storage.create_session(new).await?;
+        self.shared.publish(&record.id, Change::Created);
+        Ok(record)
     }
 
     /// Sends a message, starting or resuming the agent if it is not running.

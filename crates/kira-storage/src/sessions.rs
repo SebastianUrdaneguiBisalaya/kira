@@ -25,6 +25,8 @@ pub struct NewSession {
     pub permission_mode: PermissionMode,
     /// Project folder or worktree the agent works in.
     pub working_dir: PathBuf,
+    /// Branch it starts on, if the folder is a git repository.
+    pub branch: Option<String>,
 }
 
 /// A stored session.
@@ -47,6 +49,8 @@ pub struct SessionRecord {
     pub state: SessionState,
     /// Project folder or worktree the agent works in.
     pub working_dir: PathBuf,
+    /// Branch it started on; it can differ from the folder's current one later.
+    pub branch: Option<String>,
     /// Value to continue the conversation with the provider.
     pub resume_token: Option<ResumeToken>,
     /// Milliseconds since the Unix epoch.
@@ -82,10 +86,22 @@ pub struct SessionFilter {
     pub project_id: Option<ProjectId>,
     /// Only titles containing this text.
     pub query: Option<String>,
+    /// Only sessions in one of these states. Empty means any state.
+    pub states: Vec<SessionState>,
     /// Only sessions after this position.
     pub after: Option<SessionCursor>,
     /// Page size, at most [`MAX_PAGE`](kira_core::MAX_PAGE). Zero means the maximum.
     pub limit: u32,
+}
+
+/// How many sessions a project has.
+#[derive(Clone, Debug, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectSessions {
+    /// The project.
+    pub project_id: ProjectId,
+    /// Its sessions, in the states asked for.
+    pub count: u32,
 }
 
 pub(crate) fn mode_text(mode: PermissionMode) -> &'static str {
@@ -138,6 +154,7 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<SessionRecord> {
             other => return Err(unknown_value("state", other)),
         },
         working_dir: row.get::<_, String>("working_dir")?.into(),
+        branch: row.get("branch")?,
         resume_token: row
             .get::<_, Option<String>>("resume_token")?
             .map(ResumeToken::new),
@@ -176,8 +193,8 @@ impl Storage {
         self.run(move |connection| {
             Ok(connection.query_row(
                 "INSERT INTO sessions
-                    (project_id, title, provider, model, permission_mode, state, working_dir)
-                 VALUES (?1, ?2, ?3, ?4, ?5, 'done', ?6)
+                    (project_id, title, provider, model, permission_mode, state, working_dir, branch)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 'done', ?6, ?7)
                  RETURNING *",
                 params![
                     new.project_id.0,
@@ -186,6 +203,7 @@ impl Storage {
                     new.model.as_str(),
                     mode_text(new.permission_mode),
                     working_dir,
+                    new.branch,
                 ],
                 from_row,
             )?)
@@ -229,6 +247,11 @@ impl Storage {
                 .query
                 .filter(|query| !query.is_empty())
                 .map(|query| contains_pattern(&query));
+            // The three states are fixed placeholders, so a short list repeats its first one.
+            let mut states = filter.states.iter().copied().map(state_text);
+            let first = states.next();
+            let second = states.next().or(first);
+            let third = states.next().or(first);
             let after_time = filter.after.as_ref().map(|cursor| cursor.updated_at);
             let after_id = filter.after.as_ref().map(|cursor| cursor.id.as_str());
             let size = page_size(filter.limit);
@@ -237,16 +260,57 @@ impl Storage {
                  WHERE (?1 IS NULL OR project_id = ?1)
                    AND (?2 IS NULL OR title LIKE ?2 ESCAPE '\\')
                    AND (?3 IS NULL OR (updated_at, id) < (?3, ?4))
+                   AND (?6 IS NULL OR state IN (?6, ?7, ?8))
                  ORDER BY updated_at DESC, id DESC
                  LIMIT ?5",
             )?;
             let sessions = statement
                 .query_map(
-                    params![project, pattern, after_time, after_id, size + 1],
+                    params![
+                        project,
+                        pattern,
+                        after_time,
+                        after_id,
+                        size + 1,
+                        first,
+                        second,
+                        third
+                    ],
                     from_row,
                 )?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             Ok(Page::from_overfetch(sessions, size, |last| last.into()))
+        })
+        .await
+    }
+
+    /// How many sessions each project has in `states` (any state if empty). Projects
+    /// without sessions are left out.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be read.
+    pub async fn session_counts(&self, states: Vec<SessionState>) -> Result<Vec<ProjectSessions>> {
+        self.run(move |connection| {
+            // The three states are fixed placeholders, so a short list repeats its first one.
+            let mut names = states.iter().copied().map(state_text);
+            let first = names.next();
+            let second = names.next().or(first);
+            let third = names.next().or(first);
+            let mut statement = connection.prepare_cached(
+                "SELECT project_id, COUNT(*) FROM sessions
+                 WHERE (?1 IS NULL OR state IN (?1, ?2, ?3))
+                 GROUP BY project_id",
+            )?;
+            let counts = statement
+                .query_map(params![first, second, third], |row| {
+                    Ok(ProjectSessions {
+                        project_id: ProjectId(row.get(0)?),
+                        count: row.get(1)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(counts)
         })
         .await
     }
@@ -364,6 +428,7 @@ mod tests {
                 model: ModelId::new("fake-model"),
                 permission_mode: PermissionMode::AcceptEdits,
                 working_dir: "/code".into(),
+                branch: None,
             })
             .await
             .expect("session")
@@ -428,6 +493,106 @@ mod tests {
 
         let wildcard = search(None, "%").await.expect("searches");
         assert_eq!(titles(&wildcard.items), ["Fix 100% CPU"]);
+    }
+
+    #[tokio::test]
+    async fn keeps_the_branch_the_session_started_on() {
+        let storage = Storage::open_in_memory().await.expect("opens");
+        let id = project(&storage, "/code").await;
+        let created = storage
+            .create_session(NewSession {
+                project_id: id.clone(),
+                title: "a".into(),
+                provider: ProviderId::new("fake"),
+                model: ModelId::new("fake-model"),
+                permission_mode: PermissionMode::Ask,
+                working_dir: "/code".into(),
+                branch: Some("feat/1-x".into()),
+            })
+            .await
+            .expect("session");
+
+        let stored = storage.session(created.id).await.expect("reads");
+        assert_eq!(stored.branch.as_deref(), Some("feat/1-x"));
+        assert_eq!(session(&storage, &id, "b").await.branch, None);
+    }
+
+    #[tokio::test]
+    async fn filters_by_state() {
+        let storage = Storage::open_in_memory().await.expect("opens");
+        let id = project(&storage, "/code").await;
+        let working = session(&storage, &id, "working").await.id;
+        let waiting = session(&storage, &id, "waiting").await.id;
+        session(&storage, &id, "done").await;
+        storage
+            .set_session_state(working, SessionState::Working)
+            .await
+            .expect("sets");
+        storage
+            .set_session_state(waiting, SessionState::Waiting)
+            .await
+            .expect("sets");
+        let with = |states: Vec<SessionState>| {
+            storage.sessions(SessionFilter {
+                states,
+                ..SessionFilter::default()
+            })
+        };
+
+        let one = with(vec![SessionState::Working]).await.expect("lists");
+        assert_eq!(titles(&one.items), ["working"]);
+
+        let two = with(vec![SessionState::Waiting, SessionState::Done])
+            .await
+            .expect("lists");
+        assert_eq!(titles(&two.items), ["done", "waiting"]);
+
+        let all = with(vec![
+            SessionState::Working,
+            SessionState::Waiting,
+            SessionState::Done,
+        ])
+        .await
+        .expect("lists");
+        assert_eq!(all.items.len(), 3);
+
+        let any = with(Vec::new()).await.expect("lists");
+        assert_eq!(any.items.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn counts_sessions_per_project_and_state() {
+        let storage = Storage::open_in_memory().await.expect("opens");
+        let one = project(&storage, "/one").await;
+        let two = project(&storage, "/two").await;
+        project(&storage, "/empty").await;
+        let working = session(&storage, &one, "a").await.id;
+        session(&storage, &one, "b").await;
+        session(&storage, &two, "c").await;
+        storage
+            .set_session_state(working, SessionState::Working)
+            .await
+            .expect("sets");
+        let count_of = |counts: &[ProjectSessions], id: &ProjectId| {
+            counts
+                .iter()
+                .find(|item| &item.project_id == id)
+                .map(|item| item.count)
+        };
+
+        let all = storage.session_counts(Vec::new()).await.expect("counts");
+        assert_eq!(
+            (count_of(&all, &one), count_of(&all, &two)),
+            (Some(2), Some(1))
+        );
+        assert_eq!(all.len(), 2);
+
+        let working_only = storage
+            .session_counts(vec![SessionState::Working])
+            .await
+            .expect("counts");
+        assert_eq!(count_of(&working_only, &one), Some(1));
+        assert_eq!(count_of(&working_only, &two), None);
     }
 
     #[tokio::test]
