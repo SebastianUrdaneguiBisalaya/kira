@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use kira_core::{AgentEvent, SessionId, SessionState, Subagent};
+use kira_storage::TurnExtensions;
 use serde::{Deserialize, Serialize};
 
 /// A change in one session.
@@ -28,6 +29,12 @@ pub enum Change {
     Event {
         /// What it did.
         event: AgentEvent,
+    },
+    /// A turn that used skills or MCP tools finished. Turns that used none
+    /// send nothing.
+    Extensions {
+        /// What it used.
+        extensions: TurnExtensions,
     },
 }
 

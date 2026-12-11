@@ -551,3 +551,71 @@ async fn there_is_no_undo_without_git() {
 
     assert_eq!(app.manager.restore_points(&id).await.expect("reads"), None);
 }
+
+#[tokio::test]
+async fn summarizes_the_skills_and_mcp_tools_of_a_turn() {
+    use kira_core::{ExtensionUse, ToolCallId, ToolKind};
+
+    let mut app = App::new().await;
+    let id = app.session().await;
+    let skill = ToolKind::Skill {
+        name: "github".into(),
+        plugin: None,
+    };
+    let mcp = ToolKind::Mcp {
+        server: "docs".into(),
+        tool: "search".into(),
+        plugin: None,
+    };
+    let tool = |kind: &ToolKind| AgentEvent::ToolStarted {
+        id: ToolCallId::new("t"),
+        name: "n".into(),
+        kind: kind.clone(),
+        summary: String::new(),
+    };
+
+    // A turn with only built-in tools announces nothing.
+    app.manager.send(&id, "read".into()).await.expect("sends");
+    let agent = app.driver.agent(0);
+    agent.emit(tool(&ToolKind::Builtin)).await;
+    agent.emit(AgentEvent::TurnCompleted).await;
+    app.wait_for(&id, DONE).await;
+
+    app.manager.send(&id, "work".into()).await.expect("sends");
+    for kind in [&skill, &mcp, &ToolKind::Builtin, &mcp] {
+        agent.emit(tool(kind)).await;
+    }
+    agent.emit(AgentEvent::TurnCompleted).await;
+    let expected = vec![
+        ExtensionUse {
+            tool: mcp.clone(),
+            count: 2,
+        },
+        ExtensionUse {
+            tool: skill.clone(),
+            count: 1,
+        },
+    ];
+    let messages = app
+        .storage
+        .messages(id.clone(), None, 0)
+        .await
+        .expect("history");
+    let ids: Vec<i64> = messages.items.iter().map(|m| m.id).collect();
+    let second = ids[1];
+    app.wait_for(
+        &id,
+        Change::Extensions {
+            extensions: kira_storage::TurnExtensions {
+                message_id: second,
+                uses: expected.clone(),
+            },
+        },
+    )
+    .await;
+
+    let stored = app.storage.extensions(id, ids).await.expect("reads");
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].message_id, second);
+    assert_eq!(stored[0].uses, expected);
+}

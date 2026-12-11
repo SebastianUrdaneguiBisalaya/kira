@@ -9,7 +9,8 @@ use kira_core::{
 use kira_git::{Removal, Repository};
 use kira_sessions::{RunningSubagent, Workspace};
 use kira_storage::{
-    NewSession, ProjectId, RestorePoint, SessionCursor, SessionFilter, SessionRecord, StoredMessage,
+    NewSession, ProjectId, RestorePoint, SessionCursor, SessionFilter, SessionRecord,
+    StoredMessage, TurnExtensions,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -284,6 +285,16 @@ pub(super) async fn session_messages(
     limit: u32,
 ) -> CommandResult<Page<StoredMessage, i64>> {
     Ok(state.storage.messages(id, before, limit).await?)
+}
+
+/// What the turns started by these messages used, for a page of history.
+#[tauri::command]
+pub(super) async fn session_extensions(
+    state: State<'_, AppState>,
+    id: SessionId,
+    message_ids: Vec<i64>,
+) -> CommandResult<Vec<TurnExtensions>> {
+    Ok(state.storage.extensions(id, message_ids).await?)
 }
 
 #[tauri::command]

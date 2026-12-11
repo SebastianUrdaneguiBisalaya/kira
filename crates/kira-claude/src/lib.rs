@@ -11,6 +11,7 @@ mod commands;
 mod locate;
 mod parser;
 mod process;
+mod tools;
 
 use std::{
     io,

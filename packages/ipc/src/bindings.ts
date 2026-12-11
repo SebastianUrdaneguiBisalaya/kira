@@ -115,6 +115,10 @@ id: ToolCallId,
  */
 name: string, 
 /**
+ * What it uses, for summaries that do not depend on the provider.
+ */
+kind: ToolKind, 
+/**
  * One line describing what it is doing.
  */
 summary: string, } | { "type": "toolFinished", 
@@ -244,6 +248,38 @@ cachedInputTokens: number,
  */
 costUsd: number | null, };
 
+export type ToolKind = { "kind": "builtin" } | { "kind": "skill", 
+/**
+ * Its name.
+ */
+name: string, 
+/**
+ * The plugin that provides it, when the provider says so.
+ */
+plugin: string | null, } | { "kind": "mcp", 
+/**
+ * The server.
+ */
+server: string, 
+/**
+ * The tool.
+ */
+tool: string, 
+/**
+ * The plugin that provides the server, when the provider says so.
+ */
+plugin: string | null, };
+
+export type ExtensionUse = { 
+/**
+ * What was used. Never [`ToolKind::Builtin`].
+ */
+tool: ToolKind, 
+/**
+ * How many times.
+ */
+count: number, };
+
 export type ProjectId = string;
 
 export type Project = { 
@@ -371,6 +407,16 @@ commit: string,
  */
 createdAt: number, };
 
+export type TurnExtensions = { 
+/**
+ * The user's message that started the turn.
+ */
+messageId: number, 
+/**
+ * Skills and MCP tools, most used first.
+ */
+uses: Array<ExtensionUse>, };
+
 export type Theme = "light" | "dark";
 
 export type Locale = "en" | "es";
@@ -450,7 +496,11 @@ state: SessionState, } | { "kind": "event",
 /**
  * What it did.
  */
-event: AgentEvent, };
+event: AgentEvent, } | { "kind": "extensions", 
+/**
+ * What it used.
+ */
+extensions: TurnExtensions, };
 
 export type RunningSubagent = { 
 /**

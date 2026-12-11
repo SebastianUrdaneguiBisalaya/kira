@@ -22,6 +22,7 @@ import type {
   SessionRecord,
   SlashCommand,
   StoredMessage,
+  TurnExtensions,
   Usage,
   Workspace,
 } from "./bindings";
@@ -53,6 +54,9 @@ export const sessions = {
   /** A page of history. Pass `next` as `before` to load older messages. */
   messages: (id: SessionId, before: number | null, limit: number) =>
     invoke<Page<StoredMessage, number>>("session_messages", { id, before, limit }),
+  /** Skills and MCP tools used by the turns these messages started. */
+  extensions: (id: SessionId, messageIds: number[]) =>
+    invoke<TurnExtensions[]>("session_extensions", { id, messageIds }),
   usage: (id: SessionId) => invoke<Usage>("session_usage", { id }),
   /** Uploads an image and returns the id to send it with. */
   attachImage: (bytes: Uint8Array) => invoke<number>("attach_image", bytes),

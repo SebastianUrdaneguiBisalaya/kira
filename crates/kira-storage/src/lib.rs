@@ -6,6 +6,7 @@
 #![warn(missing_docs)]
 
 mod error;
+mod extensions;
 mod messages;
 mod migrations;
 mod projects;
@@ -23,6 +24,7 @@ use std::{
 use rusqlite::Connection;
 
 pub use error::{Error, Result};
+pub use extensions::{MAX_EXTENSIONS, TurnExtensions};
 pub use messages::StoredMessage;
 pub use projects::{Project, ProjectId};
 pub use restore_points::{MAX_RESTORE_POINTS, RestorePoint};

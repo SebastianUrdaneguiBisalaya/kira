@@ -10,9 +10,10 @@ use std::{
 };
 
 use kira_core::{
-    AgentEvent, PermissionId, PermissionRequest, SessionHandle, SessionId, SessionState, Subagent,
+    AgentEvent, ExtensionUse, PermissionId, PermissionRequest, SessionHandle, SessionId,
+    SessionState, Subagent, ToolKind,
 };
-use kira_storage::{ProjectId, SessionRecord};
+use kira_storage::{MAX_EXTENSIONS, ProjectId, SessionRecord, TurnExtensions};
 use tokio::{sync::mpsc, time::sleep_until};
 
 use crate::{Change, Result, RunningSubagent, Shared, deny_expired};
@@ -38,6 +39,8 @@ pub(crate) struct Activity {
     pub(crate) subagents: Vec<(Subagent, Instant)>,
     /// Requests waiting for the user, each with when it expires.
     permissions: Vec<(PermissionRequest, Instant)>,
+    /// The turn in progress, if Kira sent its message.
+    turn: Option<TurnExtensions>,
 }
 
 impl Slot {
@@ -51,6 +54,7 @@ impl Slot {
                 state: SessionState::Done,
                 subagents: Vec::new(),
                 permissions: Vec::new(),
+                turn: None,
             }),
             generation: AtomicU64::new(0),
         }
@@ -83,6 +87,45 @@ impl Slot {
         let mut activity = self.activity();
         activity.subagents.clear();
         activity.permissions.clear();
+        activity.turn = None;
+    }
+
+    /// Starts counting what the turn of `message_id` uses.
+    pub(crate) fn start_turn(&self, message_id: i64) {
+        self.activity().turn = Some(TurnExtensions {
+            message_id,
+            uses: Vec::new(),
+        });
+    }
+
+    /// Counts a skill or MCP tool used by the current turn.
+    fn count_use(&self, tool: &ToolKind) {
+        if *tool == ToolKind::Builtin {
+            return;
+        }
+        let mut activity = self.activity();
+        let Some(turn) = activity.turn.as_mut() else {
+            return;
+        };
+        if let Some(used) = turn.uses.iter_mut().find(|used| &used.tool == tool) {
+            used.count = used.count.saturating_add(1);
+        } else if turn.uses.len() < MAX_EXTENSIONS {
+            turn.uses.push(ExtensionUse {
+                tool: tool.clone(),
+                count: 1,
+            });
+        }
+    }
+
+    /// What the finished turn used, if it used anything.
+    fn finish_turn(&self) -> Option<TurnExtensions> {
+        let mut turn = self.activity().turn.take()?;
+        if turn.uses.is_empty() {
+            return None;
+        }
+        // Stable, so ties keep the order they were first used in.
+        turn.uses.sort_by_key(|used| std::cmp::Reverse(used.count));
+        Some(turn)
     }
 
     pub(crate) fn pending_permissions(&self) -> Vec<PermissionRequest> {
@@ -232,8 +275,18 @@ async fn apply(shared: &Shared, slot: &Slot, event: &AgentEvent) -> Result<()> {
                 shared.set_state(slot, SessionState::Working).await?;
             }
         }
+        AgentEvent::ToolStarted { kind, .. } => slot.count_use(kind),
         AgentEvent::TurnCompleted | AgentEvent::Failed { .. } => {
             slot.activity().permissions.clear();
+            if let Some(turn) = slot.finish_turn() {
+                // Announced even if saving fails: the turn did use them.
+                let saved = shared
+                    .storage
+                    .save_extensions(slot.id.clone(), turn.message_id, turn.uses.clone())
+                    .await;
+                shared.publish(&slot.id, Change::Extensions { extensions: turn });
+                saved?;
+            }
             shared.set_state(slot, SessionState::Done).await?;
         }
         _ => {}

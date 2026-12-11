@@ -312,6 +312,7 @@ fn blocks(body: Body) -> Vec<AgentEvent> {
             Block::ToolUse { id, name, input } => Some(AgentEvent::ToolStarted {
                 id: ToolCallId::new(id),
                 summary: summarize(&input),
+                kind: crate::tools::classify(&name, &input),
                 name,
             }),
             Block::ToolResult {
@@ -370,6 +371,7 @@ mod tests {
                 AgentEvent::ToolStarted {
                     id: ToolCallId::new("toolu_1"),
                     name: "Read".to_owned(),
+                    kind: kira_core::ToolKind::Builtin,
                     summary: "/project/note.txt".to_owned(),
                 },
                 AgentEvent::ToolFinished {
