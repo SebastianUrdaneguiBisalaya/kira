@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
 
+import { ChoiceSelect } from "#components/choice-select";
+import type { Choice } from "#components/choice-select";
 import { useOnMount } from "#hooks/use-on-mount";
 import { editors } from "@kira/ipc";
 import type { Editor } from "@kira/ipc";
 
 import { save, usePreferences, useText } from "../../preferences/store";
-import { ChoiceSelect } from "../choice-select";
-import type { Choice } from "../choice-select";
 import { SettingRow, SettingsSection } from "../setting-row";
 
 /** The editor projects open in. */

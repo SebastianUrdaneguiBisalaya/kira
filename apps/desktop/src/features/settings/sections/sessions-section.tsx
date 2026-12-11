@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 
+import { ChoiceSelect } from "#components/choice-select";
+import type { Choice } from "#components/choice-select";
 import type { ModelChoice, ModelGroup } from "#components/model-groups";
 import { useOnMount } from "#hooks/use-on-mount";
 import { sessions } from "@kira/ipc";
 import type { AgentCli, Effort, PermissionMode, ProviderInfo } from "@kira/ipc";
 
 import { save, usePreferences, useText } from "../../preferences/store";
-import { ChoiceSelect } from "../choice-select";
-import type { Choice } from "../choice-select";
 import { ModelPicker } from "../model-picker";
 import { SettingRow, SettingsSection } from "../setting-row";
 

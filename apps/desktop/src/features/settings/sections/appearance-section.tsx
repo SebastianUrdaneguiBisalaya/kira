@@ -1,11 +1,11 @@
 import { useMemo } from "react";
 
+import { ChoiceSelect } from "#components/choice-select";
 import { localeNames, locales } from "@kira/i18n";
 import type { Locale } from "@kira/i18n";
 import type { Theme } from "@kira/ipc";
 
 import { save, usePreferences, useText } from "../../preferences/store";
-import { ChoiceSelect } from "../choice-select";
 import { SettingRow, SettingsSection } from "../setting-row";
 
 const themes: Theme[] = ["system", "dark", "light"];
