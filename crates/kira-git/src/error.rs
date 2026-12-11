@@ -16,6 +16,14 @@ pub enum Error {
     #[error("GitHub CLI is not signed in: run `gh auth login` in a terminal")]
     NotSignedIn,
 
+    /// Not usable as a folder or repository name.
+    #[error("`{0}` is not a valid name")]
+    InvalidName(String),
+
+    /// Connecting would replace the existing `origin`.
+    #[error("the project already has a remote called `origin`")]
+    RemoteExists,
+
     /// A title or comment was empty.
     #[error("the text cannot be empty")]
     EmptyText,

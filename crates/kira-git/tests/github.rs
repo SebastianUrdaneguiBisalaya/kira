@@ -4,7 +4,9 @@
 
 use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, process::Command};
 
-use kira_git::{Error, Filter, GitHub, ItemKind, MergeMethod, Repository, Rerun, RunState};
+use kira_git::{
+    Error, Filter, GitHub, ItemKind, MergeMethod, Repository, Rerun, RunState, Visibility,
+};
 
 /// A repository next to a shell script standing in for `gh`.
 struct Fake {
@@ -261,4 +263,81 @@ async fn reruns_and_cancels() {
         read(&fake, "args.txt").lines().collect::<Vec<_>>(),
         ["run rerun 7", "run rerun 7 --failed", "run cancel 8"]
     );
+}
+
+/// Answers like `gh repo create` and records the arguments.
+const CREATES: &str = r#"
+echo "$@" >> args.txt
+case "$1" in
+  repo) echo "https://github.com/octo/app" ;;
+  config) echo ssh ;;
+esac
+"#;
+
+#[tokio::test]
+async fn creates_a_private_repository_and_connects_it() {
+    let fake = Fake::new("create", CREATES);
+
+    let created = fake
+        .github()
+        .await
+        .create_repository("app", Visibility::default(), true)
+        .await
+        .expect("creates");
+
+    assert_eq!(created.url, "https://github.com/octo/app");
+    let [push] = created.commands.as_slice() else {
+        panic!("{:?}", created.commands);
+    };
+    assert!(push.starts_with("git push -u origin "), "{push}");
+    assert_eq!(
+        read(&fake, "args.txt").trim(),
+        "repo create app --private --source=. --remote=origin"
+    );
+}
+
+#[tokio::test]
+async fn gives_the_commands_to_connect_by_hand() {
+    let fake = Fake::new("by-hand", CREATES);
+
+    let created = fake
+        .github()
+        .await
+        .create_repository("octo/app", Visibility::Public, false)
+        .await
+        .expect("creates");
+
+    assert_eq!(
+        created.commands[0],
+        "git remote add origin git@github.com:octo/app.git"
+    );
+    assert!(read(&fake, "args.txt").starts_with("repo create octo/app --public\n"));
+}
+
+#[tokio::test]
+async fn refuses_bad_names_and_never_replaces_a_remote() {
+    let fake = Fake::new("refuses", CREATES);
+    let github = fake.github().await;
+
+    for name in ["", "-x", "a b", "a/b/c", "--public"] {
+        assert!(matches!(
+            github
+                .create_repository(name, Visibility::Private, true)
+                .await,
+            Err(Error::InvalidName(_))
+        ));
+    }
+    let status = Command::new("git")
+        .args(["remote", "add", "origin", "https://example.com/x.git"])
+        .current_dir(&fake.dir)
+        .status()
+        .expect("git runs");
+    assert!(status.success());
+    assert!(matches!(
+        github
+            .create_repository("app", Visibility::Private, true)
+            .await,
+        Err(Error::RemoteExists)
+    ));
+    assert_eq!(read(&fake, "args.txt"), "");
 }

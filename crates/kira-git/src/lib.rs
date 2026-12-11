@@ -14,6 +14,7 @@ mod error;
 mod github;
 mod github_actions;
 mod github_runs;
+mod project;
 mod run;
 mod status;
 mod worktree;
@@ -30,6 +31,7 @@ pub use github::{
 };
 pub use github_actions::{ItemKind, MergeMethod};
 pub use github_runs::{Job, Log, Rerun, RunDetail, RunState, Step, WorkflowRun};
+pub use project::{NewRepository, UploadPreview, Visibility, create_project_folder};
 pub use status::{ChangeKind, FileChange, Status};
 pub use worktree::{Removal, Worktree};
 
