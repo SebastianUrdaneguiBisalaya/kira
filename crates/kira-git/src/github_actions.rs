@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, GitHub, Result, run::Run};
+use crate::{Error, GitHub, Result};
 
 /// What an action applies to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -165,7 +165,7 @@ impl GitHub {
         args: impl IntoIterator<Item = &'a str>,
         input: Option<&str>,
     ) -> Result<String> {
-        let mut run = Run::gh(&self.program, &self.dir, args);
+        let mut run = self.command(args);
         if let Some(input) = input {
             run = run.input(input.as_bytes().to_vec());
         }

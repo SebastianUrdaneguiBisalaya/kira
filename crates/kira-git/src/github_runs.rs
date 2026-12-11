@@ -3,7 +3,7 @@
 use kira_core::Page;
 use serde::{Deserialize, Serialize};
 
-use crate::{GitHub, Result, run::Run};
+use crate::{GitHub, Result};
 
 /// Only the end of a log is kept, where the failure is explained.
 const MAX_LOG_BYTES: usize = 256 * 1024;
@@ -206,7 +206,7 @@ impl GitHub {
     pub async fn failed_log(&self, id: u64) -> Result<Log> {
         let id = id.to_string();
         let args = ["run", "view", &id, "--log-failed"];
-        let run = Run::gh(&self.program, &self.dir, args).keep_end(MAX_LOG_BYTES);
+        let run = self.command(args).keep_end(MAX_LOG_BYTES);
         let output = self.execute(run).await?;
         Ok(Log {
             text: String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -225,8 +225,7 @@ impl GitHub {
         if jobs == Rerun::Failed {
             args.push("--failed");
         }
-        self.execute(Run::gh(&self.program, &self.dir, args))
-            .await?;
+        self.execute(self.command(args)).await?;
         Ok(())
     }
 
@@ -237,7 +236,7 @@ impl GitHub {
     /// Fails if it already finished.
     pub async fn cancel_run(&self, id: u64) -> Result<()> {
         let id = id.to_string();
-        let run = Run::gh(&self.program, &self.dir, ["run", "cancel", &id]);
+        let run = self.command(["run", "cancel", &id]);
         self.execute(run).await?;
         Ok(())
     }
