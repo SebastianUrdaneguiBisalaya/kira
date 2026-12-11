@@ -69,6 +69,7 @@ export const es: Messages = {
   "statusBar.noCost": "Sin costo aún",
   "statusBar.noProject": "Sin proyecto",
   "statusBar.noSessions": "Ninguna sesión activa",
+  "statusBar.running": "{count} sesiones activas",
   "statusBar.noUsage": "Sin uso aún",
   "theme.dark": "Oscuro",
   "theme.label": "Tema",

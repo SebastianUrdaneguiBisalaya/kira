@@ -67,6 +67,7 @@ export const en = {
   "statusBar.noCost": "No cost yet",
   "statusBar.noProject": "No project",
   "statusBar.noSessions": "No sessions running",
+  "statusBar.running": "{count} sessions running",
   "statusBar.noUsage": "No usage yet",
   "theme.dark": "Dark",
   "theme.label": "Theme",
