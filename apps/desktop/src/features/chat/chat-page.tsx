@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { useSelectedSession } from "../sessions/navigation";
 import { Composer } from "./composer";
 import { EmptyState } from "./empty-state";
+import { SessionHeader } from "./session-header";
 import { useChat } from "./store";
 import { Timeline } from "./timeline";
 
@@ -26,6 +27,7 @@ export function ChatPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      <SessionHeader />
       <div className="min-h-0 flex-1">
         {selected && chat ? (
           <Timeline id={selected} chat={chat} />
