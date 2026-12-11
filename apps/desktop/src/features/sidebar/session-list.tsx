@@ -6,7 +6,7 @@ import { useLoadNearEnd } from "#hooks/use-load-near-end";
 import type { Project, SessionRecord } from "@kira/ipc";
 
 import { useText } from "../preferences/store";
-import { useSessions } from "../sessions/store";
+import { useOpenSession, useSelectedSession } from "../sessions/navigation";
 import { ago } from "./ago";
 import { StateDot } from "./state-dot";
 import { useSidebar } from "./store";
@@ -70,8 +70,8 @@ export function SessionList({
   const t = useText();
   const folded = useSidebar((state) => state.folded);
   const toggleFolded = useSidebar((state) => state.toggleFolded);
-  const selected = useSessions((state) => state.selected);
-  const select = useSessions((state) => state.select);
+  const selected = useSelectedSession();
+  const select = useOpenSession();
   const scroller = useRef<HTMLDivElement>(null);
   const filtered = useSidebar((state) => state.states.length > 0);
   const rows = toRows(projects, items, counts, folded, filtered);

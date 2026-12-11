@@ -19,7 +19,7 @@ import {
 } from "@kira/ui/components/command";
 
 import { useText } from "../preferences/store";
-import { useSessions } from "../sessions/store";
+import { useOpenSession } from "../sessions/navigation";
 import { SkeletonRows } from "../sidebar/skeleton-rows";
 import { StateDot } from "../sidebar/state-dot";
 import { useSidebar } from "../sidebar/store";
@@ -33,7 +33,7 @@ function Body() {
   const t = useText();
   const setOpen = usePalette((state) => state.setOpen);
   const commands = usePalette((state) => state.commands);
-  const select = useSessions((state) => state.select);
+  const select = useOpenSession();
   const setProject = useSidebar((state) => state.setProject);
   const [query, setQuery] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);

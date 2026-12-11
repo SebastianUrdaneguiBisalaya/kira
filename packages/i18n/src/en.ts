@@ -54,6 +54,8 @@ export const en = {
   "home.title": "Home",
   "keymap.cycleMode": "Change the permission mode",
   "keymap.focusComposer": "Focus the message box",
+  "keymap.goBack": "Go back",
+  "keymap.goForward": "Go forward",
   "keymap.stopSession": "Stop the session",
   "language.label": "Language",
   "menu.about": "About Kira",

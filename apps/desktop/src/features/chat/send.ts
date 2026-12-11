@@ -1,7 +1,6 @@
 import { sessions } from "@kira/ipc";
 import type { Effort, PermissionMode, ProjectId, SessionId, Workspace } from "@kira/ipc";
 
-import { useSessions } from "../sessions/store";
 import type { ModelChoice } from "./model-menu";
 import { useChat } from "./store";
 
@@ -26,7 +25,7 @@ const titleOf = (text: string) => text.trim().split("\n")[0]?.slice(0, 60) || "â
 
 /**
  * Sends a message. Without an open session the first message creates one, in the project folder or
- * in a new worktree, and opens it.
+ * in a new worktree, and opens it with `open`.
  *
  * # Errors
  *
@@ -37,6 +36,7 @@ export async function sendMessage(
   text: string,
   images: number[],
   target: NewSessionTarget | null,
+  open: (id: SessionId) => void,
 ) {
   let id = session;
   if (!id) {
@@ -56,7 +56,7 @@ export async function sendMessage(
     });
     id = record.id;
     await useChat.getState().open(id);
-    useSessions.getState().select(id);
+    open(id);
   }
   const chat = useChat.getState();
   chat.addUser(id, text, images.length);

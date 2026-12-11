@@ -28,6 +28,7 @@ import {
 } from "@kira/ui/components/input-group";
 
 import { usePreferences, useText } from "../preferences/store";
+import { useOpenSession } from "../sessions/navigation";
 import { useSidebar } from "../sidebar/store";
 import { ContextMeter } from "./context-meter";
 import { ModelMenu } from "./model-menu";
@@ -57,6 +58,7 @@ async function upload(blob: Blob): Promise<Attachment> {
 /** The message box, always at the bottom. With no session open, its first message creates one. */
 export function Composer({ session }: { session: SessionId | null }) {
   const t = useText();
+  const openSession = useOpenSession();
   const saved = usePreferences((state) => state.saved);
   const sidebarProject = useSidebar((state) => state.project);
   const chat = useChat((state) => (session ? state.chats[session] : undefined));
@@ -164,7 +166,7 @@ export function Composer({ session }: { session: SessionId | null }) {
       : null;
     setSending(true);
     setFailed(false);
-    sendMessage(session, message, sent, session ? null : target).then(
+    sendMessage(session, message, sent, session ? null : target, openSession).then(
       () => {
         setText("");
         setCaret(0);
