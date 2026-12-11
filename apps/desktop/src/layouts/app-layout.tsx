@@ -18,6 +18,7 @@ import { usePaletteCommands } from "../features/palette/use-palette-commands";
 import { useText } from "../features/preferences/store";
 import { addProject } from "../features/projects/add-project";
 import { DeleteDialog } from "../features/sessions/delete-dialog";
+import { useLive } from "../features/sessions/live";
 import { useStartNew } from "../features/sessions/navigation";
 import { RenameDialog } from "../features/sessions/rename-dialog";
 import { useLiveSession } from "../features/sessions/use-live-session";
@@ -53,6 +54,7 @@ export function AppLayout({
   const panelOpen = useLayout((state) => state.panelOpen);
   const toggleSidebar = useLayout((state) => state.toggleSidebar);
   const togglePanel = useLayout((state) => state.togglePanel);
+  const hasSession = useLive((state) => state.session !== null);
   const setSettingsOpen = useLayout((state) => state.setSettingsOpen);
   const setPaletteOpen = usePalette((state) => state.setOpen);
   const checkForUpdate = useUpdates((state) => state.check);
@@ -95,16 +97,21 @@ export function AppLayout({
         action: "toggleSidebar" as const,
         run: toggleSidebar,
       },
-      {
-        id: "toggle-panel",
-        group: "actions" as const,
-        label: t("menuBar.togglePanel"),
-        icon: PanelRightIcon,
-        action: "togglePanel" as const,
-        run: togglePanel,
-      },
+      // The panel exists only with an open session.
+      ...(hasSession
+        ? [
+            {
+              id: "toggle-panel",
+              group: "actions" as const,
+              label: t("menuBar.togglePanel"),
+              icon: PanelRightIcon,
+              action: "togglePanel" as const,
+              run: togglePanel,
+            },
+          ]
+        : []),
     ],
-    [t, startNew, setSettingsOpen, toggleSidebar, togglePanel],
+    [t, startNew, setSettingsOpen, toggleSidebar, togglePanel, hasSession],
   );
   usePaletteCommands(commands);
   useSessionCommands();

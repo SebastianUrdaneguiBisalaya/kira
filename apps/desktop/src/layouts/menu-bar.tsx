@@ -1,11 +1,13 @@
 import { useHotkeyAction } from "@usehotkeys/react";
 import { BellIcon, PanelLeftIcon, PanelRightIcon, SettingsIcon } from "lucide-react";
+import { useCallback } from "react";
 import type { ReactNode } from "react";
 
 import { IconButton } from "#components/icon-button";
 
 import logo from "../../../../public/kira.png";
 import { useText } from "../features/preferences/store";
+import { useLive } from "../features/sessions/live";
 import { useLayout } from "./store";
 
 /** The bar shared by every page after onboarding. Only the title changes. */
@@ -15,10 +17,17 @@ export function MenuBar({ title }: { title: ReactNode }) {
   const panelOpen = useLayout((state) => state.panelOpen);
   const toggleSidebar = useLayout((state) => state.toggleSidebar);
   const togglePanel = useLayout((state) => state.togglePanel);
+  // The panel exists only with an open session, so there is nothing to toggle without one.
+  const hasSession = useLive((state) => state.session !== null);
+  const onTogglePanel = useCallback(() => {
+    if (hasSession) {
+      togglePanel();
+    }
+  }, [hasSession, togglePanel]);
   const setSettingsOpen = useLayout((state) => state.setSettingsOpen);
 
   useHotkeyAction("toggleSidebar", toggleSidebar, { label: t("menuBar.toggleSidebar") });
-  useHotkeyAction("togglePanel", togglePanel, { label: t("menuBar.togglePanel") });
+  useHotkeyAction("togglePanel", onTogglePanel, { label: t("menuBar.togglePanel") });
   useHotkeyAction("openSettings", () => setSettingsOpen(true), { label: t("menuBar.settings") });
 
   return (
@@ -52,8 +61,9 @@ export function MenuBar({ title }: { title: ReactNode }) {
         <IconButton
           label={t("menuBar.togglePanel")}
           action="togglePanel"
-          pressed={panelOpen}
-          onClick={togglePanel}
+          pressed={hasSession && panelOpen}
+          disabled={!hasSession}
+          onClick={onTogglePanel}
         >
           <PanelRightIcon />
         </IconButton>
