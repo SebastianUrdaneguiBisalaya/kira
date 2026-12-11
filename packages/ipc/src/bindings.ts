@@ -20,6 +20,8 @@ worktreeBranch: string | null, };
 
 export type GitHubTarget = { "kind": "folder", path: string, } | { "kind": "remote", name: string, };
 
+export type MenuLabels = { about: string, hide: string, hideOthers: string, showAll: string, quit: string, edit: string, undo: string, redo: string, cut: string, copy: string, paste: string, selectAll: string, window: string, minimize: string, zoom: string, fullScreen: string, closeWindow: string, };
+
 export type AvailableUpdate = { version: string, currentVersion: string, 
 /**
  * What changed, in Markdown.

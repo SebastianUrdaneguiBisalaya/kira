@@ -4,7 +4,7 @@ import { create } from "zustand";
 import { detectLocale, translate } from "@kira/i18n";
 import type { Locale, MessageKey } from "@kira/i18n";
 import { appWindow, settings } from "@kira/ipc";
-import type { Settings, Theme } from "@kira/ipc";
+import type { MenuLabels, Settings, Theme } from "@kira/ipc";
 
 interface Preferences {
   theme: Theme;
@@ -17,13 +17,38 @@ interface Preferences {
 
 const systemLocale = detectLocale(navigator.languages);
 
-/** Makes the page and the window match. */
+function menuLabels(locale: Locale): MenuLabels {
+  const t = (key: MessageKey) => translate(locale, key);
+  return {
+    about: t("menu.about"),
+    hide: t("menu.hide"),
+    hideOthers: t("menu.hideOthers"),
+    showAll: t("menu.showAll"),
+    quit: t("menu.quit"),
+    edit: t("menu.edit"),
+    undo: t("menu.undo"),
+    redo: t("menu.redo"),
+    cut: t("menu.cut"),
+    copy: t("menu.copy"),
+    paste: t("menu.paste"),
+    selectAll: t("menu.selectAll"),
+    window: t("menu.window"),
+    minimize: t("menu.minimize"),
+    zoom: t("menu.zoom"),
+    fullScreen: t("menu.fullScreen"),
+    closeWindow: t("menu.closeWindow"),
+  };
+}
+
+/** Makes the page, the window and the menu match. */
 function apply(theme: Theme, locale: Locale) {
   const root = document.documentElement;
   root.classList.toggle("dark", theme === "dark");
   root.style.colorScheme = theme;
   root.lang = locale;
-  appWindow.setTheme(theme).catch((error: unknown) => console.error(error));
+  Promise.all([appWindow.setTheme(theme), appWindow.setMenuLabels(menuLabels(locale))]).catch(
+    (error: unknown) => console.error(error),
+  );
 }
 
 export const usePreferences = create<Preferences>()((set, get) => {

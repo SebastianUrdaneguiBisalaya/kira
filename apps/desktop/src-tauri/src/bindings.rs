@@ -21,6 +21,7 @@ fn generate() -> String {
         crate::commands::ProviderInfo,
         crate::commands::NewSessionRequest,
         crate::commands::GitHubTarget,
+        crate::commands::MenuLabels,
         crate::commands::AvailableUpdate,
         crate::commands::DownloadProgress,
         kira_core::SessionId,

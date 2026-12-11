@@ -5,8 +5,10 @@ use std::{path::PathBuf, time::Duration};
 use kira_git::{News, Repository, Seen};
 use kira_storage::Settings;
 use kira_system::Editor;
+use serde::Deserialize;
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 use tokio::time::MissedTickBehavior;
+use ts_rs::TS;
 
 use crate::{
     error::{CommandResult, ErrorCode},
@@ -93,5 +95,38 @@ pub(super) async fn unwatch_github(state: State<'_, AppState>) -> CommandResult<
     if let Some(task) = lock(&state.github_watch).take() {
         task.abort();
     }
+    Ok(())
+}
+
+/// The texts of the native menu, translated by the UI.
+#[derive(Debug, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MenuLabels {
+    pub(crate) about: String,
+    pub(crate) hide: String,
+    pub(crate) hide_others: String,
+    pub(crate) show_all: String,
+    pub(crate) quit: String,
+    pub(crate) edit: String,
+    pub(crate) undo: String,
+    pub(crate) redo: String,
+    pub(crate) cut: String,
+    pub(crate) copy: String,
+    pub(crate) paste: String,
+    pub(crate) select_all: String,
+    pub(crate) window: String,
+    pub(crate) minimize: String,
+    pub(crate) zoom: String,
+    pub(crate) full_screen: String,
+    pub(crate) close_window: String,
+}
+
+/// Rewrites the menu bar in the user's language. Only macOS has one.
+#[tauri::command]
+pub(super) async fn set_menu_labels(app: AppHandle, labels: MenuLabels) -> CommandResult<()> {
+    #[cfg(target_os = "macos")]
+    crate::menu::show(&app, &labels).map_err(crate::error::CommandError::other)?;
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, labels);
     Ok(())
 }
