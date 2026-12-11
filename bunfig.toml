@@ -1,0 +1,5 @@
+[install]
+# A single root node_modules shared by every workspace.
+linker = "hoisted"
+# `bun add` writes exact versions.
+exact = true

@@ -1,4 +1,9 @@
 /target
-ui-reference
 node_modules
+dist
+apps/desktop/src-tauri/gen
+.DS_Store
+.env
+.env.*
 .vscode
+ui-reference

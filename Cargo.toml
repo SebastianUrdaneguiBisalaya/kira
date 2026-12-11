@@ -1,6 +1,18 @@
-[package]
-name = "kira"
+[workspace]
+resolver = "3"
+members = ["apps/desktop/src-tauri"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
+repository = "https://github.com/SebastianUrdaneguiBisalaya/kira"
 
-[dependencies]
+[workspace.dependencies]
+tauri = "=2.13.0"
+tauri-build = "=2.8.0"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
