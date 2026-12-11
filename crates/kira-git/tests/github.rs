@@ -392,3 +392,27 @@ esac
         Err(Error::IssueClosed(50))
     ));
 }
+
+#[tokio::test]
+async fn notices_finished_checks_of_my_pull_requests() {
+    // The checks of pull request 4 finish between the first and second look.
+    let script = r#"
+pr() { printf '[{"number":4,"title":"t","state":"OPEN","author":{"login":"me"},"labels":[],"updatedAt":"u","url":"u","isDraft":false,"headRefName":"feat/4-x","baseRefName":"main","headRefOid":"abc","statusCheckRollup":[{"name":"ci","conclusion":"%s"}]}]' "$1"; }
+case "$*" in
+  "issue list"*) echo '[]' ;;
+  *--author=@me*) if [ -f looked ]; then pr FAILURE; else touch looked; pr ""; fi ;;
+  "pr list"*) echo '[]' ;;
+esac
+"#;
+    let fake = Fake::new("checks", script);
+    let github = fake.github().await;
+    let mut seen = kira_git::Seen::default();
+
+    assert!(github.news(&mut seen).await.expect("looks").is_empty());
+    let news = github.news(&mut seen).await.expect("looks");
+    assert!(github.news(&mut seen).await.expect("looks").is_empty());
+
+    assert_eq!(news.finished_checks.len(), 1);
+    assert_eq!(news.finished_checks[0].pull_request.issue.number, 4);
+    assert!(!news.finished_checks[0].passed);
+}

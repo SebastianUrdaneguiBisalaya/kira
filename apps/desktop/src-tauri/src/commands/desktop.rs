@@ -46,7 +46,9 @@ pub(super) async fn open_notification_settings() -> CommandResult<()> {
 }
 
 /// Looks every minute for new issues and pull requests of the open project,
-/// unless the user turned that off. Watching another one replaces it.
+/// and for the user's pull requests whose checks finished, unless the user
+/// turned that off. Whether to notify is the UI's, following the notification
+/// setting. Watching another one replaces it.
 #[tauri::command]
 pub(super) async fn watch_github(
     app: AppHandle,

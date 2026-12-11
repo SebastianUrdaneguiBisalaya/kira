@@ -21,7 +21,7 @@ const MAX_COMMENTS: usize = 100;
 const SIGN_IN_REQUIRED: i32 = 4;
 
 const ISSUE_FIELDS: &str = "number,title,state,author,labels,updatedAt,url";
-const PULL_REQUEST_FIELDS: &str =
+pub(crate) const PULL_REQUEST_FIELDS: &str =
     "number,title,state,author,labels,updatedAt,url,isDraft,headRefName,baseRefName,headRefOid";
 
 /// Which entries to list.

@@ -416,7 +416,21 @@ issues: Array<Issue>,
 /**
  * New pull requests.
  */
-pullRequests: Array<PullRequest>, };
+pullRequests: Array<PullRequest>, 
+/**
+ * The user's open pull requests whose checks just finished.
+ */
+finishedChecks: Array<FinishedChecks>, };
+
+export type FinishedChecks = { 
+/**
+ * The pull request.
+ */
+pullRequest: PullRequest, 
+/**
+ * Every check passed; otherwise at least one failed.
+ */
+passed: boolean, };
 
 export type SessionUpdate = { 
 /**
