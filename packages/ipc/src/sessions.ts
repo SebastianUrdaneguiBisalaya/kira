@@ -12,6 +12,7 @@ import type {
   PermissionDecision,
   PermissionId,
   PermissionMode,
+  Removal,
   PermissionRequest,
   ProjectId,
   ProviderId,
@@ -63,7 +64,12 @@ export const sessions = {
     permissionMode: PermissionMode,
     effort: Effort | null,
   ) => invoke<void>("set_session_settings", { id, model, permissionMode, effort }),
-  delete: (id: SessionId) => invoke<void>("delete_session", { id }),
+  /**
+   * Deletes the session and the worktree it owns. `discardChanges` only after the user confirmed
+   * that uncommitted work can be lost; with `safe` that work makes it reject with
+   * `uncommittedChanges`.
+   */
+  delete: (id: SessionId, removal: Removal) => invoke<void>("delete_session", { id, removal }),
   /** A page of history. Pass `next` as `before` to load older messages. */
   messages: (id: SessionId, before: number | null, limit: number) =>
     invoke<Page<StoredMessage, number>>("session_messages", { id, before, limit }),

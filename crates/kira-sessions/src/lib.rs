@@ -12,7 +12,7 @@ mod update;
 
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
@@ -22,6 +22,7 @@ use kira_core::{
     PermissionMode, PermissionRequest, Prompt, ProviderId, Role, SessionConfig, SessionHandle,
     SessionId, SessionState, SubagentId,
 };
+use kira_git::{Removal, Repository};
 use kira_storage::{NewSession, ProjectId, SessionRecord, Storage};
 use tokio::{sync::broadcast, task::JoinSet};
 
@@ -272,14 +273,37 @@ impl SessionManager {
         }
     }
 
-    /// Stops a session and deletes its history.
+    /// Stops a session and deletes its history. A session that works in a
+    /// worktree of its own takes the worktree with it; the branch and its
+    /// commits stay. A session in the project folder never touches files.
+    ///
+    /// Nothing is deleted if the worktree cannot be removed, so the session
+    /// stays to try again.
     ///
     /// # Errors
     ///
     /// Fails if the session does not exist or cannot be stopped or deleted.
-    pub async fn delete(&self, id: &SessionId) -> Result<()> {
+    /// With [`Removal::Safe`], [`kira_git::Error::UncommittedChanges`] or
+    /// [`kira_git::Error::UnreferencedCommits`] if the worktree holds work that
+    /// would be lost. Pass [`Removal::DiscardChanges`] only after the user
+    /// confirmed it.
+    pub async fn delete(&self, id: &SessionId, removal: Removal) -> Result<()> {
+        let record = self.shared.storage.session(id.clone()).await?;
         self.stop(id).await?;
-        self.delete_restore_points(id).await?;
+        let project = self.shared.storage.projects().await?;
+        let project = project
+            .iter()
+            .find(|project| project.id == record.project_id);
+        let owned = match project {
+            Some(project) => own_worktree(&project.path, &record.working_dir).await?,
+            None => None,
+        };
+        // Before anything else, so a refusal leaves the session untouched.
+        if let Some((repository, path)) = &owned {
+            repository.remove_worktree(path, removal).await?;
+        }
+        let refs = owned.map(|(repository, _)| repository);
+        self.delete_restore_points(id, refs).await?;
         self.shared.storage.delete_session(id.clone()).await?;
         self.shared.registry().slots.remove(id);
         Ok(())
@@ -421,6 +445,29 @@ fn history_text(prompt: &Prompt) -> String {
         }
     }
     text
+}
+
+/// The project's repository and the worktree at `working_dir`, if the session
+/// works in one of its own. `None` for the project folder, a folder that is
+/// gone or one that is not a worktree of the project.
+async fn own_worktree(project: &Path, working_dir: &Path) -> Result<Option<(Repository, PathBuf)>> {
+    let (Ok(project_dir), Ok(folder)) = (project.canonicalize(), working_dir.canonicalize()) else {
+        return Ok(None);
+    };
+    if project_dir == folder {
+        return Ok(None);
+    }
+    let repository = match Repository::open(&project_dir).await {
+        Ok(repository) => repository,
+        Err(kira_git::Error::NotARepository(_)) => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    let found = repository
+        .worktrees()
+        .await?
+        .into_iter()
+        .any(|tree| !tree.main && tree.path.canonicalize().is_ok_and(|path| path == folder));
+    Ok(found.then_some((repository, folder)))
 }
 
 async fn stop_slot(shared: &Shared, slot: &Slot) -> Result<()> {

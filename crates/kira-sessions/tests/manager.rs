@@ -11,6 +11,7 @@ use kira_core::{
     PermissionRequest, Prompt, ProviderId, ResumeToken, Role, SessionConfig, SessionHandle,
     SessionId, SessionState, Subagent, SubagentId, Usage,
 };
+use kira_git::{Removal, Repository};
 use kira_sessions::{Change, Error, SessionManager, SessionUpdate, Workspace};
 use kira_storage::{NewSession, ProjectId, Storage};
 use tokio::sync::{broadcast, mpsc};
@@ -723,4 +724,173 @@ async fn summarizes_the_skills_and_mcp_tools_of_a_turn() {
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].message_id, second);
     assert_eq!(stored[0].uses, expected);
+}
+
+/// A project that is a git repository with one commit, in a temporary folder.
+struct Project {
+    base: std::path::PathBuf,
+    id: ProjectId,
+}
+
+impl Project {
+    async fn new(app: &App) -> Self {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let number = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let base =
+            std::env::temp_dir().join(format!("kira-delete-{}-{number}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("repo")).expect("folder");
+        for args in [
+            &["init", "--quiet", "--initial-branch=main"][..],
+            &["config", "user.name", "Test"],
+            &["config", "user.email", "test@example.com"],
+            &["config", "commit.gpgsign", "false"],
+        ] {
+            git(&base.join("repo"), args);
+        }
+        std::fs::write(base.join("repo/a.txt"), "one").expect("writes");
+        git(&base.join("repo"), &["add", "--all"]);
+        git(
+            &base.join("repo"),
+            &["commit", "--quiet", "--message=first"],
+        );
+        let id = app
+            .storage
+            .add_project("repo".into(), base.join("repo"))
+            .await
+            .expect("project")
+            .id;
+        Self { base, id }
+    }
+
+    fn folder(&self) -> std::path::PathBuf {
+        self.base.join("repo")
+    }
+
+    /// A session working in `dir`.
+    async fn session(&self, app: &App, dir: std::path::PathBuf) -> SessionId {
+        app.manager
+            .create(NewSession {
+                project_id: self.id.clone(),
+                title: "t".into(),
+                provider: ProviderId::new("test"),
+                model: ModelId::new("m"),
+                permission_mode: PermissionMode::Ask,
+                effort: None,
+                working_dir: dir,
+                branch: None,
+            })
+            .await
+            .expect("session")
+            .id
+    }
+
+    /// A session in a new worktree of its own.
+    async fn worktree_session(&self, app: &App) -> (SessionId, std::path::PathBuf) {
+        let path = self.base.join("tree");
+        Repository::open(&self.folder())
+            .await
+            .expect("opens")
+            .add_worktree(&path, "task")
+            .await
+            .expect("worktree");
+        (self.session(app, path.clone()).await, path)
+    }
+}
+
+impl Drop for Project {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.base);
+    }
+}
+
+fn git(dir: &std::path::Path, args: &[&str]) {
+    let status = std::process::Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .status()
+        .expect("git runs");
+    assert!(status.success());
+}
+
+#[tokio::test]
+async fn deleting_a_session_removes_its_clean_worktree() {
+    let app = App::new().await;
+    let project = Project::new(&app).await;
+    let (id, path) = project.worktree_session(&app).await;
+
+    app.manager
+        .delete(&id, Removal::Safe)
+        .await
+        .expect("deletes");
+
+    assert!(!path.exists());
+    assert!(app.storage.session(id).await.is_err());
+    // The branch and its commits stay.
+    let branches = Repository::open(&project.folder())
+        .await
+        .expect("opens")
+        .branches()
+        .await
+        .expect("branches");
+    assert_eq!(branches.len(), 2);
+}
+
+#[tokio::test]
+async fn a_worktree_with_changes_is_removed_only_after_confirming() {
+    let app = App::new().await;
+    let project = Project::new(&app).await;
+    let (id, path) = project.worktree_session(&app).await;
+    std::fs::write(path.join("unsaved.txt"), "work").expect("writes");
+
+    let refused = app.manager.delete(&id, Removal::Safe).await;
+
+    assert!(matches!(
+        refused,
+        Err(Error::Git(kira_git::Error::UncommittedChanges))
+    ));
+    // Nothing was lost: the file and the session are still there.
+    assert!(path.join("unsaved.txt").exists());
+    assert!(app.storage.session(id.clone()).await.is_ok());
+
+    app.manager
+        .delete(&id, Removal::DiscardChanges)
+        .await
+        .expect("deletes");
+    assert!(!path.exists());
+    assert!(app.storage.session(id).await.is_err());
+}
+
+#[tokio::test]
+async fn deleting_a_session_in_the_project_folder_never_touches_files() {
+    let app = App::new().await;
+    let project = Project::new(&app).await;
+    let id = project.session(&app, project.folder()).await;
+    std::fs::write(project.folder().join("unsaved.txt"), "work").expect("writes");
+
+    app.manager
+        .delete(&id, Removal::DiscardChanges)
+        .await
+        .expect("deletes");
+
+    assert_eq!(
+        std::fs::read_to_string(project.folder().join("unsaved.txt")).expect("kept"),
+        "work"
+    );
+    assert!(project.folder().join("a.txt").exists());
+    assert!(app.storage.session(id).await.is_err());
+}
+
+#[tokio::test]
+async fn deleting_a_session_whose_folder_is_gone_still_works() {
+    let app = App::new().await;
+    let project = Project::new(&app).await;
+    let id = project.session(&app, project.base.join("missing")).await;
+
+    app.manager
+        .delete(&id, Removal::Safe)
+        .await
+        .expect("deletes");
+
+    assert!(app.storage.session(id).await.is_err());
 }
