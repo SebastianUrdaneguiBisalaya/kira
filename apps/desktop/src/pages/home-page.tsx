@@ -1,5 +1,6 @@
 import { Outlet } from "@tanstack/react-router";
 
+import { RightPanel } from "../features/panel/panel";
 import { useText } from "../features/preferences/store";
 import { useSelectedSession } from "../features/sessions/navigation";
 import { SessionMenu } from "../features/sessions/session-menu";
@@ -15,6 +16,7 @@ export function HomePage() {
     <AppLayout
       title={session ? <SessionMenu session={session} /> : t("home.title")}
       sidebar={<Sidebar />}
+      panel={<RightPanel />}
     >
       <Outlet />
     </AppLayout>

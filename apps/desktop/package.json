@@ -25,6 +25,7 @@
     "@usehotkeys/core": "catalog:",
     "@usehotkeys/react": "catalog:",
     "react": "catalog:",
+    "react-diff-view": "catalog:",
     "react-dom": "catalog:",
     "react-hook-form": "catalog:",
     "react-markdown": "catalog:",

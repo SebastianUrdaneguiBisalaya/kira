@@ -45,15 +45,21 @@ export function useLiveSession() {
   // The agent can switch branch with a command, so read again after what it did.
   useEffect(() => {
     if (!selected || !workingDir) {
-      useLive.setState({ branch: null });
+      useLive.setState({ branch: null, changes: [], truncated: false });
       return;
     }
     let current = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const read = () =>
       git.status(workingDir).then(
-        (status) => current && useLive.setState({ branch: status.branch }),
-        () => current && useLive.setState({ branch: null }),
+        (status) =>
+          current &&
+          useLive.setState({
+            branch: status.branch,
+            changes: status.changes,
+            truncated: status.truncated,
+          }),
+        () => current && useLive.setState({ branch: null, changes: [], truncated: false }),
       );
     void read();
     const unsubscribe = useChat.subscribe((state, previous) => {

@@ -52,6 +52,8 @@ export interface Chat {
   state: SessionState;
   permissions: PermissionRequest[];
   subagents: Subagent[];
+  /** When each running subagent started, in milliseconds since the Unix epoch. */
+  subagentSince: Record<string, number>;
   totals: Totals;
   /** Skills and MCP tools each turn used, by the id of the message that started it. */
   extensions: Record<number, ExtensionUse[]>;
@@ -217,9 +219,19 @@ function reduce(chat: Chat, event: AgentEvent, now: number): Chat {
     case "permissionCancelled":
       return { ...chat, permissions: chat.permissions.filter((item) => item.id !== event.id) };
     case "subagentStarted":
-      return { ...chat, subagents: [...chat.subagents, event.subagent] };
+      return {
+        ...chat,
+        subagents: [...chat.subagents, event.subagent],
+        subagentSince: { ...chat.subagentSince, [event.subagent.id]: now },
+      };
     case "subagentFinished":
-      return { ...chat, subagents: chat.subagents.filter((item) => item.id !== event.id) };
+      return {
+        ...chat,
+        subagents: chat.subagents.filter((item) => item.id !== event.id),
+        subagentSince: Object.fromEntries(
+          Object.entries(chat.subagentSince).filter(([id]) => id !== event.id),
+        ),
+      };
     case "usage": {
       const { usage } = event;
       const totals: Totals = {
@@ -243,6 +255,7 @@ function reduce(chat: Chat, event: AgentEvent, now: number): Chat {
         ),
         permissions: [],
         subagents: [],
+        subagentSince: {},
       };
     case "failed":
       return {
@@ -315,6 +328,9 @@ export const useChat = create<ChatState>()((set, get) => {
         state: record.state,
         permissions,
         subagents: running.map((item) => item.subagent),
+        subagentSince: Object.fromEntries(
+          running.map((item) => [item.subagent.id, Date.now() - item.elapsed.secs * 1000]),
+        ),
         totals: totalsOf(usage),
         extensions,
         points: pointsOf(points),

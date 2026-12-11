@@ -200,3 +200,20 @@
   margin-inline-start: 0.25rem;
   color: var(--destructive);
 }
+
+/* The diff view of the right panel, drawn with the theme's colors. */
+.kira-diff {
+  --diff-background-color: transparent;
+  --diff-text-color: var(--foreground);
+  --diff-font-family: var(--font-mono);
+  --diff-selection-background-color: var(--accent);
+  --diff-gutter-insert-background-color: color-mix(in oklab, var(--success) 25%, transparent);
+  --diff-gutter-delete-background-color: color-mix(in oklab, var(--destructive) 25%, transparent);
+  --diff-gutter-selected-background-color: var(--accent);
+  --diff-code-insert-background-color: color-mix(in oklab, var(--success) 14%, transparent);
+  --diff-code-delete-background-color: color-mix(in oklab, var(--destructive) 14%, transparent);
+  --diff-code-insert-edit-background-color: color-mix(in oklab, var(--success) 35%, transparent);
+  --diff-code-delete-edit-background-color: color-mix(in oklab, var(--destructive) 35%, transparent);
+  --diff-code-selected-background-color: var(--accent);
+  --diff-omit-gutter-line-color: var(--border);
+}
