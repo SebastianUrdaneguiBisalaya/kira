@@ -151,13 +151,13 @@ export function SessionList({
               >
                 <span className="flex items-center gap-2">
                   <StateDot state={session.state} />
-                  <span className="truncate text-[13px]">{session.title}</span>
-                  <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">
+                  <span className="truncate text-sm">{session.title}</span>
+                  <span className="ml-auto shrink-0 text-2xs text-muted-foreground">
                     {t(time.key, { count: time.count })}
                   </span>
                 </span>
                 {place && (
-                  <span className="flex items-center gap-1 truncate pl-4 text-[11px] text-muted-foreground">
+                  <span className="flex items-center gap-1 truncate pl-4 text-2xs text-muted-foreground">
                     <GitBranchIcon className="size-3 shrink-0" />
                     <span className="truncate">{place}</span>
                   </span>

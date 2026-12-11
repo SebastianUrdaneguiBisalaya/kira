@@ -73,7 +73,7 @@ const components: ComponentProps<typeof ReactMarkdown>["components"] = {
     if (language || text.includes("\n")) {
       return <Code code={text} language={language ?? "text"} />;
     }
-    return <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.9em]">{children}</code>;
+    return <code className="rounded bg-muted px-1 py-0.5 font-mono text-code">{children}</code>;
   },
   p: ({ children }) => <p className="my-2 first:mt-0 last:mb-0">{children}</p>,
   ul: ({ children }) => <ul className="my-2 list-disc ps-5">{children}</ul>,
