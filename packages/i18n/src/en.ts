@@ -1,5 +1,6 @@
 /** English, the reference: every other language must have the same keys. */
 export const en = {
+  "home.title": "Home",
   "language.label": "Language",
   "menu.about": "About Kira",
   "menu.closeWindow": "Close Window",
@@ -18,6 +19,9 @@ export const en = {
   "menu.undo": "Undo",
   "menu.window": "Window",
   "menu.zoom": "Zoom",
+  "menuBar.settings": "Settings",
+  "menuBar.togglePanel": "Show or hide the panel",
+  "menuBar.toggleSidebar": "Show or hide the sidebar",
   "notification.finished": "Finished",
   "notification.waiting": "Waiting for your approval",
   "onboarding.agents": "Agents",
@@ -57,6 +61,7 @@ export const en = {
   "permissionMode.plan": "Plan",
   "quit.question": "Sessions still working: {count}. Quit anyway?",
   "quit.title": "Quit Kira",
+  "settings.title": "Settings",
   "theme.dark": "Dark",
   "theme.label": "Theme",
   "theme.light": "Light",

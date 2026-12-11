@@ -1,11 +1,11 @@
 import { useEffect } from "react";
 
 import { OnboardingPage } from "./features/onboarding/onboarding-page";
-import { AppearanceControls } from "./features/preferences/appearance-controls";
 import { usePreferences } from "./features/preferences/store";
 import { useSessionFeed } from "./features/sessions/use-session-feed";
+import { HomePage } from "./pages/home-page";
 
-/** Onboarding until it is completed, then a placeholder shell until the interface is built. */
+/** Onboarding until it is completed, then the main page. */
 export function App() {
   useSessionFeed();
   const load = usePreferences((state) => state.load);
@@ -21,10 +21,5 @@ export function App() {
   if (!saved.onboarded) {
     return <OnboardingPage />;
   }
-  return (
-    <main className="flex h-screen flex-col items-center justify-center gap-6">
-      <h1 className="font-heading text-3xl font-semibold">Kira</h1>
-      <AppearanceControls />
-    </main>
-  );
+  return <HomePage />;
 }
