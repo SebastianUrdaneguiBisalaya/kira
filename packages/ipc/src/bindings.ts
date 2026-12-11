@@ -110,6 +110,14 @@ resumeToken: ResumeToken | null, } | { "type": "textDelta",
 /**
  * Text to append.
  */
+text: string, } | { "type": "reasoningDelta", 
+/**
+ * Text to append.
+ */
+text: string, } | { "type": "reasoning", 
+/**
+ * The complete block.
+ */
 text: string, } | { "type": "message", 
 /**
  * The complete message.
@@ -158,7 +166,12 @@ id: SubagentId, } | { "type": "usage",
 /**
  * The increment, not a running total.
  */
-usage: Usage, } | { "type": "turnCompleted" } | { "type": "failed", 
+usage: Usage, 
+/**
+ * How many tokens the model can hold at once, when the provider says so. The context
+ * in use is this turn's input.
+ */
+contextWindow: number | null, } | { "type": "turnCompleted" } | { "type": "failed", 
 /**
  * Explanation for the user.
  */

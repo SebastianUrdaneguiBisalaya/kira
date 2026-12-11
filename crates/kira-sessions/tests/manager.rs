@@ -332,6 +332,7 @@ async fn saves_what_each_turn_spends() {
             cached_input_tokens: 2,
             cost_usd: Some(0.5),
         },
+        context_window: Some(200_000),
     };
 
     for _ in 0..2 {

@@ -80,6 +80,7 @@ struct Delta {
     #[serde(rename = "type")]
     kind: Option<String>,
     text: Option<String>,
+    thinking: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -100,6 +101,9 @@ enum Content {
 enum Block {
     Text {
         text: String,
+    },
+    Thinking {
+        thinking: String,
     },
     ToolUse {
         id: String,
@@ -124,6 +128,15 @@ struct Outcome {
     api_error_status: Option<u16>,
     total_cost_usd: Option<f64>,
     usage: Option<Tokens>,
+    /// Per model; the keys are model names.
+    #[serde(rename = "modelUsage", default)]
+    model_usage: HashMap<String, ModelUsage>,
+}
+
+#[derive(Deserialize)]
+struct ModelUsage {
+    #[serde(rename = "contextWindow")]
+    context_window: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -261,6 +274,13 @@ impl Parser {
                     cached_input_tokens: tokens.cache_read_input_tokens,
                     cost_usd,
                 },
+                // The turn may have used several models; the largest window is the
+                // one the main conversation can fill.
+                context_window: outcome
+                    .model_usage
+                    .values()
+                    .filter_map(|model| model.context_window)
+                    .max(),
             });
         }
         events.push(if outcome.is_error || outcome.subtype != "success" {
@@ -290,10 +310,15 @@ pub(crate) fn lock(pending: &PendingInputs) -> std::sync::MutexGuard<'_, HashMap
 
 fn text_delta(event: StreamEvent) -> Option<AgentEvent> {
     let delta = event.delta?;
-    if delta.kind.as_deref() != Some("text_delta") {
-        return None;
+    // Empty fragments carry nothing to show.
+    match delta.kind.as_deref()? {
+        "text_delta" => delta.text.map(|text| AgentEvent::TextDelta { text }),
+        "thinking_delta" => delta
+            .thinking
+            .filter(|text| !text.is_empty())
+            .map(|text| AgentEvent::ReasoningDelta { text }),
+        _ => None,
     }
-    delta.text.map(|text| AgentEvent::TextDelta { text })
 }
 
 fn blocks(body: Body) -> Vec<AgentEvent> {
@@ -309,6 +334,11 @@ fn blocks(body: Body) -> Vec<AgentEvent> {
                     text,
                 },
             }),
+            // Redacted reasoning arrives empty.
+            Block::Thinking { thinking } if !thinking.is_empty() => {
+                Some(AgentEvent::Reasoning { text: thinking })
+            }
+            Block::Thinking { .. } => None,
             Block::ToolUse { id, name, input } => Some(AgentEvent::ToolStarted {
                 id: ToolCallId::new(id),
                 summary: summarize(&input),
@@ -387,8 +417,14 @@ mod tests {
                 AgentEvent::SubagentFinished {
                     id: SubagentId::new("task-1"),
                 },
+                AgentEvent::ReasoningDelta {
+                    text: "Let me look".to_owned(),
+                },
                 AgentEvent::TextDelta {
                     text: "Done".to_owned(),
+                },
+                AgentEvent::Reasoning {
+                    text: "Let me look at the file.".to_owned(),
                 },
                 AgentEvent::Message {
                     message: Message {
@@ -403,6 +439,7 @@ mod tests {
                         cached_input_tokens: 50,
                         cost_usd: Some(0.25),
                     },
+                    context_window: Some(200_000),
                 },
                 AgentEvent::TurnCompleted,
             ]
@@ -420,7 +457,7 @@ mod tests {
             parse_all(parser, &format!("{}\n{}", result(0.5), result(0.75)))
                 .into_iter()
                 .filter_map(|event| match event {
-                    AgentEvent::Usage { usage } => Some(usage.cost_usd),
+                    AgentEvent::Usage { usage, .. } => Some(usage.cost_usd),
                     _ => None,
                 })
                 .collect()

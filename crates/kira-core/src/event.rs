@@ -53,6 +53,17 @@ pub enum AgentEvent {
         /// Text to append.
         text: String,
     },
+    /// A fragment of the agent's reasoning being generated. Shown while it thinks and not
+    /// stored in the history.
+    ReasoningDelta {
+        /// Text to append.
+        text: String,
+    },
+    /// A finished block of reasoning. It replaces the fragments streamed for it.
+    Reasoning {
+        /// The complete block.
+        text: String,
+    },
     /// A finished message. It replaces the fragments streamed for it.
     Message {
         /// The complete message.
@@ -100,6 +111,9 @@ pub enum AgentEvent {
     Usage {
         /// The increment, not a running total.
         usage: Usage,
+        /// How many tokens the model can hold at once, when the provider says so. The context
+        /// in use is this turn's input.
+        context_window: Option<u64>,
     },
     /// The agent finished its turn and waits for the next message.
     TurnCompleted,
