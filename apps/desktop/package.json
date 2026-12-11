@@ -15,6 +15,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@hookform/resolvers": "catalog:",
     "@kira/i18n": "workspace:*",
     "@kira/ipc": "workspace:*",
     "@kira/ui": "workspace:*",
@@ -24,8 +25,10 @@
     "@usehotkeys/react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "react-hook-form": "catalog:",
     "react-markdown": "catalog:",
     "remark-gfm": "catalog:",
+    "zod": "catalog:",
     "zustand": "catalog:"
   },
   "devDependencies": {

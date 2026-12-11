@@ -184,3 +184,12 @@
   background-image: none;
   animation: none;
 }
+
+/* A field whose control is required, marked with `required` or `aria-required`, shows a red asterisk
+   next to its label. Forms never draw it themselves. */
+[data-slot="field"]:has(:required, [aria-required="true"])
+  > :is([data-slot="field-label"], [data-slot="field-content"] > [data-slot="field-label"])::after {
+  content: "*";
+  margin-inline-start: 0.25rem;
+  color: var(--destructive);
+}

@@ -136,6 +136,7 @@ Do not create empty crates or packages ahead of use.
 - `bun run lint`, `bun run format:check` and `bun run typecheck` pass.
 - Global state always uses Zustand.
 - Keyboard shortcuts always use `@usehotkeys/react`.
+- Forms use `react-hook-form` with a `zod` schema through `@hookform/resolvers`, built from the shadcn `field` components. The schema lives next to its form, in the feature's folder. Error messages are translation keys, never literal text. Mark a required field with `required` (or `aria-required`) on its control: the global CSS draws the red asterisk next to the label, so no form draws it by hand.
 - Shared components and theme live in `packages/ui`.
 - UI components come only from shadcn, installed by the user with `make ui-add c="<name>"`. Never write, copy or rewrite one by hand, and never hand-build a stand-in for one in the app: name the missing component and wait until it is installed.
 - `invoke` only inside `packages/ipc`.
