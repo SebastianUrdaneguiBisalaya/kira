@@ -109,6 +109,11 @@ impl Run {
         }
     }
 
+    pub(crate) fn env(mut self, name: &str, value: &str) -> Self {
+        self.command.env(name, value);
+        self
+    }
+
     /// Bytes to write to standard input.
     pub(crate) fn input(mut self, input: Vec<u8>) -> Self {
         self.input = Some(input);

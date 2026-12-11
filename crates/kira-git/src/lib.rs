@@ -12,6 +12,7 @@ mod commit;
 mod diff;
 mod error;
 mod github;
+mod github_account;
 mod github_actions;
 mod github_runs;
 mod project;
@@ -30,6 +31,7 @@ pub use github::{
     Check, CheckResult, Comment, Filter, GitHub, Issue, IssueDetail, ItemState, Label, PullRequest,
     PullRequestDetail,
 };
+pub use github_account::{CommitSummary, GitHubAccount, RemoteRepository};
 pub use github_actions::{ItemKind, MergeMethod};
 pub use github_runs::{Job, Log, Rerun, RunDetail, RunState, Step, WorkflowRun};
 pub use project::{NewRepository, UploadPreview, Visibility, create_project_folder};

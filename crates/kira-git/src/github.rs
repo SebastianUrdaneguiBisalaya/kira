@@ -3,7 +3,7 @@
 //! `gh` keeps its own sign-in; no token passes through here. Changes live in
 //! the actions module.
 
-use std::{env, path::PathBuf};
+use std::{env, ffi::OsStr, path::PathBuf};
 
 use kira_core::{Page, page_size};
 use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
@@ -210,11 +210,14 @@ fn login<'de, D: Deserializer<'de>>(
     Ok(account.map(|a| a.login).filter(|login| !login.is_empty()))
 }
 
-/// The GitHub repository behind a local one.
+/// One repository on GitHub: the one behind a local folder, or any other
+/// through [`GitHubAccount::repository`](crate::GitHubAccount::repository).
 #[derive(Clone, Debug)]
 pub struct GitHub {
     pub(crate) program: PathBuf,
     pub(crate) dir: PathBuf,
+    /// `owner/name` when it is not the one in `dir`.
+    pub(crate) repository: Option<String>,
 }
 
 impl Repository {
@@ -230,6 +233,7 @@ impl GitHub {
         Self {
             program,
             dir: repository.root.clone(),
+            repository: None,
         }
     }
 
@@ -239,7 +243,8 @@ impl GitHub {
     ///
     /// [`Error::NotInstalled`] or [`Error::NotSignedIn`].
     pub async fn check(&self) -> Result<()> {
-        let output = Run::gh(&self.program, &self.dir, ["auth", "status", "--active"])
+        let output = self
+            .command(["auth", "status", "--active"])
             .output()
             .await?;
         if output.success {
@@ -333,9 +338,22 @@ impl GitHub {
         &self,
         args: impl IntoIterator<Item = &'a str>,
     ) -> Result<T> {
-        let run = Run::gh(&self.program, &self.dir, args);
+        let run = self.command(args);
         let output = self.execute(run).await?;
         serde_json::from_slice(&output.stdout).map_err(|error| Error::Response(error.to_string()))
+    }
+
+    /// A `gh` command aimed at this repository.
+    pub(crate) fn command<I, S>(&self, args: I) -> Run
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        let run = Run::gh(&self.program, &self.dir, args);
+        match &self.repository {
+            Some(name) => run.env("GH_REPO", name),
+            None => run,
+        }
     }
 
     /// Runs `gh`, turning a failure into an error.
@@ -357,7 +375,7 @@ fn keep_latest(comments: &mut Vec<Comment>) {
 }
 
 /// Apps opened from the desktop do not get the shell's `PATH`.
-fn locate() -> PathBuf {
+pub(crate) fn locate() -> PathBuf {
     let name = if cfg!(windows) { "gh.exe" } else { "gh" };
     let path = env::var_os("PATH").unwrap_or_default();
     let usual = [

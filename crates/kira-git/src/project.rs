@@ -171,9 +171,7 @@ impl GitHub {
         if connect {
             args.extend(["--source=.", "--remote=origin"]);
         }
-        let output = self
-            .execute(Run::gh(&self.program, &self.dir, args))
-            .await?;
+        let output = self.execute(self.command(args)).await?;
         let printed = output.line();
         let url = printed
             .split_whitespace()
@@ -211,8 +209,7 @@ impl GitHub {
             return Err(Error::NameMismatch(name));
         }
         let args = ["repo", "delete", &name, "--yes"];
-        self.execute(Run::gh(&self.program, &self.dir, args))
-            .await?;
+        self.execute(self.command(args)).await?;
         Ok(())
     }
 
@@ -222,6 +219,9 @@ impl GitHub {
     ///
     /// Fails if the project is not on GitHub or `gh` is missing or signed out.
     pub async fn full_name(&self) -> Result<String> {
+        if let Some(name) = &self.repository {
+            return Ok(name.clone());
+        }
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct View {
@@ -233,7 +233,7 @@ impl GitHub {
 
     /// The address to clone with, following the protocol chosen in `gh`.
     async fn remote_url(&self, page: &str) -> String {
-        let run = Run::gh(&self.program, &self.dir, ["config", "get", "git_protocol"]);
+        let run = self.command(["config", "get", "git_protocol"]);
         let ssh = self
             .execute(run)
             .await
@@ -248,7 +248,7 @@ impl GitHub {
     }
 }
 
-fn check_repository_name(name: &str) -> Result<()> {
+pub(crate) fn check_repository_name(name: &str) -> Result<()> {
     let valid_part = |part: &str| {
         !part.is_empty()
             && !part.starts_with('-')
