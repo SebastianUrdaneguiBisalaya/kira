@@ -1,0 +1,469 @@
+//! Sessions: their settings, state, and how to find them again.
+
+use std::path::PathBuf;
+
+use kira_core::{ModelId, PermissionMode, ProviderId, ResumeToken, SessionId, SessionState};
+use rusqlite::{Connection, Row, ToSql, params, types::Type};
+use serde::{Deserialize, Serialize};
+
+use crate::{Error, MAX_PAGE, ProjectId, Result, Storage, projects::path_text};
+
+/// What is needed to create a session.
+#[derive(Clone, Debug)]
+pub struct NewSession {
+    /// Project it belongs to.
+    pub project_id: ProjectId,
+    /// Title shown in the list.
+    pub title: String,
+    /// Provider that runs it.
+    pub provider: ProviderId,
+    /// Model in use.
+    pub model: ModelId,
+    /// How much the agent may do without asking.
+    pub permission_mode: PermissionMode,
+    /// Project folder or worktree the agent works in.
+    pub working_dir: PathBuf,
+}
+
+/// A stored session.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionRecord {
+    /// Identifier.
+    pub id: SessionId,
+    /// Project it belongs to.
+    pub project_id: ProjectId,
+    /// Title shown in the list.
+    pub title: String,
+    /// Provider that runs it.
+    pub provider: ProviderId,
+    /// Model in use.
+    pub model: ModelId,
+    /// How much the agent may do without asking.
+    pub permission_mode: PermissionMode,
+    /// Where it is in its lifecycle.
+    pub state: SessionState,
+    /// Project folder or worktree the agent works in.
+    pub working_dir: PathBuf,
+    /// Value to continue the conversation with the provider.
+    pub resume_token: Option<ResumeToken>,
+    /// Milliseconds since the Unix epoch.
+    pub created_at: i64,
+    /// Last activity, in milliseconds since the Unix epoch.
+    pub updated_at: i64,
+}
+
+/// Position after the last session of a page.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionCursor {
+    /// `updated_at` of that session.
+    pub updated_at: i64,
+    /// Its id, to order sessions updated in the same millisecond.
+    pub id: SessionId,
+}
+
+impl From<&SessionRecord> for SessionCursor {
+    fn from(session: &SessionRecord) -> Self {
+        Self {
+            updated_at: session.updated_at,
+            id: session.id.clone(),
+        }
+    }
+}
+
+/// Which sessions to list. The default is the most recent ones.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SessionFilter {
+    /// Only this project.
+    pub project_id: Option<ProjectId>,
+    /// Only titles containing this text.
+    pub query: Option<String>,
+    /// Only sessions after this position.
+    pub after: Option<SessionCursor>,
+    /// Page size, at most [`MAX_PAGE`]. Zero means the maximum.
+    pub limit: u32,
+}
+
+fn mode_text(mode: PermissionMode) -> &'static str {
+    match mode {
+        PermissionMode::Ask => "ask",
+        PermissionMode::AcceptEdits => "accept_edits",
+        PermissionMode::Plan => "plan",
+    }
+}
+
+fn state_text(state: SessionState) -> &'static str {
+    match state {
+        SessionState::Working => "working",
+        SessionState::Waiting => "waiting",
+        SessionState::Done => "done",
+    }
+}
+
+fn unknown_value(column: &str, value: &str) -> rusqlite::Error {
+    rusqlite::Error::FromSqlConversionFailure(
+        0,
+        Type::Text,
+        format!("unknown {column} `{value}`").into(),
+    )
+}
+
+fn from_row(row: &Row<'_>) -> rusqlite::Result<SessionRecord> {
+    let mode: String = row.get("permission_mode")?;
+    let state: String = row.get("state")?;
+    Ok(SessionRecord {
+        id: SessionId::new(row.get::<_, String>("id")?),
+        project_id: ProjectId(row.get("project_id")?),
+        title: row.get("title")?,
+        provider: ProviderId::new(row.get::<_, String>("provider")?),
+        model: ModelId::new(row.get::<_, String>("model")?),
+        permission_mode: match mode.as_str() {
+            "ask" => PermissionMode::Ask,
+            "accept_edits" => PermissionMode::AcceptEdits,
+            "plan" => PermissionMode::Plan,
+            other => return Err(unknown_value("permission mode", other)),
+        },
+        state: match state.as_str() {
+            "working" => SessionState::Working,
+            "waiting" => SessionState::Waiting,
+            "done" => SessionState::Done,
+            other => return Err(unknown_value("state", other)),
+        },
+        working_dir: row.get::<_, String>("working_dir")?.into(),
+        resume_token: row
+            .get::<_, Option<String>>("resume_token")?
+            .map(ResumeToken::new),
+        created_at: row.get("created_at")?,
+        updated_at: row.get("updated_at")?,
+    })
+}
+
+/// No agent survives the app, so a session still marked as active at startup was
+/// interrupted by a quit or a crash.
+pub(crate) fn settle_interrupted(connection: &Connection) -> Result<()> {
+    connection.execute(
+        "UPDATE sessions SET state = 'done' WHERE state <> 'done'",
+        [],
+    )?;
+    Ok(())
+}
+
+/// Matches `text` literally inside a `LIKE` pattern.
+fn contains_pattern(text: &str) -> String {
+    let escaped = text
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    format!("%{escaped}%")
+}
+
+impl Storage {
+    /// Creates a session. It starts as done, since no turn is running yet.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the project does not exist or the path is not UTF-8.
+    pub async fn create_session(&self, new: NewSession) -> Result<SessionRecord> {
+        let working_dir = path_text(&new.working_dir)?;
+        self.run(move |connection| {
+            Ok(connection.query_row(
+                "INSERT INTO sessions
+                    (project_id, title, provider, model, permission_mode, state, working_dir)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 'done', ?6)
+                 RETURNING *",
+                params![
+                    new.project_id.0,
+                    new.title,
+                    new.provider.as_str(),
+                    new.model.as_str(),
+                    mode_text(new.permission_mode),
+                    working_dir,
+                ],
+                from_row,
+            )?)
+        })
+        .await
+    }
+
+    /// One session.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] if there is no such session.
+    pub async fn session(&self, id: SessionId) -> Result<SessionRecord> {
+        self.run(move |connection| {
+            connection
+                .query_row(
+                    "SELECT * FROM sessions WHERE id = ?1",
+                    [id.as_str()],
+                    from_row,
+                )
+                .map_err(|error| match error {
+                    rusqlite::Error::QueryReturnedNoRows => Error::NotFound,
+                    other => other.into(),
+                })
+        })
+        .await
+    }
+
+    /// Sessions matching `filter`, most recently active first.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be read.
+    pub async fn sessions(&self, filter: SessionFilter) -> Result<Vec<SessionRecord>> {
+        self.run(move |connection| {
+            let project = filter.project_id.map(|id| id.0);
+            let pattern = filter
+                .query
+                .filter(|query| !query.is_empty())
+                .map(|query| contains_pattern(&query));
+            let after_time = filter.after.as_ref().map(|cursor| cursor.updated_at);
+            let after_id = filter.after.as_ref().map(|cursor| cursor.id.as_str());
+            let limit = match filter.limit {
+                0 => MAX_PAGE,
+                limit => limit.min(MAX_PAGE),
+            };
+            let mut statement = connection.prepare_cached(
+                "SELECT * FROM sessions
+                 WHERE (?1 IS NULL OR project_id = ?1)
+                   AND (?2 IS NULL OR title LIKE ?2 ESCAPE '\\')
+                   AND (?3 IS NULL OR (updated_at, id) < (?3, ?4))
+                 ORDER BY updated_at DESC, id DESC
+                 LIMIT ?5",
+            )?;
+            let sessions = statement
+                .query_map(
+                    params![project, pattern, after_time, after_id, limit],
+                    from_row,
+                )?
+                .collect::<rusqlite::Result<_>>()?;
+            Ok(sessions)
+        })
+        .await
+    }
+
+    /// Changes the title.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] if there is no such session.
+    pub async fn rename_session(&self, id: SessionId, title: String) -> Result<()> {
+        self.update(id, "UPDATE sessions SET title = ?2 WHERE id = ?1", title)
+            .await
+    }
+
+    /// Records where the session is in its lifecycle.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] if there is no such session.
+    pub async fn set_session_state(&self, id: SessionId, state: SessionState) -> Result<()> {
+        self.update(
+            id,
+            "UPDATE sessions SET state = ?2,
+                updated_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
+             WHERE id = ?1",
+            state_text(state),
+        )
+        .await
+    }
+
+    /// Stores the value needed to continue the conversation later.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] if there is no such session.
+    pub async fn set_resume_token(&self, id: SessionId, token: ResumeToken) -> Result<()> {
+        self.update(
+            id,
+            "UPDATE sessions SET resume_token = ?2 WHERE id = ?1",
+            token.as_str().to_owned(),
+        )
+        .await
+    }
+
+    /// Changes the model and permission mode.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] if there is no such session.
+    pub async fn set_session_settings(
+        &self,
+        id: SessionId,
+        model: ModelId,
+        permission_mode: PermissionMode,
+    ) -> Result<()> {
+        self.run(move |connection| {
+            let changed = connection.execute(
+                "UPDATE sessions SET model = ?2, permission_mode = ?3 WHERE id = ?1",
+                params![id.as_str(), model.as_str(), mode_text(permission_mode)],
+            )?;
+            found(changed)
+        })
+        .await
+    }
+
+    /// Deletes a session and its messages.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] if there is no such session.
+    pub async fn delete_session(&self, id: SessionId) -> Result<()> {
+        self.run(move |connection| {
+            found(connection.execute("DELETE FROM sessions WHERE id = ?1", [id.as_str()])?)
+        })
+        .await
+    }
+
+    /// Runs an `UPDATE` with the session id as `?1` and `value` as `?2`.
+    async fn update(
+        &self,
+        id: SessionId,
+        sql: &'static str,
+        value: impl ToSql + Send + 'static,
+    ) -> Result<()> {
+        self.run(move |connection| found(connection.execute(sql, params![id.as_str(), value])?))
+            .await
+    }
+}
+
+fn found(changed_rows: usize) -> Result<()> {
+    match changed_rows {
+        0 => Err(Error::NotFound),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn project(storage: &Storage, path: &str) -> ProjectId {
+        storage
+            .add_project(path.to_owned(), path.into())
+            .await
+            .expect("project")
+            .id
+    }
+
+    async fn session(storage: &Storage, project_id: &ProjectId, title: &str) -> SessionRecord {
+        storage
+            .create_session(NewSession {
+                project_id: project_id.clone(),
+                title: title.to_owned(),
+                provider: ProviderId::new("fake"),
+                model: ModelId::new("fake-model"),
+                permission_mode: PermissionMode::AcceptEdits,
+                working_dir: "/code".into(),
+            })
+            .await
+            .expect("session")
+    }
+
+    fn titles(sessions: &[SessionRecord]) -> Vec<&str> {
+        let mut titles: Vec<_> = sessions.iter().map(|s| s.title.as_str()).collect();
+        titles.sort_unstable();
+        titles
+    }
+
+    #[tokio::test]
+    async fn survives_reopening_and_settles_interrupted_sessions() {
+        let path = std::env::temp_dir().join(format!("kira-storage-{}.db", std::process::id()));
+        let id = {
+            let storage = Storage::open(&path).await.expect("opens");
+            let project_id = project(&storage, "/code").await;
+            let id = session(&storage, &project_id, "Fix login").await.id;
+            storage
+                .set_session_state(id.clone(), SessionState::Working)
+                .await
+                .expect("updates");
+            storage
+                .set_resume_token(id.clone(), ResumeToken::new("abc"))
+                .await
+                .expect("updates");
+            id
+        };
+
+        let reopened = Storage::open(&path).await.expect("reopens");
+        let stored = reopened.session(id).await.expect("is still there");
+        drop(reopened);
+        std::fs::remove_file(&path).expect("cleans up");
+
+        assert_eq!(stored.title, "Fix login");
+        assert_eq!(stored.permission_mode, PermissionMode::AcceptEdits);
+        assert_eq!(stored.resume_token, Some(ResumeToken::new("abc")));
+        assert_eq!(stored.state, SessionState::Done);
+    }
+
+    #[tokio::test]
+    async fn filters_by_project_and_searches_titles_literally() {
+        let storage = Storage::open_in_memory().await.expect("opens");
+        let one = project(&storage, "/one").await;
+        let two = project(&storage, "/two").await;
+        session(&storage, &one, "Fix 100% CPU").await;
+        session(&storage, &one, "Add login").await;
+        session(&storage, &two, "Fix login").await;
+        let search = |project_id: Option<&ProjectId>, query: &str| {
+            storage.sessions(SessionFilter {
+                project_id: project_id.cloned(),
+                query: Some(query.to_owned()),
+                ..SessionFilter::default()
+            })
+        };
+
+        let by_text = search(None, "LOGIN").await.expect("searches");
+        assert_eq!(titles(&by_text), ["Add login", "Fix login"]);
+
+        let both = search(Some(&one), "login").await.expect("searches");
+        assert_eq!(titles(&both), ["Add login"]);
+
+        let wildcard = search(None, "%").await.expect("searches");
+        assert_eq!(titles(&wildcard), ["Fix 100% CPU"]);
+    }
+
+    #[tokio::test]
+    async fn pages_without_skipping_or_repeating() {
+        let storage = Storage::open_in_memory().await.expect("opens");
+        let id = project(&storage, "/code").await;
+        for title in ["a", "b", "c", "d", "e"] {
+            session(&storage, &id, title).await;
+        }
+
+        let mut seen = Vec::new();
+        let mut after = None;
+        loop {
+            let page = storage
+                .sessions(SessionFilter {
+                    after,
+                    limit: 2,
+                    ..SessionFilter::default()
+                })
+                .await
+                .expect("lists");
+            after = page.last().map(SessionCursor::from);
+            if page.is_empty() {
+                break;
+            }
+            seen.extend(page);
+        }
+
+        assert_eq!(titles(&seen), ["a", "b", "c", "d", "e"]);
+    }
+
+    #[tokio::test]
+    async fn removing_a_project_removes_its_sessions() {
+        let storage = Storage::open_in_memory().await.expect("opens");
+        let id = project(&storage, "/code").await;
+        let session_id = session(&storage, &id, "a").await.id;
+
+        storage.remove_project(id).await.expect("removes");
+
+        assert!(matches!(
+            storage.session(session_id).await,
+            Err(Error::NotFound)
+        ));
+    }
+}
