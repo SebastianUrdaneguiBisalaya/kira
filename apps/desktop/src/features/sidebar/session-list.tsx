@@ -1,11 +1,24 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronDownIcon, ChevronRightIcon, GitBranchIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  GitBranchIcon,
+  PencilIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { useRef } from "react";
 
 import { useLoadNearEnd } from "#hooks/use-load-near-end";
 import type { Project, SessionRecord } from "@kira/ipc";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@kira/ui/components/context-menu";
 
 import { useText } from "../preferences/store";
+import { useSessionActions } from "../sessions/actions";
 import { useOpenSession, useSelectedSession } from "../sessions/navigation";
 import { ago } from "./ago";
 import { StateDot } from "./state-dot";
@@ -72,6 +85,8 @@ export function SessionList({
   const toggleFolded = useSidebar((state) => state.toggleFolded);
   const selected = useSelectedSession();
   const select = useOpenSession();
+  const rename = useSessionActions((state) => state.rename);
+  const remove = useSessionActions((state) => state.remove);
   const scroller = useRef<HTMLDivElement>(null);
   const filtered = useSidebar((state) => state.states.length > 0);
   const rows = toRows(projects, items, counts, folded, filtered);
@@ -120,28 +135,45 @@ export function SessionList({
           const { session, place } = row;
           const time = ago(session.updatedAt, now);
           return (
-            <button
-              key={`s${session.id}`}
-              type="button"
-              style={style}
-              aria-current={selected === session.id}
-              onClick={() => select(session.id)}
-              className={`absolute inset-x-0 top-0 flex flex-col justify-center gap-0.5 rounded-md px-2 text-left outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 ${selected === session.id ? "bg-muted" : ""}`}
-            >
-              <span className="flex items-center gap-2">
-                <StateDot state={session.state} />
-                <span className="truncate text-[13px]">{session.title}</span>
-                <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">
-                  {t(time.key, { count: time.count })}
+            <ContextMenu key={`s${session.id}`}>
+              <ContextMenuTrigger
+                render={
+                  // The label is the trigger's children, which the rule cannot see through `render`.
+                  // oxlint-disable-next-line jsx-a11y/control-has-associated-label
+                  <button
+                    type="button"
+                    style={style}
+                    aria-current={selected === session.id}
+                    onClick={() => select(session.id)}
+                    className={`absolute inset-x-0 top-0 flex flex-col justify-center gap-0.5 rounded-md px-2 text-left outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 ${selected === session.id ? "bg-muted" : ""}`}
+                  />
+                }
+              >
+                <span className="flex items-center gap-2">
+                  <StateDot state={session.state} />
+                  <span className="truncate text-[13px]">{session.title}</span>
+                  <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">
+                    {t(time.key, { count: time.count })}
+                  </span>
                 </span>
-              </span>
-              {place && (
-                <span className="flex items-center gap-1 truncate pl-4 text-[11px] text-muted-foreground">
-                  <GitBranchIcon className="size-3 shrink-0" />
-                  <span className="truncate">{place}</span>
-                </span>
-              )}
-            </button>
+                {place && (
+                  <span className="flex items-center gap-1 truncate pl-4 text-[11px] text-muted-foreground">
+                    <GitBranchIcon className="size-3 shrink-0" />
+                    <span className="truncate">{place}</span>
+                  </span>
+                )}
+              </ContextMenuTrigger>
+              <ContextMenuContent>
+                <ContextMenuItem onClick={() => rename(session)}>
+                  <PencilIcon />
+                  {t("session.menu.rename")}
+                </ContextMenuItem>
+                <ContextMenuItem variant="destructive" onClick={() => remove(session)}>
+                  <Trash2Icon />
+                  {t("session.menu.delete")}
+                </ContextMenuItem>
+              </ContextMenuContent>
+            </ContextMenu>
           );
         })}
       </div>

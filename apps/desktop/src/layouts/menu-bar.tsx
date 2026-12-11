@@ -1,5 +1,6 @@
 import { useHotkeyAction } from "@usehotkeys/react";
 import { BellIcon, PanelLeftIcon, PanelRightIcon, SettingsIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { IconButton } from "#components/icon-button";
 
@@ -8,7 +9,7 @@ import { useText } from "../features/preferences/store";
 import { useLayout } from "./store";
 
 /** The bar shared by every page after onboarding. Only the title changes. */
-export function MenuBar({ title }: { title: string }) {
+export function MenuBar({ title }: { title: ReactNode }) {
   const t = useText();
   const sidebarOpen = useLayout((state) => state.sidebarOpen);
   const panelOpen = useLayout((state) => state.panelOpen);
@@ -35,7 +36,7 @@ export function MenuBar({ title }: { title: string }) {
         <img src={logo} alt="" className="size-5 invert dark:invert-0" />
         <span className="font-heading text-sm font-semibold">Kira</span>
       </div>
-      <h1 className="truncate text-sm font-medium">{title}</h1>
+      <h1 className="flex min-w-0 justify-center truncate text-sm font-medium">{title}</h1>
       <div className="flex items-center justify-end gap-1">
         {/* No action yet: the notifications list comes later. */}
         <IconButton label={t("menuBar.notifications")} onClick={() => undefined}>

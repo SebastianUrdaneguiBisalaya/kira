@@ -17,7 +17,10 @@ import { usePalette } from "../features/palette/store";
 import { usePaletteCommands } from "../features/palette/use-palette-commands";
 import { useText } from "../features/preferences/store";
 import { addProject } from "../features/projects/add-project";
+import { DeleteDialog } from "../features/sessions/delete-dialog";
 import { useStartNew } from "../features/sessions/navigation";
+import { RenameDialog } from "../features/sessions/rename-dialog";
+import { useSessionCommands } from "../features/sessions/use-session-commands";
 import { SettingsDialog } from "../features/settings/settings-dialog";
 import { useUpdates } from "../features/updates/store";
 import { UpdateDialog } from "../features/updates/update-dialog";
@@ -32,7 +35,8 @@ export function AppLayout({
   panel,
   children,
 }: {
-  title: string;
+  /** The header's centre: plain text or a control. */
+  title: ReactNode;
   /** Content of the left sidebar. */
   sidebar?: ReactNode;
   /** Content of the floating panel. */
@@ -102,6 +106,7 @@ export function AppLayout({
     [t, startNew, setSettingsOpen, toggleSidebar, togglePanel],
   );
   usePaletteCommands(commands);
+  useSessionCommands();
 
   return (
     <div className="flex h-screen flex-col">
@@ -125,6 +130,8 @@ export function AppLayout({
       <StatusBar />
       <SettingsDialog />
       <UpdateDialog />
+      <RenameDialog />
+      <DeleteDialog />
       <CommandPalette />
     </div>
   );
