@@ -13,6 +13,9 @@
   --font-sans: "Manrope Variable", ui-sans-serif, sans-serif;
   --font-mono: "Cascadia Code Variable", ui-monospace, monospace;
   --font-heading: "Cascadia Code Variable", ui-monospace, monospace;
+  /* `text-sm` is the body size (13px), so shadcn components match the text around them. */
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: calc(1.25 / 0.8125);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);

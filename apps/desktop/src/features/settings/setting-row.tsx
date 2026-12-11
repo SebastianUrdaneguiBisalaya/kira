@@ -33,7 +33,7 @@ export function SettingRow({
     <Item className="rounded-none border-t-border px-0 py-3.5 first:border-t-transparent">
       <ItemContent>
         <ItemTitle>{title}</ItemTitle>
-        {description && <ItemDescription>{description}</ItemDescription>}
+        {description && <ItemDescription className="text-xs">{description}</ItemDescription>}
       </ItemContent>
       {children && <ItemActions>{children}</ItemActions>}
     </Item>
