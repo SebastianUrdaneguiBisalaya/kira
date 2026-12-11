@@ -37,6 +37,18 @@ const MIGRATIONS: &[&str] = &[
         created_at  INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
     );
     CREATE INDEX messages_by_session ON messages(session_id, id);",
+    // 2: tokens and cost of each turn.
+    "CREATE TABLE usage (
+        id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id          TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        model               TEXT NOT NULL,
+        input_tokens        INTEGER NOT NULL,
+        output_tokens       INTEGER NOT NULL,
+        cached_input_tokens INTEGER NOT NULL,
+        cost_usd            REAL,
+        created_at          INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+    );
+    CREATE INDEX usage_by_session ON usage(session_id);",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.

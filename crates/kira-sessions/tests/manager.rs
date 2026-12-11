@@ -9,7 +9,7 @@ use kira_core::{
     AgentDriver, AgentEvent, AgentSession, Capabilities, DriverFuture, Error as AgentError, Image,
     Message, Model, ModelId, PermissionDecision, PermissionId, PermissionMode, PermissionRequest,
     Prompt, ProviderId, ResumeToken, Role, SessionConfig, SessionHandle, SessionId, SessionState,
-    Subagent, SubagentId,
+    Subagent, SubagentId, Usage,
 };
 use kira_sessions::{Change, Error, SessionManager, SessionUpdate, Workspace};
 use kira_storage::{NewSession, ProjectId, Storage};
@@ -302,6 +302,30 @@ async fn tracks_subagents_until_they_finish() {
     app.driver.agent(0).emit(finished.clone()).await;
     app.wait_for(&id, event(finished)).await;
     assert!(app.manager.subagents(&id).is_empty());
+}
+
+#[tokio::test]
+async fn saves_what_each_turn_spends() {
+    let mut app = App::new().await;
+    let id = app.session().await;
+    app.manager.send(&id, "go".into()).await.expect("sends");
+    let spent = AgentEvent::Usage {
+        usage: Usage {
+            input_tokens: 10,
+            output_tokens: 5,
+            cached_input_tokens: 2,
+            cost_usd: Some(0.5),
+        },
+    };
+
+    for _ in 0..2 {
+        app.driver.agent(0).emit(spent.clone()).await;
+        app.wait_for(&id, event(spent.clone())).await;
+    }
+
+    let total = app.storage.session_usage(id).await.expect("reads");
+    assert_eq!((total.input_tokens, total.output_tokens), (20, 10));
+    assert_eq!(total.cost_usd, Some(1.0));
 }
 
 #[tokio::test]
