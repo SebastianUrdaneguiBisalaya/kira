@@ -22,8 +22,11 @@ kira-storage.workspace = true
 kira-system.workspace = true
 kira-terminal.workspace = true
 serde.workspace = true
+# Used by `generate_context!` for the plugin settings.
+serde_json.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
 tauri-plugin-notification.workspace = true
+tauri-plugin-updater.workspace = true
 tokio = { workspace = true, features = ["macros", "signal", "sync", "time"] }
 ts-rs.workspace = true

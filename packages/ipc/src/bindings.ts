@@ -20,6 +20,18 @@ worktreeBranch: string | null, };
 
 export type GitHubTarget = { "kind": "folder", path: string, } | { "kind": "remote", name: string, };
 
+export type AvailableUpdate = { version: string, currentVersion: string, 
+/**
+ * What changed, in Markdown.
+ */
+notes: string | null, };
+
+export type DownloadProgress = { downloaded: number, 
+/**
+ * Unknown if the server does not say.
+ */
+total: number | null, };
+
 export type SessionId = string;
 
 export type ProviderId = string;

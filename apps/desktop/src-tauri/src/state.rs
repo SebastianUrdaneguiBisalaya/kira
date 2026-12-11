@@ -15,6 +15,7 @@ use kira_storage::{Project, ProjectId, Storage};
 use kira_terminal::Terminal;
 use serde::Serialize;
 use tauri::{async_runtime::JoinHandle, ipc::Channel};
+use tauri_plugin_updater::Update;
 use tokio::sync::watch;
 use ts_rs::TS;
 
@@ -62,6 +63,8 @@ pub(crate) struct AppState {
     pub(crate) watcher: Mutex<Option<Watcher>>,
     /// The periodic check of the open project.
     pub(crate) github_watch: Mutex<Option<JoinHandle<()>>>,
+    /// The newer version found by the last check.
+    pub(crate) update: Mutex<Option<Update>>,
     next_id: Mutex<u32>,
     quitting: watch::Sender<bool>,
 }
@@ -85,6 +88,7 @@ impl AppState {
             images: Mutex::default(),
             watcher: Mutex::default(),
             github_watch: Mutex::default(),
+            update: Mutex::default(),
             next_id: Mutex::default(),
             quitting: watch::Sender::new(false),
         })
