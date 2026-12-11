@@ -330,3 +330,114 @@ async fn rejects_a_folder_without_git() {
         Err(Error::NotARepository(_))
     ));
 }
+
+mod issue_worktree {
+    use super::*;
+    use kira_git::IssueWork;
+
+    fn work(branch: &str) -> IssueWork {
+        IssueWork {
+            number: 7,
+            title: "t".into(),
+            branch: branch.into(),
+            base: "main".into(),
+            first_message: String::new(),
+        }
+    }
+
+    /// A clone of a repository whose `main` then gets a new commit.
+    fn behind_origin() -> (Temp, PathBuf) {
+        let temp = Temp::new();
+        let origin = temp.base.join("origin.git");
+        git_in(
+            &temp.base,
+            &["clone", "--quiet", "--bare", "repo", "origin.git"],
+        );
+        temp.git(&["remote", "add", "origin", origin.to_str().expect("utf-8")]);
+        // Another clone pushes a commit this one has not seen.
+        git_in(&temp.base, &["clone", "--quiet", "origin.git", "other"]);
+        let other = temp.base.join("other");
+        fs::write(other.join("new.txt"), "new\n").expect("write");
+        git_in(&other, &["add", "--all"]);
+        git_in(
+            &other,
+            &[
+                "-c",
+                "user.name=T",
+                "-c",
+                "user.email=t@example.com",
+                "commit",
+                "--quiet",
+                "--message=second",
+            ],
+        );
+        git_in(&other, &["push", "--quiet", "origin", "main"]);
+        (temp, other)
+    }
+
+    fn head(dir: &Path) -> String {
+        let output = Command::new("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(dir)
+            .output()
+            .expect("git runs");
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    }
+
+    #[tokio::test]
+    async fn starts_from_the_latest_default_branch() {
+        let (temp, other) = behind_origin();
+        let repository = temp.open().await;
+        let path = temp.base.join("tree");
+
+        let tree = repository
+            .add_issue_worktree(&path, &work("feat/7-thing"))
+            .await
+            .expect("adds");
+
+        assert_eq!(head(tree.root()), head(&other));
+        assert!(path.join("new.txt").exists());
+        let status = tree.status().await.expect("status");
+        assert_eq!(status.branch.as_deref(), Some("feat/7-thing"));
+        // Pushing must not go to `main`.
+        let upstream = Command::new("git")
+            .args(["rev-parse", "--abbrev-ref", "@{upstream}"])
+            .current_dir(&path)
+            .status()
+            .expect("git runs");
+        assert!(!upstream.success());
+    }
+
+    #[tokio::test]
+    async fn never_overwrites_a_branch_of_the_issue() {
+        let (temp, other) = behind_origin();
+        let repository = temp.open().await;
+        temp.git(&["branch", "fix/7-other-name"]);
+
+        let local = repository
+            .add_issue_worktree(&temp.base.join("a"), &work("feat/7-thing"))
+            .await;
+        assert!(matches!(local, Err(Error::BranchExists(name)) if name == "fix/7-other-name"));
+
+        temp.git(&["branch", "--delete", "--quiet", "fix/7-other-name"]);
+        git_in(&other, &["push", "--quiet", "origin", "main:feat/7-thing"]);
+        let remote = repository
+            .add_issue_worktree(&temp.base.join("b"), &work("feat/7-thing"))
+            .await;
+        assert!(matches!(remote, Err(Error::BranchExists(name)) if name == "feat/7-thing"));
+        assert!(!temp.base.join("b").exists());
+
+        // Other issues' branches do not count.
+        temp.git(&["branch", "feat/70-thing"]);
+        temp.git(&["branch", "feat/17-thing"]);
+        git_in(
+            &other,
+            &["push", "--quiet", "origin", "--delete", "feat/7-thing"],
+        );
+        temp.git(&["fetch", "--quiet", "--prune", "origin"]);
+        repository
+            .add_issue_worktree(&temp.base.join("c"), &work("feat/7-thing"))
+            .await
+            .expect("adds");
+    }
+}

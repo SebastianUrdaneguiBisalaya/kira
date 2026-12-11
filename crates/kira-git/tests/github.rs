@@ -366,3 +366,29 @@ async fn deletes_only_when_the_exact_name_is_typed() {
     assert!(read(&fake, "args.txt").ends_with("repo delete octo/app --yes\n"));
     assert!(fake.dir.join(".git").exists());
 }
+
+#[tokio::test]
+async fn prepares_work_on_an_open_issue() {
+    let script = r#"
+case "$*" in
+  "issue view 49"*) echo '{"number":49,"title":"feat(sessions): start from an issue","state":"OPEN","author":null,"labels":[],"updatedAt":"u","url":"https://github.com/o/r/issues/49","body":"Text","comments":[]}' ;;
+  "issue view 50"*) echo '{"number":50,"title":"t","state":"CLOSED","author":null,"labels":[],"updatedAt":"u","url":"u","body":"","comments":[]}' ;;
+  "repo view --json=defaultBranchRef") echo '{"defaultBranchRef":{"name":"trunk"}}' ;;
+esac
+"#;
+    let fake = Fake::new("issue-work", script);
+    let github = fake.github().await;
+
+    let work = github.issue_work(49).await.expect("prepares");
+
+    assert_eq!(work.branch, "feat/49-start-issue");
+    assert_eq!(work.base, "trunk");
+    assert_eq!(
+        work.first_message,
+        "# feat(sessions): start from an issue (#49)\n\nhttps://github.com/o/r/issues/49\n\nText"
+    );
+    assert!(matches!(
+        github.issue_work(50).await,
+        Err(Error::IssueClosed(50))
+    ));
+}

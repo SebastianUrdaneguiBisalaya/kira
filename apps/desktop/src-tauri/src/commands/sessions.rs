@@ -34,6 +34,28 @@ pub(crate) struct ProviderInfo {
     problem: Option<CommandError>,
 }
 
+/// What the user chooses when starting a session from a GitHub issue.
+#[derive(Debug, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct IssueSessionRequest {
+    project_id: ProjectId,
+    /// An open issue of the project.
+    number: u64,
+    provider: ProviderId,
+    model: ModelId,
+    permission_mode: PermissionMode,
+}
+
+/// A session ready to work on an issue.
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct IssueSession {
+    session: SessionRecord,
+    /// The issue, to show in the composer. It is not sent yet, so the user can
+    /// edit it.
+    first_message: String,
+}
+
 /// What the user chooses when starting a session.
 #[derive(Debug, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -145,11 +167,7 @@ pub(super) async fn create_session(
     let working_dir = match &request.worktree_branch {
         Some(branch) => {
             let repository = state.cancellable(Repository::open(&project.path)).await?;
-            let path = state
-                .data_dir
-                .join("worktrees")
-                .join(&project.id.0)
-                .join(branch.replace(['/', '\\'], "-"));
+            let path = worktree_path(&state, &project.id, branch);
             state
                 .cancellable(repository.add_worktree(&path, branch))
                 .await?;
@@ -177,6 +195,58 @@ pub(super) async fn create_session(
         let _ = repository.remove_worktree(&path, Removal::Safe).await;
     }
     Ok(created?)
+}
+
+/// Creates a session in a new worktree on a branch named after an open issue,
+/// starting at the up-to-date default branch.
+#[tauri::command]
+pub(super) async fn start_issue_session(
+    state: State<'_, AppState>,
+    request: IssueSessionRequest,
+) -> CommandResult<IssueSession> {
+    let project = state.project(&request.project_id).await?;
+    state.driver(&request.provider)?;
+    let repository = state.cancellable(Repository::open(&project.path)).await?;
+    let work = state
+        .cancellable(repository.github().issue_work(request.number))
+        .await?;
+    let path = worktree_path(&state, &project.id, &work.branch);
+    state
+        .cancellable(repository.add_issue_worktree(&path, &work))
+        .await?;
+
+    let created = state
+        .sessions
+        .create(NewSession {
+            project_id: request.project_id,
+            title: work.title,
+            provider: request.provider,
+            model: request.model,
+            permission_mode: request.permission_mode,
+            working_dir: path.clone(),
+        })
+        .await;
+    match created {
+        Ok(session) => Ok(IssueSession {
+            session,
+            first_message: work.first_message,
+        }),
+        Err(error) => {
+            // Nothing has worked in it yet. The branch stays, with no commits
+            // of its own.
+            let _ = repository.remove_worktree(&path, Removal::Safe).await;
+            Err(error.into())
+        }
+    }
+}
+
+/// Where Kira keeps the worktree of a branch.
+fn worktree_path(state: &AppState, project: &ProjectId, branch: &str) -> PathBuf {
+    state
+        .data_dir
+        .join("worktrees")
+        .join(&project.0)
+        .join(branch.replace(['/', '\\'], "-"))
 }
 
 #[tauri::command]

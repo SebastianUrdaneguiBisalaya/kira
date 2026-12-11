@@ -18,7 +18,7 @@ pub(crate) use desktop::MenuLabels;
 #[cfg(test)]
 pub(crate) use github::GitHubTarget;
 #[cfg(test)]
-pub(crate) use sessions::{NewSessionRequest, ProviderInfo};
+pub(crate) use sessions::{IssueSession, IssueSessionRequest, NewSessionRequest, ProviderInfo};
 #[cfg(test)]
 pub(crate) use updates::{AvailableUpdate, DownloadProgress};
 
@@ -58,6 +58,7 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         sessions::list_sessions,
         sessions::get_session,
         sessions::create_session,
+        sessions::start_issue_session,
         sessions::rename_session,
         sessions::set_session_settings,
         sessions::delete_session,
