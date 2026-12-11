@@ -1086,6 +1086,28 @@ export type CheckResult = "passed" | "failed" | "pending";
 
 export type MergeMethod = "merge" | "squash" | "rebase";
 
+export type NewPullRequest = { 
+/**
+ * Branch with the changes. It must already be pushed.
+ */
+head: string, 
+/**
+ * Branch the changes would be merged into.
+ */
+base: string, 
+/**
+ * Title.
+ */
+title: string, 
+/**
+ * Markdown description.
+ */
+body: string, 
+/**
+ * Open it as not ready for review.
+ */
+draft: boolean, };
+
 export type RunState = "queued" | "running" | "passed" | "failed" | "cancelled" | "skipped";
 
 export type WorkflowRun = { 

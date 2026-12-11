@@ -10,6 +10,7 @@ import type {
   ItemKind,
   Log,
   MergeMethod,
+  NewPullRequest,
   NewRepository,
   News,
   Page,
@@ -94,6 +95,9 @@ export const github = {
   /** The newest pull request whose changes are on `branch`, or `null`. */
   pullRequestOfBranch: (target: GitHubTarget, branch: string) =>
     invoke<PullRequest | null>("github_pull_request_of_branch", { target, branch }),
+  /** Opens a pull request for a branch that is already pushed; returns its number. */
+  createPullRequest: (target: GitHubTarget, newPullRequest: NewPullRequest) =>
+    invoke<number>("github_create_pull_request", { target, new: newPullRequest }),
   /** Only after the user confirmed it. `reviewedCommit` is the `headCommit` they saw. */
   merge: (target: GitHubTarget, number: number, method: MergeMethod, reviewedCommit: string) =>
     invoke<void>("github_merge", { target, number, method, reviewedCommit }),

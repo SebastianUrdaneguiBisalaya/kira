@@ -48,7 +48,50 @@ impl MergeMethod {
     }
 }
 
+/// What a new pull request says.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct NewPullRequest {
+    /// Branch with the changes. It must already be pushed.
+    pub head: String,
+    /// Branch the changes would be merged into.
+    pub base: String,
+    /// Title.
+    pub title: String,
+    /// Markdown description.
+    pub body: String,
+    /// Open it as not ready for review.
+    pub draft: bool,
+}
+
 impl GitHub {
+    /// Opens a pull request and returns its number.
+    ///
+    /// Nothing is pushed: `gh` is told which branch to use, so a branch that
+    /// is not on GitHub yet fails instead of publishing code by surprise.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::EmptyText`] for an empty title,
+    /// [`Error::InvalidBranchName`] for an empty branch or one that would read
+    /// as an option. Otherwise fails if `gh` is missing or signed out, or
+    /// GitHub rejects it (unpushed branch, no changes, one already open).
+    pub async fn create_pull_request(&self, new: &NewPullRequest) -> Result<u64> {
+        let title = format!("--title={}", required(&new.title)?);
+        let head = format!("--head={}", branch(&new.head)?);
+        let base = format!("--base={}", branch(&new.base)?);
+        let mut args = vec!["pr", "create", &title, &head, &base, "--body-file=-"];
+        if new.draft {
+            args.push("--draft");
+        }
+        let url = self.act(args, Some(&new.body)).await?;
+        // `gh` prints the address of the new pull request.
+        url.rsplit('/')
+            .next()
+            .and_then(|number| number.parse().ok())
+            .ok_or_else(|| Error::Response(url.clone()))
+    }
+
     /// Opens a new issue and returns its number.
     ///
     /// # Errors
@@ -170,6 +213,15 @@ impl GitHub {
             run = run.input(input.as_bytes().to_vec());
         }
         Ok(self.execute(run).await?.line())
+    }
+}
+
+/// A branch name `gh` cannot mistake for an option.
+fn branch(name: &str) -> Result<&str> {
+    if name.is_empty() || name.starts_with('-') {
+        Err(Error::InvalidBranchName(name.to_owned()))
+    } else {
+        Ok(name)
     }
 }
 
