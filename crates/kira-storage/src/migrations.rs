@@ -1,0 +1,78 @@
+//! Schema versions. The version is kept in SQLite's `user_version`.
+//!
+//! Released migrations are never edited; add a new one instead.
+
+use rusqlite::Connection;
+
+use crate::{Error, Result};
+
+const MIGRATIONS: &[&str] = &[
+    // 1: projects, sessions and messages.
+    "CREATE TABLE projects (
+        id          TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+        name        TEXT NOT NULL,
+        path        TEXT NOT NULL UNIQUE,
+        created_at  INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+    );
+    CREATE TABLE sessions (
+        id              TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+        project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        title           TEXT NOT NULL,
+        provider        TEXT NOT NULL,
+        model           TEXT NOT NULL,
+        permission_mode TEXT NOT NULL,
+        state           TEXT NOT NULL,
+        working_dir     TEXT NOT NULL,
+        resume_token    TEXT,
+        created_at      INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
+        updated_at      INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+    );
+    CREATE INDEX sessions_recent ON sessions(updated_at DESC, id DESC);
+    CREATE INDEX sessions_by_project ON sessions(project_id, updated_at DESC, id DESC);
+    CREATE TABLE messages (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id  TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        role        TEXT NOT NULL,
+        text        TEXT NOT NULL,
+        created_at  INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+    );
+    CREATE INDEX messages_by_session ON messages(session_id, id);",
+];
+
+/// Applies the migrations the database does not have yet, each atomically.
+pub(crate) fn run(connection: &mut Connection) -> Result<()> {
+    let version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    let applied = usize::try_from(version).map_err(|_| Error::NewerDatabase)?;
+    if applied > MIGRATIONS.len() {
+        return Err(Error::NewerDatabase);
+    }
+    for (number, sql) in (version + 1..).zip(&MIGRATIONS[applied..]) {
+        let transaction = connection.transaction()?;
+        transaction.execute_batch(sql)?;
+        transaction.pragma_update(None, "user_version", number)?;
+        transaction.commit()?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn running_twice_changes_nothing() {
+        let mut connection = Connection::open_in_memory().expect("opens");
+        run(&mut connection).expect("migrates");
+        run(&mut connection).expect("is already up to date");
+    }
+
+    #[test]
+    fn refuses_a_database_from_the_future() {
+        let mut connection = Connection::open_in_memory().expect("opens");
+        connection
+            .pragma_update(None, "user_version", 999)
+            .expect("sets version");
+
+        assert!(matches!(run(&mut connection), Err(Error::NewerDatabase)));
+    }
+}

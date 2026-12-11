@@ -1,0 +1,179 @@
+//! Conversation history.
+
+use kira_core::{Message, Role, SessionId};
+use rusqlite::{Row, params};
+use serde::{Deserialize, Serialize};
+
+use crate::{Error, MAX_PAGE, Result, Storage};
+
+/// A message as saved.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredMessage {
+    /// Increases with time, so it also pages through history.
+    pub id: i64,
+    /// Author and text.
+    pub message: Message,
+    /// Milliseconds since the Unix epoch.
+    pub created_at: i64,
+}
+
+fn from_row(row: &Row<'_>) -> rusqlite::Result<StoredMessage> {
+    let role = match row.get::<_, String>("role")?.as_str() {
+        "user" => Role::User,
+        _ => Role::Assistant,
+    };
+    Ok(StoredMessage {
+        id: row.get("id")?,
+        message: Message {
+            role,
+            text: row.get("text")?,
+        },
+        created_at: row.get("created_at")?,
+    })
+}
+
+impl Storage {
+    /// Saves a message and marks the session as recently active.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] if there is no such session.
+    pub async fn append_message(
+        &self,
+        session: SessionId,
+        message: Message,
+    ) -> Result<StoredMessage> {
+        self.run(move |connection| {
+            let transaction = connection.transaction()?;
+            let touched = transaction.execute(
+                "UPDATE sessions SET updated_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
+                 WHERE id = ?1",
+                [session.as_str()],
+            )?;
+            if touched == 0 {
+                return Err(Error::NotFound);
+            }
+            let role = match message.role {
+                Role::User => "user",
+                Role::Assistant => "assistant",
+            };
+            let stored = transaction.query_row(
+                "INSERT INTO messages (session_id, role, text) VALUES (?1, ?2, ?3) RETURNING *",
+                params![session.as_str(), role, message.text],
+                from_row,
+            )?;
+            transaction.commit()?;
+            Ok(stored)
+        })
+        .await
+    }
+
+    /// The latest `limit` messages before `before`, oldest first. Pass the id
+    /// of the first one to load the previous page.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be read.
+    pub async fn messages(
+        &self,
+        session: SessionId,
+        before: Option<i64>,
+        limit: u32,
+    ) -> Result<Vec<StoredMessage>> {
+        self.run(move |connection| {
+            let mut statement = connection.prepare_cached(
+                "SELECT * FROM messages
+                 WHERE session_id = ?1 AND id < ?2
+                 ORDER BY id DESC
+                 LIMIT ?3",
+            )?;
+            let mut messages = statement
+                .query_map(
+                    params![
+                        session.as_str(),
+                        before.unwrap_or(i64::MAX),
+                        limit.clamp(1, MAX_PAGE)
+                    ],
+                    from_row,
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            messages.reverse();
+            Ok(messages)
+        })
+        .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use kira_core::{ModelId, PermissionMode, ProviderId};
+
+    use super::*;
+    use crate::NewSession;
+
+    #[tokio::test]
+    async fn pages_history_backwards_in_reading_order() {
+        let storage = Storage::open_in_memory().await.expect("opens");
+        let project = storage
+            .add_project("code".into(), "/code".into())
+            .await
+            .expect("project");
+        let session = storage
+            .create_session(NewSession {
+                project_id: project.id,
+                title: "t".into(),
+                provider: ProviderId::new("fake"),
+                model: ModelId::new("fake-model"),
+                permission_mode: PermissionMode::Ask,
+                working_dir: "/code".into(),
+            })
+            .await
+            .expect("session")
+            .id;
+        for text in ["one", "two", "it's \"three\"; DROP TABLE messages"] {
+            let message = Message {
+                role: Role::User,
+                text: text.to_owned(),
+            };
+            storage
+                .append_message(session.clone(), message)
+                .await
+                .expect("saves");
+        }
+
+        let latest = storage
+            .messages(session.clone(), None, 2)
+            .await
+            .expect("reads");
+        let older = storage
+            .messages(session, Some(latest[0].id), 2)
+            .await
+            .expect("reads");
+
+        let texts = |page: &[StoredMessage]| -> Vec<String> {
+            page.iter().map(|m| m.message.text.clone()).collect()
+        };
+        assert_eq!(
+            texts(&latest),
+            ["two", "it's \"three\"; DROP TABLE messages"]
+        );
+        assert_eq!(texts(&older), ["one"]);
+    }
+
+    #[tokio::test]
+    async fn refuses_messages_for_a_missing_session() {
+        let storage = Storage::open_in_memory().await.expect("opens");
+        let message = Message {
+            role: Role::User,
+            text: "hello".into(),
+        };
+
+        assert!(matches!(
+            storage
+                .append_message(SessionId::new("missing"), message)
+                .await,
+            Err(Error::NotFound)
+        ));
+    }
+}
