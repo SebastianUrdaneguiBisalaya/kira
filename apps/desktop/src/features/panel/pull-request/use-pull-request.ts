@@ -6,15 +6,16 @@ import type { PullRequestDetail } from "@kira/ipc";
 import { useLive } from "../../sessions/live";
 
 /**
- * The pull request of the session's branch with its text, comments and checks; `null` when the
- * branch has none or GitHub cannot be reached. It is read again after the branch is pushed.
+ * The pull request of the session's branch with its text, comments and checks. `null` means the
+ * branch has none; `undefined` means not known yet, or GitHub cannot be reached. It is read again
+ * after the branch is pushed.
  */
 export function usePullRequest(dir: string, branch: string | null) {
-  const [detail, setDetail] = useState<PullRequestDetail | null>(null);
+  const [detail, setDetail] = useState<PullRequestDetail | null | undefined>(undefined);
 
   const read = useCallback(async () => {
     if (!branch) {
-      return null;
+      return undefined;
     }
     const target = { kind: "folder", path: dir } as const;
     try {
@@ -23,7 +24,7 @@ export function usePullRequest(dir: string, branch: string | null) {
     } catch (error) {
       // Not on GitHub, signed out or offline: there is simply nothing to show.
       console.error(error);
-      return null;
+      return undefined;
     }
   }, [dir, branch]);
 
