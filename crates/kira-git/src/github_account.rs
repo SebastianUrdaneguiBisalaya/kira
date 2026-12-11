@@ -206,7 +206,7 @@ struct Answer<T> {
 #[derive(Clone, Debug)]
 pub struct GitHubAccount {
     /// Runs in a neutral folder, tied to no repository.
-    github: GitHub,
+    pub(crate) github: GitHub,
 }
 
 impl Default for GitHubAccount {
@@ -275,7 +275,7 @@ impl GitHubAccount {
                  orderBy: {{field: PUSHED_AT, direction: DESC}}) {{ \
                  nodes {{ {REPOSITORY_FIELDS} }} pageInfo {{ hasNextPage endCursor }} }} }} }}"
             );
-            let data: Data = self.github.graphql(&query, &[], first, after).await?;
+            let data: Data = self.github.graphql(&query, &[], Some(first), after).await?;
             return Ok(data.viewer.repositories.into());
         }
 
@@ -294,7 +294,7 @@ impl GitHubAccount {
         let variables = [("search", search.as_str())];
         let data: Data = self
             .github
-            .graphql(&query, &variables, first, after)
+            .graphql(&query, &variables, Some(first), after)
             .await?;
         Ok(data.search.into())
     }
@@ -312,7 +312,10 @@ impl GitHubAccount {
         }
         let query = "query($first: Int!) { viewer { login organizations(first: $first) { \
                      nodes { login } } } }";
-        let data: Data = self.github.graphql(query, &[], MAX_PER_PAGE, None).await?;
+        let data: Data = self
+            .github
+            .graphql(query, &[], Some(MAX_PER_PAGE), None)
+            .await?;
         let mut scope = format!("user:{}", data.viewer.login);
         for organization in data.viewer.organizations.nodes {
             scope.push_str(" org:");
@@ -388,7 +391,7 @@ impl GitHub {
                      pageInfo { hasNextPage endCursor } } } } } } }";
         let variables = [("owner", owner), ("name", name)];
         let first = page_size(limit).min(MAX_PER_PAGE);
-        let data: Data = self.graphql(query, &variables, first, after).await?;
+        let data: Data = self.graphql(query, &variables, Some(first), after).await?;
         Ok(match data.repository.default_branch_ref {
             Some(branch) => branch.target.history.into(),
             // No commits yet.
@@ -399,12 +402,13 @@ impl GitHub {
         })
     }
 
-    /// Runs a query with `$first`, `$after` and the given text variables.
-    async fn graphql<T: DeserializeOwned>(
+    /// Runs a query with the given text variables, and `$first` and `$after`
+    /// when given.
+    pub(crate) async fn graphql<T: DeserializeOwned>(
         &self,
         query: &str,
         variables: &[(&str, &str)],
-        first: u32,
+        first: Option<u32>,
         after: Option<&str>,
     ) -> Result<T> {
         let mut fields = vec![format!("query={query}")];
@@ -414,9 +418,13 @@ impl GitHub {
                 .map(|(name, value)| format!("{name}={value}")),
         );
         fields.extend(after.map(|after| format!("after={after}")));
-        let first = format!("first={first}");
-        // `-f` sends text as it is; `-F` would read `@file` values.
-        let mut args = vec!["api", "graphql", "-F", &first];
+        let first = first.map(|first| format!("first={first}"));
+        let mut args = vec!["api", "graphql"];
+        // `-F` types the number; `-f` sends text as it is, while `-F` would
+        // read `@file` values.
+        if let Some(first) = &first {
+            args.extend(["-F", first.as_str()]);
+        }
         for field in &fields {
             args.extend(["-f", field]);
         }

@@ -688,6 +688,45 @@ date: string,
  */
 url: string, };
 
+export type Profile = { 
+/**
+ * Their account name.
+ */
+login: string, 
+/**
+ * Their display name, if they set one.
+ */
+name: string | null, 
+/**
+ * Their description, if they wrote one.
+ */
+bio: string | null, };
+
+export type Contributions = { 
+/**
+ * Over the whole year.
+ */
+total: number, 
+/**
+ * Every day of the year, oldest first.
+ */
+days: Array<ContributionDay>, };
+
+export type ContributionDay = { 
+/**
+ * `YYYY-MM-DD`.
+ */
+date: string, 
+/**
+ * Commits, issues, pull requests and reviews that day.
+ */
+count: number, 
+/**
+ * From 0 (none) to 4 (most), relative to the user's own year, as GitHub
+ * shades it.
+ */
+level: number, };
+
 export type Filter = "open" | "closed" | "all";
 
 export type ItemState = "open" | "closed" | "merged";

@@ -166,3 +166,80 @@ fn rejects_names_that_are_not_owner_and_name() {
         ));
     }
 }
+
+#[tokio::test]
+async fn reads_the_profile() {
+    let script = r#"echo '{"data":{"viewer":{"login":"octo","name":"","bio":"Builds things"}}}'"#;
+    let fake = Fake::new("profile", script);
+
+    let profile = fake.account().profile().await.expect("reads");
+
+    assert_eq!(profile.login, "octo");
+    assert_eq!(profile.name, None);
+    assert_eq!(profile.bio.as_deref(), Some("Builds things"));
+    assert!(
+        fake.args().contains("api graphql -f query="),
+        "{}",
+        fake.args()
+    );
+}
+
+#[tokio::test]
+async fn reads_a_year_of_contributions_in_one_query() {
+    let script = r#"echo '{"data":{"viewer":{"contributionsCollection":{"contributionCalendar":{"totalContributions":5,"weeks":[{"contributionDays":[{"date":"2025-12-07","contributionCount":0,"contributionLevel":"NONE"},{"date":"2025-12-08","contributionCount":4,"contributionLevel":"FOURTH_QUARTILE"}]},{"contributionDays":[{"date":"2025-12-14","contributionCount":1,"contributionLevel":"FIRST_QUARTILE"}]}]}}}}}'"#;
+    let fake = Fake::new("contributions", script);
+
+    let contributions = fake.account().contributions().await.expect("reads");
+
+    assert_eq!(contributions.total, 5);
+    let days: Vec<_> = contributions
+        .days
+        .iter()
+        .map(|day| (day.date.as_str(), day.count, day.level))
+        .collect();
+    assert_eq!(
+        days,
+        [
+            ("2025-12-07", 0, 0),
+            ("2025-12-08", 4, 4),
+            ("2025-12-14", 1, 1)
+        ]
+    );
+    assert_eq!(fake.args().lines().count(), 1);
+}
+
+#[tokio::test]
+async fn downloads_the_profile_picture_through_gh() {
+    let script = r#"
+case "$*" in
+  "api graphql"*) echo '{"data":{"viewer":{"avatarUrl":"https://avatars.githubusercontent.com/u/1?s=256"}}}' ;;
+  "api https://avatars.githubusercontent.com/u/1?s=256") printf 'PNGDATA' ;;
+esac
+"#;
+    let fake = Fake::new("avatar", script);
+
+    let bytes = fake.account().avatar().await.expect("downloads");
+
+    assert_eq!(bytes, b"PNGDATA");
+}
+
+#[tokio::test]
+async fn refuses_a_picture_from_anywhere_else() {
+    let script = r#"echo '{"data":{"viewer":{"avatarUrl":"https://example.com/me.png"}}}'"#;
+    let fake = Fake::new("avatar-elsewhere", script);
+
+    let refused = fake.account().avatar().await;
+
+    assert!(matches!(refused, Err(Error::Response(_))));
+    assert_eq!(fake.args().lines().count(), 1);
+}
+
+#[tokio::test]
+async fn needs_a_signed_in_gh() {
+    let fake = Fake::new("profile-signed-out", "exit 4");
+
+    assert!(matches!(
+        fake.account().profile().await,
+        Err(Error::NotSignedIn)
+    ));
+}
