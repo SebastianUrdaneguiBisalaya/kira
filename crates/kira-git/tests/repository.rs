@@ -1,0 +1,332 @@
+//! Git operations against temporary repositories.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::atomic::{AtomicU32, Ordering},
+};
+
+use kira_git::{ChangeKind, Error, FileChange, Removal, Repository, Selection};
+
+/// A throwaway folder holding a repository, deleted on drop.
+struct Temp {
+    base: PathBuf,
+}
+
+impl Temp {
+    /// A repository with no commits.
+    fn empty() -> Self {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        let base = std::env::temp_dir().join(format!("kira-git-{}-{number}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("repo")).expect("folder");
+        let temp = Self { base };
+        temp.git(&["init", "--quiet", "--initial-branch=main"]);
+        temp.git(&["config", "user.name", "Test"]);
+        temp.git(&["config", "user.email", "test@example.com"]);
+        temp.git(&["config", "commit.gpgsign", "false"]);
+        temp.git(&["config", "core.hooksPath", "hooks-disabled"]);
+        temp
+    }
+
+    /// A repository with `a.txt` committed.
+    fn new() -> Self {
+        let temp = Self::empty();
+        temp.write("a.txt", "one\ntwo\n");
+        temp.git(&["add", "--all"]);
+        temp.git(&["commit", "--quiet", "--message=first"]);
+        temp
+    }
+
+    fn root(&self) -> PathBuf {
+        self.base.join("repo")
+    }
+
+    fn write(&self, path: &str, contents: &str) {
+        fs::write(self.root().join(path), contents).expect("write");
+    }
+
+    fn git(&self, args: &[&str]) {
+        git_in(&self.root(), args);
+    }
+
+    async fn open(&self) -> Repository {
+        Repository::open(&self.root()).await.expect("opens")
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.base);
+    }
+}
+
+fn git_in(dir: &Path, args: &[&str]) {
+    let status = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .status()
+        .expect("git runs");
+    assert!(status.success(), "git {args:?}");
+}
+
+async fn changes(repository: &Repository) -> Vec<FileChange> {
+    repository.status().await.expect("status").changes
+}
+
+fn find<'a>(changes: &'a [FileChange], path: &str) -> &'a FileChange {
+    changes
+        .iter()
+        .find(|change| change.path == path)
+        .unwrap_or_else(|| panic!("{path} in {changes:?}"))
+}
+
+#[tokio::test]
+async fn reports_the_branch_and_line_counts() {
+    let temp = Temp::new();
+    temp.write("a.txt", "one\nchanged\nthree\n");
+    temp.write("new file.txt", "x\ny");
+    let repository = temp.open().await;
+
+    let status = repository.status().await.expect("status");
+
+    assert_eq!(status.branch.as_deref(), Some("main"));
+    let modified = find(&status.changes, "a.txt");
+    assert_eq!(modified.kind, ChangeKind::Modified);
+    assert_eq!((modified.added, modified.removed), (Some(2), Some(1)));
+    let new = find(&status.changes, "new file.txt");
+    assert_eq!(new.kind, ChangeKind::Untracked);
+    assert_eq!((new.added, new.removed), (Some(2), Some(0)));
+}
+
+#[tokio::test]
+async fn reports_renames_and_deletions() {
+    let temp = Temp::new();
+    temp.write("b.txt", "bee\n");
+    temp.git(&["add", "--all"]);
+    temp.git(&["commit", "--quiet", "--message=second"]);
+    temp.git(&["mv", "a.txt", "moved.txt"]);
+    fs::remove_file(temp.root().join("b.txt")).expect("remove");
+
+    let changes = changes(&temp.open().await).await;
+
+    let moved = find(&changes, "moved.txt");
+    assert_eq!(moved.kind, ChangeKind::Renamed);
+    assert_eq!(moved.old_path.as_deref(), Some("a.txt"));
+    assert_eq!(find(&changes, "b.txt").kind, ChangeKind::Deleted);
+}
+
+#[tokio::test]
+async fn diffs_tracked_and_new_files() {
+    let temp = Temp::new();
+    temp.write("a.txt", "one\nchanged\n");
+    temp.write("new.txt", "fresh\n");
+    let repository = temp.open().await;
+    let changes = changes(&repository).await;
+
+    let tracked = repository
+        .diff(find(&changes, "a.txt"))
+        .await
+        .expect("diff");
+    let new = repository
+        .diff(find(&changes, "new.txt"))
+        .await
+        .expect("diff");
+
+    assert!(tracked.text.contains("-two\n+changed"), "{}", tracked.text);
+    assert!(new.text.contains("+fresh"), "{}", new.text);
+}
+
+#[tokio::test]
+async fn refuses_paths_outside_the_repository() {
+    let temp = Temp::new();
+    let repository = temp.open().await;
+    for path in ["../secret", "/etc/hosts", ""] {
+        let change = FileChange {
+            path: path.into(),
+            old_path: None,
+            kind: ChangeKind::Untracked,
+            added: None,
+            removed: None,
+        };
+        assert!(matches!(
+            repository.diff(&change).await,
+            Err(Error::InvalidPath(_))
+        ));
+    }
+}
+
+#[tokio::test]
+async fn commits_only_the_selected_files() {
+    let temp = Temp::new();
+    temp.write("staged.txt", "not selected\n");
+    temp.git(&["add", "staged.txt"]);
+    temp.write("[1].txt", "selected\n");
+    fs::remove_file(temp.root().join("a.txt")).expect("remove");
+    let repository = temp.open().await;
+
+    let files = Selection::Files(vec!["[1].txt".into(), "a.txt".into()]);
+    repository.commit("pick", &files).await.expect("commits");
+
+    let left = changes(&repository).await;
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert_eq!(left[0].path, "staged.txt");
+}
+
+#[tokio::test]
+async fn commits_a_rename_and_an_already_staged_deletion() {
+    let temp = Temp::new();
+    temp.git(&["mv", "a.txt", "moved.txt"]);
+    let repository = temp.open().await;
+
+    let files = Selection::Files(vec!["a.txt".into(), "moved.txt".into()]);
+    repository.commit("move", &files).await.expect("commits");
+
+    assert!(changes(&repository).await.is_empty());
+}
+
+#[tokio::test]
+async fn commits_everything_even_the_first_time() {
+    let temp = Temp::empty();
+    temp.write("a.txt", "one\n");
+    let repository = temp.open().await;
+    assert_eq!(changes(&repository).await.len(), 1);
+
+    let id = repository
+        .commit("first", &Selection::All)
+        .await
+        .expect("commits");
+
+    assert!(!id.is_empty());
+    assert!(changes(&repository).await.is_empty());
+}
+
+#[tokio::test]
+async fn an_empty_selection_commits_nothing() {
+    let temp = Temp::new();
+    temp.write("a.txt", "changed\n");
+    temp.git(&["add", "--all"]);
+    let repository = temp.open().await;
+
+    let result = repository.commit("no", &Selection::Files(Vec::new())).await;
+
+    assert!(matches!(result, Err(Error::NothingToCommit)));
+    assert_eq!(changes(&repository).await.len(), 1);
+}
+
+#[tokio::test]
+async fn creates_branches_keeping_changes() {
+    let temp = Temp::new();
+    temp.write("a.txt", "changed\n");
+    let repository = temp.open().await;
+
+    repository.create_branch("feat/x").await.expect("creates");
+
+    let status = repository.status().await.expect("status");
+    assert_eq!(status.branch.as_deref(), Some("feat/x"));
+    assert_eq!(status.changes.len(), 1);
+    let branches = repository.branches().await.expect("branches");
+    assert_eq!(branches.len(), 2);
+    assert!(branches.iter().any(|b| b.name == "feat/x" && b.current));
+    for bad in ["-f", "a b", "x..y", ""] {
+        assert!(matches!(
+            repository.create_branch(bad).await,
+            Err(Error::InvalidBranchName(_))
+        ));
+    }
+}
+
+#[tokio::test]
+async fn creates_lists_and_removes_worktrees() {
+    let temp = Temp::new();
+    let repository = temp.open().await;
+    let path = temp.base.join("tree");
+
+    let tree = repository
+        .add_worktree(&path, "task")
+        .await
+        .expect("creates");
+    let listed = repository.worktrees().await.expect("lists");
+
+    assert_eq!(listed.len(), 2);
+    assert!(listed[0].main);
+    assert_eq!(listed[1].branch.as_deref(), Some("task"));
+    assert!(tree.root().join("a.txt").exists());
+
+    repository
+        .remove_worktree(&path, Removal::Safe)
+        .await
+        .expect("removes");
+    assert!(!path.exists());
+    // The branch stays.
+    assert_eq!(repository.branches().await.expect("branches").len(), 2);
+}
+
+#[tokio::test]
+async fn keeps_a_worktree_with_uncommitted_work_until_confirmed() {
+    let temp = Temp::new();
+    // Even if the user hides untracked files from `git status`.
+    temp.git(&["config", "status.showUntrackedFiles", "no"]);
+    let repository = temp.open().await;
+    let path = temp.base.join("tree");
+    repository
+        .add_worktree(&path, "task")
+        .await
+        .expect("creates");
+    fs::write(path.join("unsaved.txt"), "work").expect("write");
+
+    let refused = repository.remove_worktree(&path, Removal::Safe).await;
+
+    assert!(matches!(refused, Err(Error::UncommittedChanges)));
+    assert!(path.join("unsaved.txt").exists());
+    repository
+        .remove_worktree(&path, Removal::DiscardChanges)
+        .await
+        .expect("removes");
+    assert!(!path.exists());
+}
+
+#[tokio::test]
+async fn keeps_a_worktree_with_commits_on_no_branch() {
+    let temp = Temp::new();
+    let repository = temp.open().await;
+    let path = temp.base.join("tree");
+    repository
+        .add_worktree(&path, "task")
+        .await
+        .expect("creates");
+    git_in(&path, &["switch", "--quiet", "--detach"]);
+    git_in(
+        &path,
+        &["commit", "--quiet", "--allow-empty", "-m", "loose"],
+    );
+
+    let refused = repository.remove_worktree(&path, Removal::Safe).await;
+
+    assert!(matches!(refused, Err(Error::UnreferencedCommits)));
+    assert!(path.exists());
+}
+
+#[tokio::test]
+async fn never_removes_the_main_folder_or_a_stranger() {
+    let temp = Temp::new();
+    let repository = temp.open().await;
+    for path in [temp.root(), temp.base.clone()] {
+        let result = repository
+            .remove_worktree(&path, Removal::DiscardChanges)
+            .await;
+        assert!(matches!(result, Err(Error::UnknownWorktree(_))));
+    }
+    assert!(temp.root().join("a.txt").exists());
+}
+
+#[tokio::test]
+async fn rejects_a_folder_without_git() {
+    let temp = Temp::new();
+    assert!(matches!(
+        Repository::open(&temp.base).await,
+        Err(Error::NotARepository(_))
+    ));
+}

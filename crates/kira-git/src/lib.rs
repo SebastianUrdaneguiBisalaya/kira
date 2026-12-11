@@ -1,0 +1,72 @@
+//! Git through the `git` the user has installed.
+//!
+//! Nothing here discards work: removing a worktree that holds changes needs an
+//! explicit confirmation, and there is no reset, clean, forced push or merge.
+
+#![warn(missing_docs)]
+
+mod branch;
+mod commit;
+mod diff;
+mod error;
+mod run;
+mod status;
+mod worktree;
+
+use std::path::{Component, Path, PathBuf};
+
+pub use branch::Branch;
+pub use commit::Selection;
+pub use diff::Diff;
+pub use error::{Error, Result};
+pub use status::{ChangeKind, FileChange, Status};
+pub use worktree::{Removal, Worktree};
+
+use crate::run::Git;
+
+/// A working tree: the project folder or one of its worktrees.
+#[derive(Clone, Debug)]
+pub struct Repository {
+    root: PathBuf,
+}
+
+impl Repository {
+    /// Opens the working tree that contains `dir`.
+    ///
+    /// # Errors
+    ///
+    /// Fails if git is not installed or `dir` is not inside a working tree.
+    pub async fn open(dir: &Path) -> Result<Self> {
+        let output = Git::new(dir, ["rev-parse", "--show-toplevel"])
+            .output()
+            .await?;
+        if !output.success {
+            return Err(Error::NotARepository(dir.to_path_buf()));
+        }
+        Ok(Self {
+            root: PathBuf::from(output.line()),
+        })
+    }
+
+    /// Top folder of the working tree.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Whether there is at least one commit.
+    async fn has_commits(&self) -> Result<bool> {
+        let args = ["rev-parse", "--verify", "--quiet", "HEAD"];
+        Ok(Git::new(&self.root, args).output().await?.success)
+    }
+}
+
+/// Rejects paths that could point outside the working tree.
+fn check_path(path: &str) -> Result<()> {
+    let inside = Path::new(path)
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)));
+    if path.is_empty() || !inside {
+        return Err(Error::InvalidPath(path.to_owned()));
+    }
+    Ok(())
+}
