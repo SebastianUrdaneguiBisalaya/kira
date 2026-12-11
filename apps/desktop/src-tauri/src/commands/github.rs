@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use kira_core::Page;
 use kira_git::{
     CommitSummary, Contributions, Filter, GitHub, GitHubAccount, Issue, IssueDetail, ItemKind, Log,
-    MergeMethod, NewRepository, Profile, PullRequest, PullRequestDetail, RemoteRepository,
-    Repository, Rerun, RunDetail, Visibility, WorkflowRun,
+    MergeMethod, NewPullRequest, NewRepository, Profile, PullRequest, PullRequestDetail,
+    RemoteRepository, Repository, Rerun, RunDetail, Visibility, WorkflowRun,
 };
 use kira_storage::Project;
 use serde::Deserialize;
@@ -235,6 +235,19 @@ pub(super) async fn github_pull_request_of_branch(
 ) -> CommandResult<Option<PullRequest>> {
     with_github(&state, target, async |github| {
         github.pull_request_of_branch(&branch).await
+    })
+    .await
+}
+
+/// Opens a pull request for a branch that is already pushed.
+#[tauri::command]
+pub(super) async fn github_create_pull_request(
+    state: State<'_, AppState>,
+    target: GitHubTarget,
+    new: NewPullRequest,
+) -> CommandResult<u64> {
+    with_github(&state, target, async |github| {
+        github.create_pull_request(&new).await
     })
     .await
 }

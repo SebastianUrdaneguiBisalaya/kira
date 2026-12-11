@@ -99,6 +99,7 @@ fn generate() -> String {
         kira_git::Check,
         kira_git::CheckResult,
         kira_git::MergeMethod,
+        kira_git::NewPullRequest,
         kira_git::RunState,
         kira_git::WorkflowRun,
         kira_git::RunDetail,

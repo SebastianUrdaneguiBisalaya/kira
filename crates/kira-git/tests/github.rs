@@ -5,7 +5,8 @@
 use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, process::Command};
 
 use kira_git::{
-    Error, Filter, GitHub, ItemKind, MergeMethod, Repository, Rerun, RunState, Visibility,
+    Error, Filter, GitHub, ItemKind, MergeMethod, NewPullRequest, Repository, Rerun, RunState,
+    Visibility,
 };
 
 /// A repository next to a shell script standing in for `gh`.
@@ -199,6 +200,85 @@ async fn creates_and_changes_issues() {
         ]
     );
     assert_eq!(read(&fake, "input.txt"), "description\nlooks good");
+}
+
+fn new_pull_request(head: &str, draft: bool) -> NewPullRequest {
+    NewPullRequest {
+        head: head.to_owned(),
+        base: "main".to_owned(),
+        title: "feat: x".to_owned(),
+        body: "text\n".to_owned(),
+        draft,
+    }
+}
+
+#[tokio::test]
+async fn creates_a_pull_request_for_a_branch() {
+    let script = format!(
+        "{RECORDS}\ncase \"$*\" in \"pr create\"*) echo https://github.com/o/r/pull/9 ;; esac"
+    );
+    let fake = Fake::new("create-pr", &script);
+    let github = fake.github().await;
+
+    let number = github
+        .create_pull_request(&new_pull_request("feat/x", false))
+        .await
+        .expect("creates");
+    github
+        .create_pull_request(&new_pull_request("feat/y", true))
+        .await
+        .expect("creates");
+
+    assert_eq!(number, 9);
+    assert_eq!(
+        read(&fake, "args.txt").lines().collect::<Vec<_>>(),
+        [
+            "pr create --title=feat: x --head=feat/x --base=main --body-file=-",
+            "pr create --title=feat: x --head=feat/y --base=main --body-file=- --draft",
+        ]
+    );
+    assert_eq!(read(&fake, "input.txt"), "text\ntext\n");
+}
+
+#[tokio::test]
+async fn does_not_create_a_pull_request_from_bad_input() {
+    let fake = Fake::new("bad-pr", RECORDS);
+    let github = fake.github().await;
+
+    for head in ["", "--web"] {
+        assert!(matches!(
+            github
+                .create_pull_request(&new_pull_request(head, false))
+                .await,
+            Err(Error::InvalidBranchName(_))
+        ));
+    }
+    let untitled = NewPullRequest {
+        title: " ".to_owned(),
+        ..new_pull_request("feat/x", false)
+    };
+    assert!(matches!(
+        github.create_pull_request(&untitled).await,
+        Err(Error::EmptyText)
+    ));
+    assert_eq!(read(&fake, "args.txt"), "");
+}
+
+#[tokio::test]
+async fn explains_an_unpushed_branch() {
+    let fake = Fake::new(
+        "unpushed",
+        "echo 'Head sha can'\"'\"'t be blank, Head ref must be a branch' >&2; exit 1",
+    );
+
+    let error = fake
+        .github()
+        .await
+        .create_pull_request(&new_pull_request("feat/local", false))
+        .await
+        .expect_err("refused");
+
+    assert!(error.to_string().contains("Head ref must be a branch"));
 }
 
 #[tokio::test]

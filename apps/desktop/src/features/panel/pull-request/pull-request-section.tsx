@@ -11,6 +11,7 @@ import { useText } from "../../preferences/store";
 import { useLive } from "../../sessions/live";
 import { PanelSection } from "../section";
 import { CommentForm } from "./comment-form";
+import { CreateForm } from "./create-form";
 import { MergeDialog } from "./merge-dialog";
 import { usePullRequest } from "./use-pull-request";
 
@@ -52,8 +53,15 @@ function Body({ dir, branch }: { dir: string; branch: string }) {
     [detail, target, reload],
   );
 
-  if (!detail) {
+  if (detail === undefined) {
     return null;
+  }
+  if (detail === null) {
+    return (
+      <PanelSection title={t("panel.pr")}>
+        <CreateForm dir={dir} branch={branch} onDone={reload} />
+      </PanelSection>
+    );
   }
   const open = detail.state === "open";
   return (
@@ -134,7 +142,7 @@ function Body({ dir, branch }: { dir: string; branch: string }) {
   );
 }
 
-/** Shown only when the session's branch has a pull request. */
+/** The pull request of the session's branch, or the form to open one when it has none. */
 export function PullRequestSection() {
   const dir = useLive((state) => state.session?.workingDir ?? null);
   const branch = useLive((state) => state.branch);

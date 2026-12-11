@@ -38,7 +38,7 @@ pub use github::{
     PullRequestDetail,
 };
 pub use github_account::{CommitSummary, GitHubAccount, RemoteRepository};
-pub use github_actions::{ItemKind, MergeMethod};
+pub use github_actions::{ItemKind, MergeMethod, NewPullRequest};
 pub use github_news::{FinishedChecks, News, Seen};
 pub use github_profile::{ContributionDay, Contributions, Profile};
 pub use github_runs::{Job, Log, Rerun, RunDetail, RunState, Step, WorkflowRun};
