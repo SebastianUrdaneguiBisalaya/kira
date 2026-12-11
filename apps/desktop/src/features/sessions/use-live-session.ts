@@ -1,9 +1,9 @@
 import { useEffect } from "react";
 
-import { git, projects, sessions } from "@kira/ipc";
+import { projects, sessions } from "@kira/ipc";
 
 import { useChat } from "../chat/store";
-import { useLive } from "./live";
+import { noStatus, refreshStatus, useLive } from "./live";
 import { useSelectedSession } from "./navigation";
 import { useSessions } from "./store";
 import { useSession } from "./use-session";
@@ -45,22 +45,11 @@ export function useLiveSession() {
   // The agent can switch branch with a command, so read again after what it did.
   useEffect(() => {
     if (!selected || !workingDir) {
-      useLive.setState({ branch: null, changes: [], truncated: false });
+      useLive.setState(noStatus);
       return;
     }
-    let current = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const read = () =>
-      git.status(workingDir).then(
-        (status) =>
-          current &&
-          useLive.setState({
-            branch: status.branch,
-            changes: status.changes,
-            truncated: status.truncated,
-          }),
-        () => current && useLive.setState({ branch: null, changes: [], truncated: false }),
-      );
+    const read = () => refreshStatus(workingDir);
     void read();
     const unsubscribe = useChat.subscribe((state, previous) => {
       const now = state.chats[selected];
@@ -71,7 +60,6 @@ export function useLiveSession() {
       }
     });
     return () => {
-      current = false;
       clearTimeout(timer);
       unsubscribe();
     };

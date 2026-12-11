@@ -1,4 +1,5 @@
 import { ChangesSection } from "./changes-section";
+import { GitSection } from "./git-section";
 import { SubagentsSection } from "./subagents-section";
 import { WorkspaceSection } from "./workspace-section";
 
@@ -9,6 +10,7 @@ export function RightPanel() {
       <WorkspaceSection />
       <SubagentsSection />
       <ChangesSection />
+      <GitSection />
     </>
   );
 }
