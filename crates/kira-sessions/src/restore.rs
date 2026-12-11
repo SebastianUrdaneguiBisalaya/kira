@@ -96,12 +96,21 @@ impl SessionManager {
         Ok(())
     }
 
-    /// Deletes a session's snapshots from git.
-    pub(crate) async fn delete_restore_points(&self, id: &SessionId) -> Result<()> {
+    /// Deletes a session's snapshots from git. `known` is where they
+    /// live when the session's folder was removed; otherwise its own folder is used.
+    pub(crate) async fn delete_restore_points(
+        &self,
+        id: &SessionId,
+        known: Option<Repository>,
+    ) -> Result<()> {
         let record = self.shared.storage.session(id.clone()).await?;
         // The folder may be gone; that must not keep the session from being
         // deleted.
-        if let Ok(Some(repository)) = repository(&record.working_dir).await {
+        let repository = match known {
+            Some(repository) => Some(repository),
+            None => repository(&record.working_dir).await.ok().flatten(),
+        };
+        if let Some(repository) = repository {
             let points = self.shared.storage.restore_points(id.clone()).await?;
             let commits: Vec<_> = points.into_iter().map(|point| point.commit).collect();
             forget(&repository, id, &commits).await;

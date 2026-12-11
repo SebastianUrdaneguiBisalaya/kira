@@ -342,9 +342,15 @@ pub(super) async fn set_session_settings(
         .await?)
 }
 
+/// Deletes a session and the worktree it owns. `Removal::DiscardChanges` must only be sent after
+/// the user confirmed that uncommitted work can be lost.
 #[tauri::command]
-pub(super) async fn delete_session(state: State<'_, AppState>, id: SessionId) -> CommandResult<()> {
-    Ok(state.sessions.delete(&id).await?)
+pub(super) async fn delete_session(
+    state: State<'_, AppState>,
+    id: SessionId,
+    removal: Removal,
+) -> CommandResult<()> {
+    Ok(state.sessions.delete(&id, removal).await?)
 }
 
 #[tauri::command]
