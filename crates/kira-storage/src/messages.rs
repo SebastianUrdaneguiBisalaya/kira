@@ -1,10 +1,10 @@
 //! Conversation history.
 
-use kira_core::{Message, Role, SessionId};
+use kira_core::{Message, Page, Role, SessionId, page_size};
 use rusqlite::{Row, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, MAX_PAGE, Result, Storage};
+use crate::{Error, Result, Storage};
 
 /// A message as saved.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,8 +69,8 @@ impl Storage {
         .await
     }
 
-    /// The latest `limit` messages before `before`, oldest first. Pass the id
-    /// of the first one to load the previous page.
+    /// A page of history, oldest first, starting with the latest messages.
+    /// Its cursor, passed as `before`, loads the older ones.
     ///
     /// # Errors
     ///
@@ -80,26 +80,24 @@ impl Storage {
         session: SessionId,
         before: Option<i64>,
         limit: u32,
-    ) -> Result<Vec<StoredMessage>> {
+    ) -> Result<Page<StoredMessage, i64>> {
         self.run(move |connection| {
+            let size = page_size(limit);
             let mut statement = connection.prepare_cached(
                 "SELECT * FROM messages
                  WHERE session_id = ?1 AND id < ?2
                  ORDER BY id DESC
                  LIMIT ?3",
             )?;
-            let mut messages = statement
+            let newest_first = statement
                 .query_map(
-                    params![
-                        session.as_str(),
-                        before.unwrap_or(i64::MAX),
-                        limit.clamp(1, MAX_PAGE)
-                    ],
+                    params![session.as_str(), before.unwrap_or(i64::MAX), size + 1],
                     from_row,
                 )?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
-            messages.reverse();
-            Ok(messages)
+            let mut page = Page::from_overfetch(newest_first, size, |oldest| oldest.id);
+            page.items.reverse();
+            Ok(page)
         })
         .await
     }
@@ -147,7 +145,7 @@ mod tests {
             .await
             .expect("reads");
         let older = storage
-            .messages(session, Some(latest[0].id), 2)
+            .messages(session, latest.next, 2)
             .await
             .expect("reads");
 
@@ -155,10 +153,11 @@ mod tests {
             page.iter().map(|m| m.message.text.clone()).collect()
         };
         assert_eq!(
-            texts(&latest),
+            texts(&latest.items),
             ["two", "it's \"three\"; DROP TABLE messages"]
         );
-        assert_eq!(texts(&older), ["one"]);
+        assert_eq!(texts(&older.items), ["one"]);
+        assert_eq!(older.next, None);
     }
 
     #[tokio::test]

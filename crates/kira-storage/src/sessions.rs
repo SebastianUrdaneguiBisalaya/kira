@@ -2,11 +2,13 @@
 
 use std::path::PathBuf;
 
-use kira_core::{ModelId, PermissionMode, ProviderId, ResumeToken, SessionId, SessionState};
+use kira_core::{
+    ModelId, Page, PermissionMode, ProviderId, ResumeToken, SessionId, SessionState, page_size,
+};
 use rusqlite::{Connection, Row, ToSql, params, types::Type};
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, MAX_PAGE, ProjectId, Result, Storage, projects::path_text};
+use crate::{Error, ProjectId, Result, Storage, projects::path_text};
 
 /// What is needed to create a session.
 #[derive(Clone, Debug)]
@@ -82,7 +84,7 @@ pub struct SessionFilter {
     pub query: Option<String>,
     /// Only sessions after this position.
     pub after: Option<SessionCursor>,
-    /// Page size, at most [`MAX_PAGE`]. Zero means the maximum.
+    /// Page size, at most [`MAX_PAGE`](kira_core::MAX_PAGE). Zero means the maximum.
     pub limit: u32,
 }
 
@@ -213,7 +215,10 @@ impl Storage {
     /// # Errors
     ///
     /// Fails if the database cannot be read.
-    pub async fn sessions(&self, filter: SessionFilter) -> Result<Vec<SessionRecord>> {
+    pub async fn sessions(
+        &self,
+        filter: SessionFilter,
+    ) -> Result<Page<SessionRecord, SessionCursor>> {
         self.run(move |connection| {
             let project = filter.project_id.map(|id| id.0);
             let pattern = filter
@@ -222,10 +227,7 @@ impl Storage {
                 .map(|query| contains_pattern(&query));
             let after_time = filter.after.as_ref().map(|cursor| cursor.updated_at);
             let after_id = filter.after.as_ref().map(|cursor| cursor.id.as_str());
-            let limit = match filter.limit {
-                0 => MAX_PAGE,
-                limit => limit.min(MAX_PAGE),
-            };
+            let size = page_size(filter.limit);
             let mut statement = connection.prepare_cached(
                 "SELECT * FROM sessions
                  WHERE (?1 IS NULL OR project_id = ?1)
@@ -236,11 +238,11 @@ impl Storage {
             )?;
             let sessions = statement
                 .query_map(
-                    params![project, pattern, after_time, after_id, limit],
+                    params![project, pattern, after_time, after_id, size + 1],
                     from_row,
                 )?
-                .collect::<rusqlite::Result<_>>()?;
-            Ok(sessions)
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(Page::from_overfetch(sessions, size, |last| last.into()))
         })
         .await
     }
@@ -415,13 +417,13 @@ mod tests {
         };
 
         let by_text = search(None, "LOGIN").await.expect("searches");
-        assert_eq!(titles(&by_text), ["Add login", "Fix login"]);
+        assert_eq!(titles(&by_text.items), ["Add login", "Fix login"]);
 
         let both = search(Some(&one), "login").await.expect("searches");
-        assert_eq!(titles(&both), ["Add login"]);
+        assert_eq!(titles(&both.items), ["Add login"]);
 
         let wildcard = search(None, "%").await.expect("searches");
-        assert_eq!(titles(&wildcard), ["Fix 100% CPU"]);
+        assert_eq!(titles(&wildcard.items), ["Fix 100% CPU"]);
     }
 
     #[tokio::test]
@@ -433,6 +435,7 @@ mod tests {
         }
 
         let mut seen = Vec::new();
+        let mut pages = 0;
         let mut after = None;
         loop {
             let page = storage
@@ -443,13 +446,15 @@ mod tests {
                 })
                 .await
                 .expect("lists");
-            after = page.last().map(SessionCursor::from);
-            if page.is_empty() {
+            seen.extend(page.items);
+            pages += 1;
+            after = page.next;
+            if after.is_none() {
                 break;
             }
-            seen.extend(page);
         }
 
+        assert_eq!(pages, 3);
         assert_eq!(titles(&seen), ["a", "b", "c", "d", "e"]);
     }
 
