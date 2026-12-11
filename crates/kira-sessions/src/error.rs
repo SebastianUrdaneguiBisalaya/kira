@@ -20,6 +20,10 @@ pub enum Error {
     #[error("unknown provider `{0}`")]
     UnknownProvider(ProviderId),
 
+    /// Model and permission mode cannot change in the middle of a turn.
+    #[error("the session is busy; stop it first")]
+    Busy,
+
     /// No session can start while the app is quitting.
     #[error("Kira is quitting")]
     ShuttingDown,

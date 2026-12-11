@@ -5,7 +5,9 @@
 use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, time::Duration};
 
 use kira_claude::ClaudeDriver;
-use kira_core::{AgentDriver, AgentEvent, Error, ModelId, PermissionMode, SessionConfig};
+use kira_core::{
+    AgentDriver, AgentEvent, Error, ModelId, PermissionDecision, PermissionMode, SessionConfig,
+};
 
 /// Starts a long-lived grandchild, like a dev server run by the agent.
 const SESSION: &str = r#"
@@ -113,6 +115,55 @@ async fn reports_a_crash_with_its_error_output() {
         Some(AgentEvent::Failed { message }) if message.contains("it broke")
     ));
     assert_eq!(session.events.recv().await, None);
+}
+
+/// Asks for approval and saves whatever answer it gets.
+const ASKS: &str = r#"
+read -r message
+echo '{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"touch a"}}}'
+read -r answer
+printf '%s' "$answer" > answer.json
+echo '{"type":"result","subtype":"success"}'
+read -r end
+"#;
+
+async fn answer_with(name: &str, decision: PermissionDecision) -> String {
+    let cli = FakeCli::new(name, 0, ASKS);
+    let mut session = cli.driver().start(cli.config()).await.expect("starts");
+    session.handle.send("go").await.expect("sends");
+    let Some(AgentEvent::PermissionRequested { request }) = session.events.recv().await else {
+        panic!("expected a permission request");
+    };
+
+    session
+        .handle
+        .respond(&request.id, decision)
+        .await
+        .expect("answers");
+    assert_eq!(session.events.recv().await, Some(AgentEvent::TurnCompleted));
+    assert!(matches!(
+        session.handle.respond(&request.id, decision).await,
+        Err(Error::UnknownPermissionRequest)
+    ));
+    let answer = fs::read_to_string(cli.dir.join("answer.json")).expect("answer");
+    session.handle.stop().await.expect("stops");
+    answer
+}
+
+#[tokio::test]
+async fn approving_sends_back_the_exact_input() {
+    let answer = answer_with("allow", PermissionDecision::Allow).await;
+
+    assert!(answer.contains(r#""behavior":"allow""#), "{answer}");
+    assert!(answer.contains(r#""command":"touch a""#), "{answer}");
+}
+
+#[tokio::test]
+async fn denying_never_sends_an_approval() {
+    let answer = answer_with("deny", PermissionDecision::Deny).await;
+
+    assert!(answer.contains(r#""behavior":"deny""#), "{answer}");
+    assert!(!answer.contains("allow"), "{answer}");
 }
 
 #[tokio::test]

@@ -199,8 +199,8 @@ fn arguments(config: &SessionConfig, resume: Option<&ResumeToken>) -> Vec<String
         "--output-format=stream-json",
         "--verbose",
         "--include-partial-messages",
-        // Nothing can answer approval prompts yet, so deny what would need one.
-        "--permission-prompts=none",
+        // Approval requests arrive on stdout and are answered on stdin.
+        "--permission-prompt-tool=stdio",
     ]
     .map(str::to_owned)
     .into();
@@ -243,6 +243,7 @@ mod tests {
         let args = arguments(&config(PermissionMode::Ask), None);
         assert!(args.contains(&"--permission-mode=manual".to_owned()));
         assert!(args.contains(&"--model=haiku".to_owned()));
+        assert!(args.contains(&"--permission-prompt-tool=stdio".to_owned()));
         assert!(!args.iter().any(|arg| arg.contains("skip-permissions")));
         assert!(!args.iter().any(|arg| arg.starts_with("--resume")));
     }

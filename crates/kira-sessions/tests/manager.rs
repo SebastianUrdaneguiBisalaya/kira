@@ -7,14 +7,16 @@ use std::{
 
 use kira_core::{
     AgentDriver, AgentEvent, AgentSession, Capabilities, DriverFuture, Error as AgentError,
-    Message, Model, ModelId, PermissionMode, ProviderId, ResumeToken, Role, SessionConfig,
-    SessionHandle, SessionId, SessionState, Subagent, SubagentId,
+    Message, Model, ModelId, PermissionDecision, PermissionId, PermissionMode, PermissionRequest,
+    ProviderId, ResumeToken, Role, SessionConfig, SessionHandle, SessionId, SessionState, Subagent,
+    SubagentId,
 };
 use kira_sessions::{Change, Error, SessionManager, SessionUpdate, Workspace};
 use kira_storage::{NewSession, ProjectId, Storage};
 use tokio::sync::{broadcast, mpsc};
 
 type Events = Arc<Mutex<Option<mpsc::Sender<AgentEvent>>>>;
+type Answers = Arc<Mutex<Vec<(PermissionId, PermissionDecision)>>>;
 
 /// One agent the driver started.
 #[derive(Clone)]
@@ -22,6 +24,8 @@ struct Agent {
     /// `None` once stopped.
     events: Events,
     resumed_with: Option<ResumeToken>,
+    /// Permission answers it received.
+    answers: Answers,
 }
 
 impl Agent {
@@ -52,12 +56,17 @@ impl TestDriver {
     fn open(&self, resumed_with: Option<ResumeToken>) -> AgentSession {
         let (sender, events) = mpsc::channel(16);
         let shared: Events = Arc::new(Mutex::new(Some(sender)));
+        let answers = Answers::default();
         self.agents.lock().expect("lock").push(Agent {
             events: Arc::clone(&shared),
             resumed_with,
+            answers: Arc::clone(&answers),
         });
         AgentSession {
-            handle: Box::new(TestHandle(shared)),
+            handle: Box::new(TestHandle {
+                events: shared,
+                answers,
+            }),
             events,
         }
     }
@@ -69,7 +78,10 @@ impl AgentDriver for TestDriver {
     }
 
     fn capabilities(&self) -> Capabilities {
-        Capabilities::default()
+        Capabilities {
+            permission_modes: vec![PermissionMode::Ask, PermissionMode::Plan],
+            ..Capabilities::default()
+        }
     }
 
     fn models(&self) -> DriverFuture<'_, Vec<Model>> {
@@ -85,21 +97,36 @@ impl AgentDriver for TestDriver {
     }
 }
 
-struct TestHandle(Events);
+struct TestHandle {
+    events: Events,
+    answers: Answers,
+}
 
 impl SessionHandle for TestHandle {
     fn send<'a>(&'a self, _: &'a str) -> DriverFuture<'a, ()> {
         Box::pin(async {
-            match *self.0.lock().expect("lock") {
+            match *self.events.lock().expect("lock") {
                 Some(_) => Ok(()),
                 None => Err(AgentError::SessionClosed),
             }
         })
     }
 
+    fn respond<'a>(
+        &'a self,
+        request: &'a PermissionId,
+        decision: PermissionDecision,
+    ) -> DriverFuture<'a, ()> {
+        Box::pin(async move {
+            let answer = (request.clone(), decision);
+            self.answers.lock().expect("lock").push(answer);
+            Ok(())
+        })
+    }
+
     fn stop(&self) -> DriverFuture<'_, ()> {
         Box::pin(async {
-            self.0.lock().expect("lock").take();
+            self.events.lock().expect("lock").take();
             Ok(())
         })
     }
@@ -115,6 +142,10 @@ struct App {
 
 impl App {
     async fn new() -> Self {
+        Self::with_approval_timeout(Duration::from_secs(60)).await
+    }
+
+    async fn with_approval_timeout(timeout: Duration) -> Self {
         let driver = Arc::new(TestDriver::default());
         let storage = Storage::open_in_memory().await.expect("storage");
         let project = storage
@@ -122,7 +153,8 @@ impl App {
             .await
             .expect("project")
             .id;
-        let manager = SessionManager::new(storage.clone(), vec![driver.clone()]);
+        let manager =
+            SessionManager::with_approval_timeout(storage.clone(), vec![driver.clone()], timeout);
         let updates = manager.subscribe();
         Self {
             driver,
@@ -320,4 +352,102 @@ async fn shutdown_stops_every_agent_and_refuses_new_ones() {
         app.manager.send(&first, "late".into()).await,
         Err(Error::ShuttingDown)
     ));
+}
+
+fn request(id: &str) -> PermissionRequest {
+    PermissionRequest {
+        id: PermissionId::new(id),
+        tool: "Bash".into(),
+        summary: "rm file".into(),
+        detail: "rm file".into(),
+    }
+}
+
+/// Starts a turn in which the agent asks for approval.
+async fn blocked_session(app: &mut App) -> SessionId {
+    let id = app.session().await;
+    app.manager.send(&id, "go".into()).await.expect("sends");
+    let asked = AgentEvent::PermissionRequested {
+        request: request("r1"),
+    };
+    app.driver.agent(0).emit(asked.clone()).await;
+    app.wait_for(&id, event(asked)).await;
+    id
+}
+
+#[tokio::test]
+async fn waits_for_the_user_and_delivers_the_answer_once() {
+    let mut app = App::new().await;
+    let id = blocked_session(&mut app).await;
+    assert_eq!(app.state(&id).await, SessionState::Waiting);
+    assert_eq!(app.manager.pending_permissions(&id), [request("r1")]);
+    assert!(app.driver.agent(0).answers.lock().expect("lock").is_empty());
+
+    let r1 = PermissionId::new("r1");
+    app.manager
+        .respond(&id, &r1, PermissionDecision::Deny)
+        .await
+        .expect("answers");
+
+    assert_eq!(app.state(&id).await, SessionState::Working);
+    assert!(app.manager.pending_permissions(&id).is_empty());
+    assert!(
+        app.manager
+            .respond(&id, &r1, PermissionDecision::Allow)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        *app.driver.agent(0).answers.lock().expect("lock"),
+        [(r1, PermissionDecision::Deny)]
+    );
+}
+
+#[tokio::test]
+async fn denies_a_request_nobody_answers() {
+    let mut app = App::with_approval_timeout(Duration::from_millis(50)).await;
+    let id = blocked_session(&mut app).await;
+    let r1 = PermissionId::new("r1");
+
+    let cancelled = AgentEvent::PermissionCancelled { id: r1.clone() };
+    app.wait_for(&id, event(cancelled)).await;
+
+    assert_eq!(app.state(&id).await, SessionState::Working);
+    assert_eq!(
+        *app.driver.agent(0).answers.lock().expect("lock"),
+        [(r1, PermissionDecision::Deny)]
+    );
+}
+
+#[tokio::test]
+async fn stopping_discards_pending_requests() {
+    let mut app = App::new().await;
+    let id = blocked_session(&mut app).await;
+
+    app.manager.stop(&id).await.expect("stops");
+
+    assert!(app.manager.pending_permissions(&id).is_empty());
+    assert!(
+        app.manager
+            .respond(&id, &PermissionId::new("r1"), PermissionDecision::Allow)
+            .await
+            .is_err()
+    );
+    assert!(app.driver.agent(0).answers.lock().expect("lock").is_empty());
+}
+
+#[tokio::test]
+async fn changes_the_permission_mode_only_between_turns() {
+    let app = App::new().await;
+    let id = app.session().await;
+    let set = |mode| app.manager.set_settings(&id, ModelId::new("m"), mode);
+
+    app.manager.send(&id, "go".into()).await.expect("sends");
+    assert!(matches!(set(PermissionMode::Plan).await, Err(Error::Busy)));
+
+    app.manager.stop(&id).await.expect("stops");
+    assert!(set(PermissionMode::AcceptEdits).await.is_err());
+    set(PermissionMode::Plan).await.expect("changes");
+    let stored = app.storage.session(id.clone()).await.expect("stored");
+    assert_eq!(stored.permission_mode, PermissionMode::Plan);
 }

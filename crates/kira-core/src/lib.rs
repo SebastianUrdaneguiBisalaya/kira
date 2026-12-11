@@ -14,14 +14,16 @@ pub mod fake;
 mod id;
 mod model;
 mod page;
+mod permission;
 mod session;
 mod usage;
 
 pub use driver::{AgentDriver, AgentSession, DriverFuture, EVENT_BUFFER, SessionHandle};
 pub use error::{Error, Result};
 pub use event::{AgentEvent, Message, Role, Subagent};
-pub use id::{ModelId, ProviderId, ResumeToken, SessionId, SubagentId, ToolCallId};
+pub use id::{ModelId, PermissionId, ProviderId, ResumeToken, SessionId, SubagentId, ToolCallId};
 pub use model::{Capabilities, Model};
 pub use page::{MAX_PAGE, Page, page_size};
+pub use permission::{PermissionDecision, PermissionRequest};
 pub use session::{PermissionMode, SessionConfig, SessionState};
 pub use usage::Usage;

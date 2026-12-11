@@ -4,7 +4,10 @@ use std::{future::Future, pin::Pin};
 
 use tokio::sync::mpsc;
 
-use crate::{AgentEvent, Capabilities, Model, ProviderId, Result, ResumeToken, SessionConfig};
+use crate::{
+    AgentEvent, Capabilities, Model, PermissionDecision, PermissionId, ProviderId, Result,
+    ResumeToken, SessionConfig,
+};
 
 /// Capacity of a session's event channel. It is bounded so that a slow reader
 /// applies backpressure to the driver instead of growing memory without limit.
@@ -34,6 +37,20 @@ pub trait SessionHandle: Send + Sync {
     /// [`Error::SessionClosed`](crate::Error::SessionClosed) if the session
     /// was stopped, or an I/O error if the agent cannot be reached.
     fn send<'a>(&'a self, text: &'a str) -> DriverFuture<'a, ()>;
+
+    /// Answers an [`AgentEvent::PermissionRequested`]. A denied action is
+    /// never executed.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownPermissionRequest`](crate::Error::UnknownPermissionRequest)
+    /// if the request is not pending, or an I/O error if the agent cannot be
+    /// reached.
+    fn respond<'a>(
+        &'a self,
+        request: &'a PermissionId,
+        decision: PermissionDecision,
+    ) -> DriverFuture<'a, ()>;
 
     /// Ends the session and its processes. Stopping twice is not an error.
     ///
