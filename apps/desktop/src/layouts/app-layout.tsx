@@ -20,6 +20,7 @@ import { addProject } from "../features/projects/add-project";
 import { DeleteDialog } from "../features/sessions/delete-dialog";
 import { useStartNew } from "../features/sessions/navigation";
 import { RenameDialog } from "../features/sessions/rename-dialog";
+import { useLiveSession } from "../features/sessions/use-live-session";
 import { useSessionCommands } from "../features/sessions/use-session-commands";
 import { SettingsDialog } from "../features/settings/settings-dialog";
 import { useUpdates } from "../features/updates/store";
@@ -107,6 +108,7 @@ export function AppLayout({
   );
   usePaletteCommands(commands);
   useSessionCommands();
+  useLiveSession();
 
   return (
     <div className="flex h-screen flex-col">
