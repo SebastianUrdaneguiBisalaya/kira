@@ -35,6 +35,7 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         desktop::save_settings,
         desktop::list_editors,
         desktop::agent_clis,
+        desktop::developer_tools,
         desktop::open_in_editor,
         desktop::open_notification_settings,
         desktop::watch_github,

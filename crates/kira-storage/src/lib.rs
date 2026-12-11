@@ -29,7 +29,7 @@ pub use messages::StoredMessage;
 pub use projects::{Project, ProjectId};
 pub use restore_points::{MAX_RESTORE_POINTS, RestorePoint};
 pub use sessions::{NewSession, SessionCursor, SessionFilter, SessionRecord};
-pub use settings::{Locale, Settings, Theme};
+pub use settings::{Locale, SessionChoice, Settings, Theme};
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 

@@ -10,9 +10,9 @@
 @source "../**/*.{ts,tsx}";
 
 @theme inline {
-  --font-sans: "Cascadia Code Variable", ui-monospace, monospace;
+  --font-sans: "Manrope Variable", ui-sans-serif, sans-serif;
   --font-mono: "Cascadia Code Variable", ui-monospace, monospace;
-  --font-heading: "Manrope Variable", ui-sans-serif, sans-serif;
+  --font-heading: "Cascadia Code Variable", ui-monospace, monospace;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -131,5 +131,24 @@
   }
   html {
     @apply font-sans;
+  }
+  /* Tailwind leaves buttons with the default arrow. `:where` keeps this
+     overridable by any utility, such as `cursor-not-allowed`. */
+  :where(
+      button,
+      summary,
+      select,
+      [role="button"],
+      [role="switch"],
+      [role="combobox"],
+      [role="option"],
+      [role="menuitem"],
+      [role="menuitemcheckbox"],
+      [role="menuitemradio"],
+      [role="tab"],
+      [role="checkbox"],
+      [role="radio"]
+    ):not(:disabled, [aria-disabled="true"], [data-disabled]) {
+    cursor: pointer;
   }
 }

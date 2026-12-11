@@ -24,6 +24,7 @@ mod restore;
 mod run;
 mod search;
 mod status;
+mod tools;
 mod worktree;
 
 use std::path::{Component, Path, PathBuf};
@@ -46,6 +47,7 @@ pub use project::{NewRepository, UploadPreview, Visibility, create_project_folde
 pub use restore::PendingRestore;
 pub use search::search_files;
 pub use status::{ChangeKind, FileChange, Status};
+pub use tools::{GhState, Tools, tools};
 pub use worktree::{Removal, Worktree};
 
 use crate::run::Run;

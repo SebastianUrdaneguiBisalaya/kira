@@ -2,9 +2,9 @@ import { localeNames, locales } from "@kira/i18n";
 import type { Theme } from "@kira/ipc";
 import { Button } from "@kira/ui/components/button";
 
-import { usePreferences, useText } from "./preferences";
+import { usePreferences, useText } from "./store";
 
-const themes: Theme[] = ["light", "dark"];
+const themes: Theme[] = ["system", "dark", "light"];
 
 /** Switches the theme and the language. */
 export function AppearanceControls() {

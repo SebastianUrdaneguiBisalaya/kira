@@ -82,6 +82,12 @@ const MIGRATIONS: &[&str] = &[
         count       INTEGER NOT NULL
     );
     CREATE INDEX extension_uses_by_message ON extension_uses(session_id, message_id);",
+    // 7: what new sessions start with, and whether onboarding was completed.
+    // Existing users see onboarding once too.
+    "ALTER TABLE settings ADD COLUMN session_provider TEXT;
+    ALTER TABLE settings ADD COLUMN session_model TEXT;
+    ALTER TABLE settings ADD COLUMN session_permission_mode TEXT NOT NULL DEFAULT 'ask';
+    ALTER TABLE settings ADD COLUMN onboarded INTEGER NOT NULL DEFAULT 0;",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.

@@ -36,6 +36,10 @@ Priorities, in order: data safety (never lose or damage the user's code), perfor
 apps/
   desktop/          # React UI
     src/
+      features/     # one folder per feature: its page, components and hooks
+      components/   # components shared by several features
+      hooks/        # hooks shared by several features
+      lib/          # functions shared by several features
     src-tauri/      # Tauri shell: commands, state, wiring only
   www/              # Next.js landing (later)
 crates/             # Rust business logic, no Tauri dependency
@@ -131,15 +135,18 @@ Do not create empty crates or packages ahead of use.
 - Global state always uses Zustand.
 - Keyboard shortcuts always use `@usehotkeys/react`.
 - Shared components and theme live in `packages/ui`.
+- UI components come only from shadcn, installed by the user with `make ui-add c="<name>"`. Never write, copy or rewrite one by hand, and never hand-build a stand-in for one in the app: name the missing component and wait until it is installed.
 - `invoke` only inside `packages/ipc`.
 - No business logic in the UI.
 - Virtualize every large list.
+- Scroll natively (`overflow-auto` with `[scrollbar-gutter:stable]`), not with an overlay scrollbar such as `ScrollArea`: the system scrollbar floats on macOS and keeps its own width on Windows and Linux, so it never covers content.
 - Lazy-load heavy views (terminal, diff). Justify each new dependency by its size.
 - Keyboard-accessible.
 - Two themes, light and dark. Style with theme tokens, never hardcoded colors.
 - The UI is available in English and Spanish. No hardcoded user-facing strings.
 - Everyday commands have a target in the `Makefile`; add one when you add a command.
-- Fonts: Manrope for headings, Cascadia Code for everything else. Bundled, never remote.
+- Fonts: Cascadia Code for headings and code, Manrope for everything else. Bundled, never remote.
+- `apps/desktop/src` is organized by feature: code used by one feature lives in its folder under `features/`; only code shared by several features goes to `components/`, `hooks/` or `lib/`, imported as `#components/*`, `#hooks/*` and `#lib/*`.
 
 ## Security and privacy
 

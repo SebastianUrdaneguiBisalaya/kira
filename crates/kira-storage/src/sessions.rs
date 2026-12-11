@@ -88,11 +88,20 @@ pub struct SessionFilter {
     pub limit: u32,
 }
 
-fn mode_text(mode: PermissionMode) -> &'static str {
+pub(crate) fn mode_text(mode: PermissionMode) -> &'static str {
     match mode {
         PermissionMode::Ask => "ask",
         PermissionMode::AcceptEdits => "accept_edits",
         PermissionMode::Plan => "plan",
+    }
+}
+
+pub(crate) fn mode_from_text(text: &str) -> rusqlite::Result<PermissionMode> {
+    match text {
+        "ask" => Ok(PermissionMode::Ask),
+        "accept_edits" => Ok(PermissionMode::AcceptEdits),
+        "plan" => Ok(PermissionMode::Plan),
+        other => Err(unknown_value("permission mode", other)),
     }
 }
 
@@ -121,12 +130,7 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<SessionRecord> {
         title: row.get("title")?,
         provider: ProviderId::new(row.get::<_, String>("provider")?),
         model: ModelId::new(row.get::<_, String>("model")?),
-        permission_mode: match mode.as_str() {
-            "ask" => PermissionMode::Ask,
-            "accept_edits" => PermissionMode::AcceptEdits,
-            "plan" => PermissionMode::Plan,
-            other => return Err(unknown_value("permission mode", other)),
-        },
+        permission_mode: mode_from_text(&mode)?,
         state: match state.as_str() {
             "working" => SessionState::Working,
             "waiting" => SessionState::Waiting,

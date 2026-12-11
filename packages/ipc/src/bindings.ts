@@ -12,7 +12,12 @@ export type ProviderInfo = { id: ProviderId, capabilities: Capabilities, models:
  */
 problem: CommandError | null, };
 
-export type NewSessionRequest = { projectId: ProjectId, title: string, provider: ProviderId, model: ModelId, permissionMode: PermissionMode, 
+export type NewSessionRequest = { projectId: ProjectId, title: string, 
+/**
+ * `None` uses the default chosen in onboarding. The default model is
+ * only used with its own provider.
+ */
+provider: ProviderId | null, model: ModelId | null, permissionMode: PermissionMode | null, 
 /**
  * Work in a new worktree on this new branch instead of the project folder.
  */
@@ -22,7 +27,11 @@ export type IssueSessionRequest = { projectId: ProjectId,
 /**
  * An open issue of the project.
  */
-number: number, provider: ProviderId, model: ModelId, permissionMode: PermissionMode, };
+number: number, 
+/**
+ * `None` uses the saved defaults, as for a new session.
+ */
+provider: ProviderId | null, model: ModelId | null, permissionMode: PermissionMode | null, };
 
 export type IssueSession = { session: SessionRecord, 
 /**
@@ -417,7 +426,7 @@ messageId: number,
  */
 uses: Array<ExtensionUse>, };
 
-export type Theme = "light" | "dark";
+export type Theme = "light" | "dark" | "system";
 
 export type Locale = "en" | "es";
 
@@ -442,7 +451,23 @@ theme: Theme,
 /**
  * Chosen language. `None` follows the system.
  */
-locale: Locale | null, };
+locale: Locale | null, 
+/**
+ * Provider of `session_model`.
+ */
+sessionProvider: ProviderId | null, 
+/**
+ * Model new sessions start with, if one was chosen.
+ */
+sessionModel: ModelId | null, 
+/**
+ * Permission mode new sessions start with.
+ */
+sessionPermissionMode: PermissionMode, 
+/**
+ * Onboarding was completed, so it is not shown again.
+ */
+onboarded: boolean, };
 
 export type Editor = { 
 /**
@@ -485,6 +510,18 @@ pullRequests: Array<PullRequest>,
  * The user's open pull requests whose checks just finished.
  */
 finishedChecks: Array<FinishedChecks>, };
+
+export type GhState = "missing" | "signedOut" | "signedIn";
+
+export type Tools = { 
+/**
+ * `git` can be run.
+ */
+git: boolean, 
+/**
+ * The GitHub CLI.
+ */
+gh: GhState, };
 
 export type FinishedChecks = { 
 /**

@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { confirmQuit, dialogs, notifications, sessions, settings } from "@kira/ipc";
 import type { Feed, SessionId, SessionState } from "@kira/ipc";
 
-import { text } from "./preferences";
+import { text } from "../preferences/store";
 
 /** Tells the user, who is looking elsewhere, that a session needs them. */
 async function notify(id: SessionId, state: SessionState) {

@@ -2,7 +2,7 @@
 
 use std::{path::PathBuf, time::Duration};
 
-use kira_git::{News, Repository, Seen};
+use kira_git::{News, Repository, Seen, Tools};
 use kira_storage::Settings;
 use kira_system::{AgentCli, Editor};
 use serde::Deserialize;
@@ -50,6 +50,13 @@ pub(super) async fn agent_clis(state: State<'_, AppState>) -> CommandResult<Vec<
         })
         .collect();
     Ok(kira_system::agent_clis(supported))
+}
+
+/// Whether `git` and `gh` are installed, and `gh` signed in. Kira never
+/// installs them or signs in.
+#[tauri::command]
+pub(super) async fn developer_tools() -> CommandResult<Tools> {
+    Ok(kira_git::tools().await)
 }
 
 #[tauri::command]
