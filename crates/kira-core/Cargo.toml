@@ -1,0 +1,19 @@
+[package]
+name = "kira-core"
+description = "Provider-agnostic domain types and the agent driver trait"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+# Exposes the scripted fake driver to other crates' tests.
+test-util = []
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }
