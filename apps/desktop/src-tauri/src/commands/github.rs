@@ -4,13 +4,13 @@ use std::path::PathBuf;
 
 use kira_core::Page;
 use kira_git::{
-    CommitSummary, Filter, GitHub, GitHubAccount, Issue, IssueDetail, ItemKind, Log, MergeMethod,
-    NewRepository, PullRequest, PullRequestDetail, RemoteRepository, Repository, Rerun, RunDetail,
-    Visibility, WorkflowRun,
+    CommitSummary, Contributions, Filter, GitHub, GitHubAccount, Issue, IssueDetail, ItemKind, Log,
+    MergeMethod, NewRepository, Profile, PullRequest, PullRequestDetail, RemoteRepository,
+    Repository, Rerun, RunDetail, Visibility, WorkflowRun,
 };
 use kira_storage::Project;
 use serde::Deserialize;
-use tauri::State;
+use tauri::{State, ipc::Response};
 use ts_rs::TS;
 
 use crate::{error::CommandResult, state::AppState};
@@ -68,6 +68,29 @@ pub(super) async fn github_repositories(
     let account = GitHubAccount::new();
     state
         .cancellable(account.repositories(&search, after.as_deref(), limit))
+        .await
+}
+
+/// The signed-in user's profile.
+#[tauri::command]
+pub(super) async fn github_profile(state: State<'_, AppState>) -> CommandResult<Profile> {
+    state.cancellable(GitHubAccount::new().profile()).await
+}
+
+/// The signed-in user's profile picture, as raw image bytes.
+#[tauri::command]
+pub(super) async fn github_avatar(state: State<'_, AppState>) -> CommandResult<Response> {
+    let bytes = state.cancellable(GitHubAccount::new().avatar()).await?;
+    Ok(Response::new(bytes))
+}
+
+/// The signed-in user's contributions of the last year.
+#[tauri::command]
+pub(super) async fn github_contributions(
+    state: State<'_, AppState>,
+) -> CommandResult<Contributions> {
+    state
+        .cancellable(GitHubAccount::new().contributions())
         .await
 }
 

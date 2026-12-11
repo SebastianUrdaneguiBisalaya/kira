@@ -16,6 +16,7 @@ mod github;
 mod github_account;
 mod github_actions;
 mod github_news;
+mod github_profile;
 mod github_runs;
 mod issue_work;
 mod project;
@@ -38,6 +39,7 @@ pub use github::{
 pub use github_account::{CommitSummary, GitHubAccount, RemoteRepository};
 pub use github_actions::{ItemKind, MergeMethod};
 pub use github_news::{FinishedChecks, News, Seen};
+pub use github_profile::{ContributionDay, Contributions, Profile};
 pub use github_runs::{Job, Log, Rerun, RunDetail, RunState, Step, WorkflowRun};
 pub use issue_work::{IssueWork, branch_name, first_message};
 pub use project::{NewRepository, UploadPreview, Visibility, create_project_folder};

@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 
 import type {
   CommitSummary,
+  Contributions,
   Filter,
   GitHubTarget,
   Issue,
@@ -13,6 +14,7 @@ import type {
   News,
   Page,
   Project,
+  Profile,
   PullRequest,
   PullRequestDetail,
   RemoteRepository,
@@ -22,8 +24,36 @@ import type {
   WorkflowRun,
 } from "./bindings";
 
+/** Image types GitHub serves profile pictures in, by their first bytes. */
+const imageTypes: [number[], string][] = [
+  [[0x89, 0x50, 0x4e, 0x47], "image/png"],
+  [[0xff, 0xd8, 0xff], "image/jpeg"],
+  [[0x47, 0x49, 0x46], "image/gif"],
+  [[0x52, 0x49, 0x46, 0x46], "image/webp"],
+];
+
+/** A `data:` URL, the only image source the content policy allows besides the app. */
+function dataUrl(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const type =
+    imageTypes.find(([magic]) => magic.every((byte, at) => bytes[at] === byte))?.[1] ??
+    "application/octet-stream";
+  let binary = "";
+  const chunk = 0x8000;
+  for (let at = 0; at < bytes.length; at += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(at, at + chunk));
+  }
+  return `data:${type};base64,${btoa(binary)}`;
+}
+
 /** GitHub, for a local project or any repository of the account. */
 export const github = {
+  /** The signed-in user's profile. */
+  profile: () => invoke<Profile>("github_profile"),
+  /** The signed-in user's profile picture, ready for an `img` source. */
+  avatar: async () => dataUrl(await invoke<ArrayBuffer>("github_avatar")),
+  /** The signed-in user's contributions of the last year, per day. */
+  contributions: () => invoke<Contributions>("github_contributions"),
   /**
    * Looks every minute for issues and pull requests opened in the project at
    * `dir`, while the setting is on. Watching another one replaces it.
