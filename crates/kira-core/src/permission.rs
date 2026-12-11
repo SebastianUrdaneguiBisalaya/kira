@@ -2,13 +2,15 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::PermissionId;
+use crate::{PermissionId, SubagentId};
 
 /// The agent wants to do something and waits for the user to decide.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct PermissionRequest {
     /// Identifier to answer with.
     pub id: PermissionId,
+    /// The subagent that asks, or `None` if the main agent does.
+    pub subagent: Option<SubagentId>,
     /// Tool name as the provider calls it.
     pub tool: String,
     /// One line describing the action.

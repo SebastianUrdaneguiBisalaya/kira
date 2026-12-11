@@ -427,6 +427,7 @@ async fn shutdown_stops_every_agent_and_refuses_new_ones() {
 fn request(id: &str) -> PermissionRequest {
     PermissionRequest {
         id: PermissionId::new(id),
+        subagent: None,
         tool: "Bash".into(),
         summary: "rm file".into(),
         detail: "rm file".into(),

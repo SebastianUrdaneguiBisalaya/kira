@@ -183,6 +183,10 @@ export type PermissionRequest = {
  */
 id: PermissionId, 
 /**
+ * The subagent that asks, or `None` if the main agent does.
+ */
+subagent: SubagentId | null, 
+/**
  * Tool name as the provider calls it.
  */
 tool: string, 

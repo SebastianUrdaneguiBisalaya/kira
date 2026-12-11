@@ -55,6 +55,9 @@ enum Control {
     CanUseTool {
         tool_name: String,
         input: Value,
+        /// Set when a subagent, not the main agent, asks.
+        #[serde(default)]
+        agent_id: Option<String>,
     },
     #[serde(other)]
     Other,
@@ -198,8 +201,13 @@ impl Parser {
             Line::Result(outcome) => self.outcome(outcome),
             Line::ControlRequest {
                 request_id,
-                request: Control::CanUseTool { tool_name, input },
-            } => vec![self.permission(request_id, tool_name, input)],
+                request:
+                    Control::CanUseTool {
+                        tool_name,
+                        input,
+                        agent_id,
+                    },
+            } => vec![self.permission(request_id, tool_name, input, agent_id)],
             Line::ControlCancelRequest { request_id } => {
                 let withdrawn = lock(&self.pending).remove(&request_id).is_some();
                 withdrawn
@@ -213,9 +221,16 @@ impl Parser {
         }
     }
 
-    fn permission(&mut self, request_id: String, tool: String, input: Value) -> AgentEvent {
+    fn permission(
+        &mut self,
+        request_id: String,
+        tool: String,
+        input: Value,
+        agent_id: Option<String>,
+    ) -> AgentEvent {
         let request = PermissionRequest {
             id: PermissionId::new(request_id.clone()),
+            subagent: agent_id.map(SubagentId::new),
             tool,
             summary: summarize(&input),
             detail: format!("{input:#}"),
@@ -491,6 +506,15 @@ mod tests {
         };
         assert_eq!(request.summary, "echo hi");
         assert!(request.detail.contains("rm -rf build"));
+        assert_eq!(request.subagent, None);
+
+        // Seen with the real CLI: a subagent's request names it in `agent_id`.
+        let from_subagent = r#"{"type":"control_request","request_id":"r2","request":{"subtype":"can_use_tool","tool_name":"Write","input":{"file_path":"/a"},"agent_id":"ad47"}}"#;
+        let events = parser.parse(from_subagent.as_bytes());
+        let [AgentEvent::PermissionRequested { request }] = events.as_slice() else {
+            panic!("expected one request, got {events:?}");
+        };
+        assert_eq!(request.subagent, Some(SubagentId::new("ad47")));
 
         let cancel = r#"{"type":"control_cancel_request","request_id":"r1"}"#;
         assert_eq!(
