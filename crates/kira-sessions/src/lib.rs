@@ -156,6 +156,7 @@ impl SessionManager {
         if let Some(snapshot) = snapshot {
             self.record_restore_point(id, message.id, snapshot).await?;
         }
+        slot.start_turn(message.id);
         // Before sending, so that a fast reply cannot be overwritten by it.
         self.shared.set_state(&slot, SessionState::Working).await?;
         if let Err(error) = handle.send(&prompt).await {

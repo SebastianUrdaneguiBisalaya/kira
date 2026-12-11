@@ -69,6 +69,19 @@ const MIGRATIONS: &[&str] = &[
         created_at  INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
     );
     CREATE INDEX restore_points_by_session ON restore_points(session_id, id);",
+    // 6: skills and MCP tools each turn used, under the message that started
+    // it. `server` is set only for MCP tools.
+    "CREATE TABLE extension_uses (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id  TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        message_id  INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+        kind        TEXT NOT NULL,
+        name        TEXT NOT NULL,
+        server      TEXT,
+        plugin      TEXT,
+        count       INTEGER NOT NULL
+    );
+    CREATE INDEX extension_uses_by_message ON extension_uses(session_id, message_id);",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.

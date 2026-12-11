@@ -2,7 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{PermissionId, PermissionRequest, ResumeToken, SubagentId, ToolCallId, Usage};
+use crate::{
+    PermissionId, PermissionRequest, ResumeToken, SubagentId, ToolCallId, ToolKind, Usage,
+};
 
 /// Who wrote a message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -62,6 +64,8 @@ pub enum AgentEvent {
         id: ToolCallId,
         /// Tool name as the provider calls it.
         name: String,
+        /// What it uses, for summaries that do not depend on the provider.
+        kind: ToolKind,
         /// One line describing what it is doing.
         summary: String,
     },

@@ -18,6 +18,7 @@ mod page;
 mod permission;
 mod prompt;
 mod session;
+mod tool;
 mod usage;
 
 pub use command::SlashCommand;
@@ -30,4 +31,5 @@ pub use page::{MAX_PAGE, Page, page_size};
 pub use permission::{PermissionDecision, PermissionRequest};
 pub use prompt::{Image, ImageType, MAX_IMAGE_BYTES, MAX_IMAGES, Prompt};
 pub use session::{PermissionMode, SessionConfig, SessionState};
+pub use tool::{ExtensionUse, ToolKind};
 pub use usage::Usage;
