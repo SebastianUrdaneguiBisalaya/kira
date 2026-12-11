@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::{ModelId, PermissionMode};
 
 /// A model the user can pick for a session.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct Model {
     /// Identifier passed back to the driver.
     pub id: ModelId,
@@ -15,7 +15,7 @@ pub struct Model {
 
 /// Optional features of a provider, so the UI can hide what is unsupported
 /// instead of checking which provider it is.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct Capabilities {
     /// Earlier conversations can be continued.
     pub resume: bool,

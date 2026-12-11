@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// A command or skill the agent offers.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SlashCommand {
     /// What follows the `/`.

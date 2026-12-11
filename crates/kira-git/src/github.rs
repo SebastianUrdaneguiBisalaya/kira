@@ -25,7 +25,7 @@ const PULL_REQUEST_FIELDS: &str =
     "number,title,state,author,labels,updatedAt,url,isDraft,headRefName,baseRefName,headRefOid";
 
 /// Which entries to list.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum Filter {
     /// Still open.
@@ -48,8 +48,9 @@ impl Filter {
 }
 
 /// Where an issue or pull request stands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all(serialize = "camelCase", deserialize = "UPPERCASE"))]
+#[ts(rename_all = "camelCase")]
 pub enum ItemState {
     /// Open.
     Open,
@@ -60,7 +61,7 @@ pub enum ItemState {
 }
 
 /// A label.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct Label {
     /// Its text.
     pub name: String,
@@ -69,7 +70,7 @@ pub struct Label {
 }
 
 /// An issue as listed.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Issue {
     /// Number in the repository.
@@ -90,7 +91,7 @@ pub struct Issue {
 }
 
 /// A pull request as listed.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PullRequest {
     /// What it shares with issues.
@@ -108,7 +109,7 @@ pub struct PullRequest {
 }
 
 /// A comment.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Comment {
     /// Who wrote it.
@@ -121,7 +122,7 @@ pub struct Comment {
 }
 
 /// An issue with its text.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct IssueDetail {
     /// The issue.
     #[serde(flatten)]
@@ -133,7 +134,7 @@ pub struct IssueDetail {
 }
 
 /// A pull request with what is needed to decide about it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PullRequestDetail {
     /// The pull request.
@@ -153,7 +154,7 @@ pub struct PullRequestDetail {
 }
 
 /// One CI job or status.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(from = "RawCheck")]
 pub struct Check {
     /// Its name.
@@ -163,7 +164,7 @@ pub struct Check {
 }
 
 /// Outcome of a check.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum CheckResult {
     /// Passed, or did not need to run.

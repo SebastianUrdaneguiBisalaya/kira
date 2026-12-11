@@ -11,7 +11,7 @@ const MAX_LOG_BYTES: usize = 256 * 1024;
 const RUN_FIELDS: &str = "databaseId,displayTitle,workflowName,headBranch,event,status,conclusion,startedAt,updatedAt,url";
 
 /// Where a run, job or step stands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum RunState {
     /// Waiting to start.
@@ -43,7 +43,7 @@ impl RunState {
 }
 
 /// One execution of a workflow.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", from = "RawRun")]
 pub struct WorkflowRun {
     /// Identifier used to view, re-run or cancel it.
@@ -98,7 +98,7 @@ impl From<RawRun> for WorkflowRun {
 }
 
 /// A run with the progress of its jobs.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct RunDetail {
     /// The run.
     #[serde(flatten)]
@@ -108,7 +108,7 @@ pub struct RunDetail {
 }
 
 /// One job of a run.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(from = "RawTask")]
 pub struct Job {
     /// Its name.
@@ -120,7 +120,7 @@ pub struct Job {
 }
 
 /// One step of a job.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(from = "RawTask")]
 pub struct Step {
     /// Its name.
@@ -159,7 +159,7 @@ impl From<RawTask> for Step {
 }
 
 /// The output of failed steps.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct Log {
     /// The text.
     pub text: String,
@@ -168,7 +168,7 @@ pub struct Log {
 }
 
 /// What to run again.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum Rerun {
     /// Every job.

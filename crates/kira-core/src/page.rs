@@ -16,7 +16,7 @@ pub fn page_size(requested: u32) -> u32 {
 }
 
 /// Part of a list, and where it continues.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct Page<T, C> {
     /// The items of this page.
     pub items: Vec<T>,

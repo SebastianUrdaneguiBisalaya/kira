@@ -8,7 +8,7 @@ use crate::{ChangeKind, FileChange, Repository, Result, check_path, run::Run};
 const MAX_BYTES: usize = 512 * 1024;
 
 /// A file's changes as a unified diff.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct Diff {
     /// The patch text.
     pub text: String,

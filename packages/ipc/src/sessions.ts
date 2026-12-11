@@ -1,0 +1,64 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
+
+import type {
+  Feed,
+  ModelId,
+  NewSessionRequest,
+  Page,
+  PermissionDecision,
+  PermissionId,
+  PermissionMode,
+  PermissionRequest,
+  ProjectId,
+  ProviderId,
+  ProviderInfo,
+  RunningSubagent,
+  SessionCursor,
+  SessionFilter,
+  SessionId,
+  SessionRecord,
+  SlashCommand,
+  StoredMessage,
+  Usage,
+  Workspace,
+} from "./bindings";
+
+/** Agent sessions and what goes into their messages. */
+export const sessions = {
+  providers: () => invoke<ProviderInfo[]>("providers"),
+  slashCommands: (provider: ProviderId, dir: string) =>
+    invoke<SlashCommand[]>("slash_commands", { provider, dir }),
+  searchFiles: (dir: string, query: string, limit: number) =>
+    invoke<string[]>("search_files", { dir, query, limit }),
+  /** Receives every change from now on. Calling it again replaces the listener. */
+  watch: (onMessage: (message: Feed) => void) => {
+    const channel = new Channel<Feed>();
+    channel.onmessage = onMessage;
+    return invoke<void>("watch_sessions", { channel });
+  },
+  list: (filter: Partial<SessionFilter>) =>
+    invoke<Page<SessionRecord, SessionCursor>>("list_sessions", { filter }),
+  get: (id: SessionId) => invoke<SessionRecord>("get_session", { id }),
+  create: (request: NewSessionRequest) => invoke<SessionRecord>("create_session", { request }),
+  rename: (id: SessionId, title: string) => invoke<void>("rename_session", { id, title }),
+  setSettings: (id: SessionId, model: ModelId, permissionMode: PermissionMode) =>
+    invoke<void>("set_session_settings", { id, model, permissionMode }),
+  delete: (id: SessionId) => invoke<void>("delete_session", { id }),
+  /** A page of history. Pass `next` as `before` to load older messages. */
+  messages: (id: SessionId, before: number | null, limit: number) =>
+    invoke<Page<StoredMessage, number>>("session_messages", { id, before, limit }),
+  usage: (id: SessionId) => invoke<Usage>("session_usage", { id }),
+  /** Uploads an image and returns the id to send it with. */
+  attachImage: (bytes: Uint8Array) => invoke<number>("attach_image", bytes),
+  send: (id: SessionId, text: string, images: number[] = []) =>
+    invoke<void>("send_message", { id, text, images }),
+  stop: (id: SessionId) => invoke<void>("stop_session", { id }),
+  pendingPermissions: (id: SessionId) => invoke<PermissionRequest[]>("pending_permissions", { id }),
+  respondPermission: (id: SessionId, request: PermissionId, decision: PermissionDecision) =>
+    invoke<void>("respond_permission", { id, request, decision }),
+  subagents: (id: SessionId) => invoke<RunningSubagent[]>("running_subagents", { id }),
+  suggestedWorkspace: (project: ProjectId) => invoke<Workspace>("suggested_workspace", { project }),
+};
+
+/** Quits after the user confirmed it. */
+export const confirmQuit = () => invoke<void>("confirm_quit");

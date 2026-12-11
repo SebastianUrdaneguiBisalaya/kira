@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::{Error, Repository, Result, run::Run};
 
 /// A working tree of the repository.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Worktree {
     /// Its folder.
@@ -22,7 +22,7 @@ pub struct Worktree {
 }
 
 /// How careful to be when removing a worktree.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum Removal {
     /// Refuse if anything would be lost.

@@ -37,7 +37,7 @@ const CLOSE_GRACE: Duration = Duration::from_millis(500);
 const DRAIN_TIME: Duration = Duration::from_millis(200);
 
 /// Size of the visible area, in characters.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct Size {
     /// Lines.
     pub rows: u16,

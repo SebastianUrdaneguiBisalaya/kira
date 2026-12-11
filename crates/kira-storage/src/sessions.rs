@@ -28,7 +28,7 @@ pub struct NewSession {
 }
 
 /// A stored session.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionRecord {
     /// Identifier.
@@ -56,7 +56,7 @@ pub struct SessionRecord {
 }
 
 /// Position after the last session of a page.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionCursor {
     /// `updated_at` of that session.
@@ -75,7 +75,7 @@ impl From<&SessionRecord> for SessionCursor {
 }
 
 /// Which sessions to list. The default is the most recent ones.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SessionFilter {
     /// Only this project.

@@ -8,7 +8,7 @@ use crate::{Error, Repository, Result, run::Run};
 const MAX_BRANCHES: usize = 200;
 
 /// A local branch.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct Branch {
     /// Its name.
     pub name: String,

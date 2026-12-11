@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::{PermissionId, PermissionRequest, ResumeToken, SubagentId, ToolCallId, Usage};
 
 /// Who wrote a message.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum Role {
     /// The person using Kira.
@@ -15,7 +15,7 @@ pub enum Role {
 }
 
 /// A complete message of the conversation.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct Message {
     /// Author.
     pub role: Role,
@@ -25,7 +25,7 @@ pub struct Message {
 
 /// A helper agent started by the session's agent. Kira only displays it; the
 /// agent does the orchestration.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct Subagent {
     /// Identifier, used to match the finish event.
     pub id: SubagentId,
@@ -34,7 +34,7 @@ pub struct Subagent {
 }
 
 /// Something that happened in a session, in the order it happened.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(
     tag = "type",
     rename_all = "camelCase",

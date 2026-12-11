@@ -1,0 +1,311 @@
+//! Agent sessions and what goes into their messages.
+
+use std::path::PathBuf;
+
+use kira_core::{
+    Capabilities, Image, MAX_IMAGES, Model, ModelId, Page, PermissionDecision, PermissionId,
+    PermissionMode, PermissionRequest, Prompt, ProviderId, SessionId, SlashCommand, Usage,
+};
+use kira_git::{Removal, Repository};
+use kira_sessions::{RunningSubagent, Workspace};
+use kira_storage::{
+    NewSession, ProjectId, SessionCursor, SessionFilter, SessionRecord, StoredMessage,
+};
+use serde::{Deserialize, Serialize};
+use tauri::{
+    State,
+    ipc::{Channel, InvokeBody, Request},
+};
+use tokio::sync::broadcast::error::RecvError;
+use ts_rs::TS;
+
+use crate::{
+    error::{CommandError, CommandResult},
+    state::{AppState, Feed, Watcher, lock},
+};
+
+/// A provider and what it offers.
+#[derive(Debug, Serialize, TS)]
+pub(crate) struct ProviderInfo {
+    id: ProviderId,
+    capabilities: Capabilities,
+    models: Vec<Model>,
+    /// Why it cannot be used, for example because it is not installed.
+    problem: Option<CommandError>,
+}
+
+/// What the user chooses when starting a session.
+#[derive(Debug, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NewSessionRequest {
+    project_id: ProjectId,
+    title: String,
+    provider: ProviderId,
+    model: ModelId,
+    permission_mode: PermissionMode,
+    /// Work in a new worktree on this new branch instead of the project folder.
+    worktree_branch: Option<String>,
+}
+
+#[tauri::command]
+pub(super) async fn providers(state: State<'_, AppState>) -> CommandResult<Vec<ProviderInfo>> {
+    let mut providers = Vec::with_capacity(state.drivers.len());
+    for driver in &state.drivers {
+        let (models, problem) = match driver.models().await {
+            Ok(models) => (models, None),
+            Err(error) => (Vec::new(), Some(error.into())),
+        };
+        providers.push(ProviderInfo {
+            id: driver.id(),
+            capabilities: driver.capabilities(),
+            models,
+            problem,
+        });
+    }
+    Ok(providers)
+}
+
+/// Commands and skills available in a folder.
+#[tauri::command]
+pub(super) async fn slash_commands(
+    state: State<'_, AppState>,
+    provider: ProviderId,
+    dir: PathBuf,
+) -> CommandResult<Vec<SlashCommand>> {
+    let driver = state.driver(&provider)?;
+    state.cancellable(driver.commands(&dir)).await
+}
+
+/// Files to mention in a message.
+#[tauri::command]
+pub(super) async fn search_files(
+    state: State<'_, AppState>,
+    dir: PathBuf,
+    query: String,
+    limit: u32,
+) -> CommandResult<Vec<String>> {
+    let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+    state
+        .cancellable(kira_git::search_files(&dir, &query, limit))
+        .await
+}
+
+/// Streams changes of every session until the UI subscribes again.
+#[tauri::command]
+pub(super) async fn watch_sessions(
+    state: State<'_, AppState>,
+    channel: Channel<Feed>,
+) -> CommandResult<()> {
+    let mut updates = state.sessions.subscribe();
+    let output = channel.clone();
+    let task = tauri::async_runtime::spawn(async move {
+        loop {
+            let message = match updates.recv().await {
+                Ok(update) => Feed::Update { update },
+                Err(RecvError::Lagged(_)) => Feed::Missed,
+                Err(RecvError::Closed) => break,
+            };
+            if output.send(message).is_err() {
+                break;
+            }
+        }
+    });
+    if let Some(previous) = lock(&state.watcher).replace(Watcher { channel, task }) {
+        previous.task.abort();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub(super) async fn list_sessions(
+    state: State<'_, AppState>,
+    filter: SessionFilter,
+) -> CommandResult<Page<SessionRecord, SessionCursor>> {
+    Ok(state.storage.sessions(filter).await?)
+}
+
+#[tauri::command]
+pub(super) async fn get_session(
+    state: State<'_, AppState>,
+    id: SessionId,
+) -> CommandResult<SessionRecord> {
+    Ok(state.storage.session(id).await?)
+}
+
+#[tauri::command]
+pub(super) async fn create_session(
+    state: State<'_, AppState>,
+    request: NewSessionRequest,
+) -> CommandResult<SessionRecord> {
+    let project = state.project(&request.project_id).await?;
+    // Checked before creating a worktree for it.
+    state.driver(&request.provider)?;
+
+    let mut worktree = None;
+    let working_dir = match &request.worktree_branch {
+        Some(branch) => {
+            let repository = state.cancellable(Repository::open(&project.path)).await?;
+            let path = state
+                .data_dir
+                .join("worktrees")
+                .join(&project.id.0)
+                .join(branch.replace(['/', '\\'], "-"));
+            state
+                .cancellable(repository.add_worktree(&path, branch))
+                .await?;
+            worktree = Some((repository, path.clone()));
+            path
+        }
+        None => project.path,
+    };
+
+    let created = state
+        .sessions
+        .create(NewSession {
+            project_id: request.project_id,
+            title: request.title,
+            provider: request.provider,
+            model: request.model,
+            permission_mode: request.permission_mode,
+            working_dir,
+        })
+        .await;
+    if created.is_err()
+        && let Some((repository, path)) = worktree
+    {
+        // Nothing has worked in it yet.
+        let _ = repository.remove_worktree(&path, Removal::Safe).await;
+    }
+    Ok(created?)
+}
+
+#[tauri::command]
+pub(super) async fn rename_session(
+    state: State<'_, AppState>,
+    id: SessionId,
+    title: String,
+) -> CommandResult<()> {
+    Ok(state.storage.rename_session(id, title).await?)
+}
+
+#[tauri::command]
+pub(super) async fn set_session_settings(
+    state: State<'_, AppState>,
+    id: SessionId,
+    model: ModelId,
+    permission_mode: PermissionMode,
+) -> CommandResult<()> {
+    Ok(state
+        .sessions
+        .set_settings(&id, model, permission_mode)
+        .await?)
+}
+
+#[tauri::command]
+pub(super) async fn delete_session(state: State<'_, AppState>, id: SessionId) -> CommandResult<()> {
+    Ok(state.sessions.delete(&id).await?)
+}
+
+#[tauri::command]
+pub(super) async fn session_messages(
+    state: State<'_, AppState>,
+    id: SessionId,
+    before: Option<i64>,
+    limit: u32,
+) -> CommandResult<Page<StoredMessage, i64>> {
+    Ok(state.storage.messages(id, before, limit).await?)
+}
+
+#[tauri::command]
+pub(super) async fn session_usage(
+    state: State<'_, AppState>,
+    id: SessionId,
+) -> CommandResult<Usage> {
+    Ok(state.storage.session_usage(id).await?)
+}
+
+/// Receives the bytes of an image and returns the id to send it with.
+#[tauri::command]
+pub(super) async fn attach_image(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> CommandResult<u32> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err(CommandError::other("expected the bytes of an image"));
+    };
+    let image = Image::new(bytes.clone())?;
+    let id = state.next_id();
+    let mut images = lock(&state.images);
+    // Bounded: images attached and never sent are forgotten.
+    while images.len() >= MAX_IMAGES {
+        images.pop_front();
+    }
+    images.push_back((id, image));
+    Ok(id)
+}
+
+#[tauri::command]
+pub(super) async fn send_message(
+    state: State<'_, AppState>,
+    id: SessionId,
+    text: String,
+    images: Vec<u32>,
+) -> CommandResult<()> {
+    let attached = {
+        let stored = lock(&state.images);
+        images
+            .iter()
+            .map(|wanted| {
+                stored
+                    .iter()
+                    .find(|(image_id, _)| image_id == wanted)
+                    .map(|(_, image)| image.clone())
+                    .ok_or_else(|| CommandError::not_found("image"))
+            })
+            .collect::<CommandResult<Vec<_>>>()?
+    };
+    let prompt = Prompt::with_images(text, attached)?;
+    state.sessions.send(&id, prompt).await?;
+    // Kept until now so a failed message can be retried.
+    lock(&state.images).retain(|(image_id, _)| !images.contains(image_id));
+    Ok(())
+}
+
+#[tauri::command]
+pub(super) async fn stop_session(state: State<'_, AppState>, id: SessionId) -> CommandResult<()> {
+    Ok(state.sessions.stop(&id).await?)
+}
+
+#[tauri::command]
+pub(super) async fn pending_permissions(
+    state: State<'_, AppState>,
+    id: SessionId,
+) -> CommandResult<Vec<PermissionRequest>> {
+    Ok(state.sessions.pending_permissions(&id))
+}
+
+#[tauri::command]
+pub(super) async fn respond_permission(
+    state: State<'_, AppState>,
+    id: SessionId,
+    request: PermissionId,
+    decision: PermissionDecision,
+) -> CommandResult<()> {
+    Ok(state.sessions.respond(&id, &request, decision).await?)
+}
+
+#[tauri::command]
+pub(super) async fn running_subagents(
+    state: State<'_, AppState>,
+    id: SessionId,
+) -> CommandResult<Vec<RunningSubagent>> {
+    Ok(state.sessions.subagents(&id))
+}
+
+#[tauri::command]
+pub(super) async fn suggested_workspace(
+    state: State<'_, AppState>,
+    project: ProjectId,
+) -> CommandResult<Workspace> {
+    Ok(state.sessions.suggested_workspace(&project))
+}

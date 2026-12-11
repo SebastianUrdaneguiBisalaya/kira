@@ -1,0 +1,87 @@
+//! What the UI can ask for. Each command validates, calls a crate and maps the
+//! error.
+
+mod git;
+mod github;
+mod projects;
+mod sessions;
+mod terminal;
+
+use tauri::{AppHandle, ipc::Invoke};
+
+// Named by the type export.
+#[cfg(test)]
+pub(crate) use github::GitHubTarget;
+#[cfg(test)]
+pub(crate) use sessions::{NewSessionRequest, ProviderInfo};
+
+/// Quits after the user confirmed it.
+#[tauri::command]
+fn confirm_quit(app: AppHandle) {
+    app.exit(0);
+}
+
+pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![
+        confirm_quit,
+        projects::list_projects,
+        projects::add_project,
+        projects::create_project,
+        projects::remove_project,
+        sessions::providers,
+        sessions::slash_commands,
+        sessions::search_files,
+        sessions::watch_sessions,
+        sessions::list_sessions,
+        sessions::get_session,
+        sessions::create_session,
+        sessions::rename_session,
+        sessions::set_session_settings,
+        sessions::delete_session,
+        sessions::session_messages,
+        sessions::session_usage,
+        sessions::attach_image,
+        sessions::send_message,
+        sessions::stop_session,
+        sessions::pending_permissions,
+        sessions::respond_permission,
+        sessions::running_subagents,
+        sessions::suggested_workspace,
+        git::git_init,
+        git::git_status,
+        git::git_diff,
+        git::git_commit,
+        git::git_branches,
+        git::git_create_branch,
+        git::git_worktrees,
+        git::git_remove_worktree,
+        git::git_upload_preview,
+        git::git_publish,
+        github::github_check,
+        github::github_full_name,
+        github::github_repositories,
+        github::github_clone,
+        github::github_create_repository,
+        github::github_delete_repository,
+        github::github_commits,
+        github::github_issues,
+        github::github_issue,
+        github::github_create_issue,
+        github::github_edit_issue,
+        github::github_pull_requests,
+        github::github_pull_request,
+        github::github_merge,
+        github::github_comment,
+        github::github_close,
+        github::github_reopen,
+        github::github_runs,
+        github::github_run,
+        github::github_failed_log,
+        github::github_rerun,
+        github::github_cancel_run,
+        terminal::terminal_open,
+        terminal::terminal_write,
+        terminal::terminal_resize,
+        terminal::terminal_close,
+    ]
+}
