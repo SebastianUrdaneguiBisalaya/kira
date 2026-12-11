@@ -1,0 +1,30 @@
+//! Session manager errors.
+
+use kira_core::ProviderId;
+
+/// Result of a session operation.
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// Why a session operation failed.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The agent failed.
+    #[error(transparent)]
+    Agent(#[from] kira_core::Error),
+
+    /// The history could not be read or written.
+    #[error(transparent)]
+    Storage(#[from] kira_storage::Error),
+
+    /// No driver handles this provider.
+    #[error("unknown provider `{0}`")]
+    UnknownProvider(ProviderId),
+
+    /// No session can start while the app is quitting.
+    #[error("Kira is quitting")]
+    ShuttingDown,
+
+    /// A background task ended unexpectedly.
+    #[error("the operation was interrupted")]
+    Interrupted,
+}

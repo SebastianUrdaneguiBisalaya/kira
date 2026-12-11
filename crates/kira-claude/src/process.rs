@@ -180,8 +180,6 @@ async fn tail(mut stderr: ChildStderr) -> String {
 /// The CLI and everything it started. Dropping it kills them all, which covers
 /// the runtime shutting down while a session is open.
 ///
-/// On Windows only the CLI itself is killed; killing its descendants needs Job
-/// Objects, tracked with the session manager.
 struct ProcessTree {
     child: Child,
     #[cfg(unix)]
@@ -202,7 +200,7 @@ impl ProcessTree {
         #[cfg(unix)]
         self.signal(libc::SIGTERM);
         #[cfg(not(unix))]
-        let _ = self.child.start_kill();
+        self.kill();
 
         let _ = timeout(EXIT_GRACE, self.child.wait()).await;
         self.kill();
@@ -215,6 +213,15 @@ impl ProcessTree {
             self.signal(libc::SIGKILL);
             // Forget the group: its id may be reused once it is empty.
             self.group = None;
+        }
+        // Must run while the CLI is alive: Windows finds descendants through it.
+        #[cfg(windows)]
+        if let Some(id) = self.child.id() {
+            let _ = std::process::Command::new("taskkill")
+                .args(["/T", "/F", "/PID", &id.to_string()])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
         }
         // Fails only if the process already exited.
         let _ = self.child.start_kill();

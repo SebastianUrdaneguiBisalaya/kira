@@ -1753,6 +1753,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kira-sessions"
+version = "0.1.0"
+dependencies = [
+ "kira-core",
+ "kira-storage",
+ "serde",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "kira-storage"
 version = "0.1.0"
 dependencies = [
