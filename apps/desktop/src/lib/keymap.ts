@@ -7,6 +7,7 @@ export const keymap = {
   togglePanel: "mod+alt+b",
   openSettings: "mod+,",
   newSession: "mod+n",
+  openPalette: "mod+k",
 } as const satisfies Keymap;
 
 /** A name in the keymap. */

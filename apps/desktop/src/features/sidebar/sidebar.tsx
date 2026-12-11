@@ -1,39 +1,24 @@
-import { FolderPlusIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { FolderPlusIcon, SearchIcon } from "lucide-react";
 
-import { useShortcutText } from "#hooks/use-shortcut-text";
-import { dialogs, projects as projectsApi } from "@kira/ipc";
+import { ShortcutHint } from "#components/shortcut-hint";
 import { Button } from "@kira/ui/components/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kira/ui/components/tooltip";
 
+import { usePalette } from "../palette/store";
 import { useText } from "../preferences/store";
-import { useSessions } from "../sessions/store";
-import { Filters } from "./filters";
+import { addProject } from "../projects/add-project";
 import { Profile } from "./profile";
 import { SessionList } from "./session-list";
 import { useSidebar } from "./store";
+import { Toolbar } from "./toolbar";
 import { useSidebarData } from "./use-sidebar-data";
 
 /** The left sidebar: where to start, how to narrow, and every session by project. */
 export function Sidebar() {
   const t = useText();
-  const newSessionKeys = useShortcutText("newSession");
-  const startNew = useSessions((state) => state.startNew);
+  const setPaletteOpen = usePalette((state) => state.setOpen);
   const filtered = useSidebar((state) => state.project !== null || state.states.length > 0);
-  const { projects, allProjects, counts, items, loaded, hasMore, loadMore, reloadProjects } =
-    useSidebarData();
-
-  const addProject = async () => {
-    const path = await dialogs.pickFolder(t("sidebar.addProject.pick"));
-    if (typeof path !== "string") {
-      return;
-    }
-    try {
-      await projectsApi.add(path);
-      reloadProjects();
-    } catch (error) {
-      console.error(error);
-    }
-  };
+  const { projects, allProjects, counts, items, loaded, hasMore, loadMore } = useSidebarData();
 
   let empty: string | null = null;
   if (allProjects.length === 0) {
@@ -43,42 +28,32 @@ export function Sidebar() {
   }
 
   return (
-    <div className="flex h-full flex-col gap-2 p-2">
-      <div className="flex items-center gap-1">
-        <Button className="flex-1 justify-between" onClick={startNew}>
-          <span className="flex items-center gap-1.5">
-            <PlusIcon />
-            {t("sidebar.newSession")}
-          </span>
-          {newSessionKeys && <span className="text-xs opacity-70">{newSessionKeys}</span>}
-        </Button>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t("sidebar.addProject")}
-                onClick={() => void addProject()}
-              />
-            }
-          >
-            <FolderPlusIcon />
-          </TooltipTrigger>
-          <TooltipContent side="bottom">{t("sidebar.addProject")}</TooltipContent>
-        </Tooltip>
-      </div>
-      {/* Opens the command palette once it exists. */}
-      <Button variant="outline" className="justify-start text-muted-foreground">
-        <SearchIcon />
-        {t("sidebar.search")}
-      </Button>
-      <Filters projects={allProjects} />
+    <div className="flex h-full flex-col gap-2 p-2 text-xs">
+      <Toolbar projects={allProjects} />
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full justify-start bg-muted/50 text-muted-foreground"
+              onClick={() => setPaletteOpen(true)}
+            />
+          }
+        >
+          <SearchIcon />
+          {t("sidebar.search")}
+        </TooltipTrigger>
+        <TooltipContent side="bottom">
+          {t("sidebar.search")}
+          <ShortcutHint action="openPalette" />
+        </TooltipContent>
+      </Tooltip>
       {empty ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center text-sm text-muted-foreground">
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center text-muted-foreground">
           <p>{empty}</p>
           {allProjects.length === 0 && (
-            <Button variant="outline" size="sm" onClick={() => void addProject()}>
+            <Button variant="ghost" size="sm" onClick={() => void addProject()}>
               <FolderPlusIcon />
               {t("sidebar.addProject")}
             </Button>

@@ -30,7 +30,7 @@ export function Profile() {
         {picture && <AvatarImage src={picture} alt="" />}
         <AvatarFallback>{name.slice(0, 1).toUpperCase()}</AvatarFallback>
       </Avatar>
-      <span className="truncate text-sm">{name}</span>
+      <span className="truncate text-xs">{name}</span>
     </div>
   );
 }
