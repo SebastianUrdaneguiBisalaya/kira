@@ -1,0 +1,17 @@
+[package]
+name = "kira-sessions"
+description = "Runs concurrent agent sessions and records them"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+kira-core.workspace = true
+kira-storage.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt", "sync"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "time"] }

@@ -9,6 +9,7 @@ repository = "https://github.com/SebastianUrdaneguiBisalaya/kira"
 
 [workspace.dependencies]
 kira-core = { path = "crates/kira-core" }
+kira-storage = { path = "crates/kira-storage" }
 libc = "=0.2.191"
 rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled", "cache"] }
 serde = { version = "=1.0.230", features = ["derive"] }

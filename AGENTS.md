@@ -39,9 +39,10 @@ apps/
     src-tauri/      # Tauri shell: commands, state, wiring only
   www/              # Next.js landing (later)
 crates/             # Rust business logic, no Tauri dependency
-  kira-core/        # shared types, errors, agent driver trait, sessions
+  kira-core/        # shared types, errors, agent driver trait, pagination
   kira-claude/      # Claude driver
   kira-storage/     # SQLite: projects, sessions, history, usage
+  kira-sessions/    # concurrent session manager
   kira-git/         # git, worktrees, GitHub through gh
   kira-terminal/    # PTY
 packages/
@@ -109,7 +110,7 @@ Do not create empty crates or packages ahead of use.
 
 - Quitting (Cmd+Q, closing the window, Ctrl+C or a signal in the terminal) exits completely, in development and production, on every OS.
 - No background mode, tray or daemon.
-- Every child process (agents, terminals) is terminated with its whole process tree on quit: process groups on macOS and Linux, Job Objects on Windows.
+- Every child process (agents, terminals) is terminated with its whole process tree on quit: process groups on macOS and Linux, `taskkill /T` on Windows.
 - If sessions are working, ask for confirmation before quitting.
 
 ## Tauri
