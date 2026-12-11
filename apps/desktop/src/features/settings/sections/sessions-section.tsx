@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 
+import type { ModelChoice, ModelGroup } from "#components/model-groups";
 import { useOnMount } from "#hooks/use-on-mount";
 import { sessions } from "@kira/ipc";
 import type { AgentCli, Effort, PermissionMode, ProviderInfo } from "@kira/ipc";
@@ -7,12 +8,10 @@ import type { AgentCli, Effort, PermissionMode, ProviderInfo } from "@kira/ipc";
 import { save, usePreferences, useText } from "../../preferences/store";
 import { ChoiceSelect } from "../choice-select";
 import type { Choice } from "../choice-select";
+import { ModelPicker } from "../model-picker";
 import { SettingRow, SettingsSection } from "../setting-row";
 
 const permissionModes: PermissionMode[] = ["ask", "acceptEdits", "plan"];
-
-/** One select value for a provider's model. Ids never contain a newline. */
-const modelKey = (provider: string, model: string) => `${provider}\n${model}`;
 
 /** What new sessions start with: the model, the permission mode and the effort. */
 export function SessionsSection() {
@@ -35,22 +34,22 @@ export function SessionsSection() {
 
   // Models only of the supported agents that are installed, one group per agent.
   const modelGroups = useMemo(
-    () =>
+    (): ModelGroup[] =>
       providers
         .filter((info) =>
           agents.some((agent) => agent.id === info.id && agent.supported && agent.installed),
         )
         .map((info) => ({
           id: info.id,
-          label: agents.find((agent) => agent.id === info.id)?.name ?? info.id,
-          items: info.models.map((item) => ({
-            value: modelKey(info.id, item.id) as string | null,
-            label: item.name,
-          })),
+          name: agents.find((agent) => agent.id === info.id)?.name ?? info.id,
+          models: info.models,
         })),
     [providers, agents],
   );
-  const modelItems = useMemo(() => modelGroups.flatMap((group) => group.items), [modelGroups]);
+  const choice = useMemo(
+    (): ModelChoice | null => (provider && model ? { provider, model } : null),
+    [provider, model],
+  );
   const modeItems = useMemo(
     () => permissionModes.map((value) => ({ value, label: t(`permissionMode.${value}`) })),
     [t],
@@ -64,17 +63,16 @@ export function SessionsSection() {
     [efforts, t],
   );
 
-  const chooseModel = (value: string | null) => {
-    const [nextProvider, nextModel] = value?.split("\n") ?? [];
-    const found = providers.find((info) => info.id === nextProvider);
-    if (!found || !nextModel) {
+  const chooseModel = (next: ModelChoice) => {
+    const found = providers.find((info) => info.id === next.provider);
+    if (!found) {
       return;
     }
     // Effort levels belong to a provider: keep the saved one only if the new provider has it.
     const keeps = effort !== null && found.capabilities.efforts.includes(effort);
     save({
       sessionProvider: found.id,
-      sessionModel: nextModel,
+      sessionModel: next.model,
       sessionEffort: keeps ? effort : null,
     });
   };
@@ -82,13 +80,12 @@ export function SessionsSection() {
   return (
     <SettingsSection title={t("settings.sessions")}>
       <SettingRow title={t("onboarding.model")} description={t("settings.sessions.model.hint")}>
-        <ChoiceSelect
+        <ModelPicker
           label={t("onboarding.model")}
-          value={provider && model ? modelKey(provider, model) : null}
-          items={modelItems}
           groups={modelGroups}
-          disabled={modelItems.length === 0}
-          onChange={chooseModel}
+          choice={choice}
+          disabled={modelGroups.length === 0}
+          onChoice={chooseModel}
         />
       </SettingRow>
       <SettingRow
