@@ -254,6 +254,11 @@ pub(crate) struct ProcessTree {
     pub(crate) child: Child,
     #[cfg(unix)]
     group: Option<libc::pid_t>,
+    /// Descendants seen while the CLI was alive. Some leave its process group (a subagent's
+    /// shell does), so the group signal alone would miss them and, once the CLI exits, nobody
+    /// could find them again.
+    #[cfg(unix)]
+    descendants: Vec<libc::pid_t>,
 }
 
 impl ProcessTree {
@@ -261,6 +266,8 @@ impl ProcessTree {
         Self {
             #[cfg(unix)]
             group: child.id().and_then(|id| libc::pid_t::try_from(id).ok()),
+            #[cfg(unix)]
+            descendants: Vec::new(),
             child,
         }
     }
@@ -268,7 +275,14 @@ impl ProcessTree {
     /// Asks politely, then kills whatever is left.
     async fn shut_down(&mut self) {
         #[cfg(unix)]
-        self.signal(libc::SIGTERM);
+        {
+            if let Some(root) = self.group {
+                // Before the CLI exits: afterwards its children are adopted and cannot be found.
+                let found = tokio::task::spawn_blocking(move || descendants_of(root)).await;
+                self.descendants = found.unwrap_or_default();
+            }
+            self.signal(libc::SIGTERM);
+        }
         #[cfg(not(unix))]
         self.kill();
 
@@ -280,6 +294,20 @@ impl ProcessTree {
     fn kill(&mut self) {
         #[cfg(unix)]
         {
+            if let Some(root) = self.group {
+                // The CLI may have started more since the last look.
+                for pid in descendants_of(root) {
+                    if !self.descendants.contains(&pid) {
+                        self.descendants.push(pid);
+                    }
+                }
+            }
+            for pid in self.descendants.drain(..) {
+                // SAFETY: `kill` only sends a signal and touches no memory.
+                unsafe {
+                    libc::kill(pid, libc::SIGKILL);
+                }
+            }
             self.signal(libc::SIGKILL);
             // Forget the group: its id may be reused once it is empty.
             self.group = None;
@@ -307,6 +335,41 @@ impl ProcessTree {
             }
         }
     }
+}
+
+/// Every process below `root`, found through the parent of each one. Empty if the process list
+/// cannot be read: the group signal still reaches most of them.
+#[cfg(unix)]
+fn descendants_of(root: libc::pid_t) -> Vec<libc::pid_t> {
+    let Ok(output) = std::process::Command::new("ps")
+        .args(["-axo", "pid=,ppid="])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+    else {
+        return Vec::new();
+    };
+    let text = String::from_utf8_lossy(&output.stdout);
+    let pairs: Vec<(libc::pid_t, libc::pid_t)> = text
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            Some((fields.next()?.parse().ok()?, fields.next()?.parse().ok()?))
+        })
+        .collect();
+    let mut found = vec![root];
+    let mut next = 0;
+    while let Some(&parent) = found.get(next) {
+        next += 1;
+        let children: Vec<_> = pairs
+            .iter()
+            .filter(|(pid, ppid)| *ppid == parent && !found.contains(pid))
+            .map(|(pid, _)| *pid)
+            .collect();
+        found.extend(children);
+    }
+    found.remove(0);
+    found
 }
 
 impl Drop for ProcessTree {
