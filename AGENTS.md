@@ -36,6 +36,8 @@ Priorities, in order: data safety (never lose or damage the user's code), perfor
 apps/
   desktop/          # React UI
     src/
+      pages/        # one file per page, each inside a layout
+      layouts/      # layouts shared by pages (menu bar, sidebar, panel)
       features/     # one folder per feature: its page, components and hooks
       components/   # components shared by several features
       hooks/        # hooks shared by several features

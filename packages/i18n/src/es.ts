@@ -1,6 +1,7 @@
 import type { Messages } from "./messages";
 
 export const es: Messages = {
+  "home.title": "Inicio",
   "language.label": "Idioma",
   "menu.about": "Acerca de Kira",
   "menu.closeWindow": "Cerrar ventana",
@@ -19,6 +20,10 @@ export const es: Messages = {
   "menu.undo": "Deshacer",
   "menu.window": "Ventana",
   "menu.zoom": "Zoom",
+  "menuBar.notifications": "Notificaciones",
+  "menuBar.settings": "Ajustes",
+  "menuBar.togglePanel": "Mostrar u ocultar el panel",
+  "menuBar.toggleSidebar": "Mostrar u ocultar la barra lateral",
   "notification.finished": "Terminó",
   "notification.waiting": "Esperando tu aprobación",
   "onboarding.agents": "Agentes",
@@ -59,6 +64,7 @@ export const es: Messages = {
   "permissionMode.plan": "Planificar",
   "quit.question": "Sesiones aún trabajando: {count}. ¿Salir de todos modos?",
   "quit.title": "Salir de Kira",
+  "settings.title": "Ajustes",
   "theme.dark": "Oscuro",
   "theme.label": "Tema",
   "theme.light": "Claro",

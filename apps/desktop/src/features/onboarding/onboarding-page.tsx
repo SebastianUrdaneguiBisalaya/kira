@@ -20,7 +20,9 @@ import {
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@kira/ui/components/select";
@@ -117,12 +119,16 @@ export function OnboardingPage() {
     }).catch((error: unknown) => console.error(error));
   };
 
-  const modelItems = providers.flatMap((provider) =>
-    provider.models.map((item) => ({
+  // One group per provider, named as the detected agent.
+  const modelGroups = providers.map((provider) => ({
+    id: provider.id,
+    name: agents?.find((agent) => agent.id === provider.id)?.name ?? provider.id,
+    items: provider.models.map((item) => ({
       value: modelKey({ provider: provider.id, model: item.id }),
       label: item.name,
     })),
-  );
+  }));
+  const modelItems = modelGroups.flatMap((group) => group.items);
   const editorItems = [
     { value: null, label: t("onboarding.editor.none") },
     ...installedEditors.map((item) => ({ value: item.id, label: item.name })),
@@ -279,10 +285,15 @@ export function OnboardingPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {modelItems.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
+                  {modelGroups.map((group) => (
+                    <SelectGroup key={group.id}>
+                      <SelectLabel>{group.name}</SelectLabel>
+                      {group.items.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
                   ))}
                 </SelectContent>
               </Select>
