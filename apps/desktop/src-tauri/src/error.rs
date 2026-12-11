@@ -14,7 +14,9 @@ pub(crate) enum ErrorCode {
     UncommittedChanges,
     UnreferencedCommits,
     NameMismatch,
-    /// The app is quitting.
+    /// There is no microphone, or the system does not allow using it.
+    Microphone,
+    /// The app is quitting, or the user cancelled.
     Cancelled,
     Other,
 }
@@ -108,5 +110,17 @@ impl From<kira_system::Error> for CommandError {
 impl From<kira_terminal::Error> for CommandError {
     fn from(error: kira_terminal::Error) -> Self {
         Self::other(error)
+    }
+}
+
+impl From<kira_voice::Error> for CommandError {
+    fn from(error: kira_voice::Error) -> Self {
+        use kira_voice::Error;
+        let code = match error {
+            Error::ModelMissing => ErrorCode::NotFound,
+            Error::NoMicrophone | Error::Microphone(_) => ErrorCode::Microphone,
+            _ => ErrorCode::Other,
+        };
+        Self::new(code, error.to_string())
     }
 }

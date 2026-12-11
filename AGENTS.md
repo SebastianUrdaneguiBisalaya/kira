@@ -46,6 +46,7 @@ crates/             # Rust business logic, no Tauri dependency
   kira-git/         # git, worktrees, GitHub through gh
   kira-terminal/    # PTY
   kira-system/      # open external editors and system settings
+  kira-voice/       # local dictation
 packages/
   ui/               # shadcn components and theme
   i18n/             # all translations (English, Spanish), typed, no i18n library
@@ -144,7 +145,8 @@ Do not create empty crates or packages ahead of use.
 
 - Kira stores no secrets: provider CLIs and `gh` manage their own. If one is ever needed, only in the OS credential store.
 - Never write secrets to disk, logs, errors or history.
-- No telemetry. Network traffic only from the user's tools (agent CLIs, `git`, `gh`) and the update check.
+- No telemetry. Network traffic only from the user's tools (agent CLIs, `git`, `gh`), the update check and the speech model download the user asks for.
+- Dictation audio is transcribed on the user's machine and never stored or sent.
 - Never run a destructive git operation, or remove a worktree with uncommitted changes, without confirmation.
 
 ## Distribution

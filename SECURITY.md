@@ -20,7 +20,7 @@ Kira is in beta. Only the latest release receives fixes.
 
 **Credentials.** Kira runs the agent CLI and `gh` you already have. It never reads, stores or forwards their credentials.
 
-**Privacy.** No telemetry and no Kira account. Projects and history stay in a local database. Network traffic comes only from your tools (the agent CLI, `git`, `gh`) and from update checks you start.
+**Privacy.** No telemetry and no Kira account. Projects and history stay in a local database. Network traffic comes only from your tools (the agent CLI, `git`, `gh`), from update checks you start and from downloading the speech model if you ask for it. Dictation is transcribed on your computer; audio is never stored or sent.
 
 **Your code.** Merging a pull request, deleting a repository or removing a worktree with uncommitted changes requires your confirmation.
 

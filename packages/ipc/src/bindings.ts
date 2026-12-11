@@ -1,6 +1,6 @@
 // Generated from Rust by `make bindings`. Do not edit.
 
-export type ErrorCode = "notInstalled" | "notSignedIn" | "notFound" | "busy" | "uncommittedChanges" | "unreferencedCommits" | "nameMismatch" | "cancelled" | "other";
+export type ErrorCode = "notInstalled" | "notSignedIn" | "notFound" | "busy" | "uncommittedChanges" | "unreferencedCommits" | "nameMismatch" | "microphone" | "cancelled" | "other";
 
 export type CommandError = { code: ErrorCode, message: string, };
 
@@ -929,3 +929,35 @@ rows: number,
  * Columns.
  */
 cols: number, };
+
+export type ModelStatus = { 
+/**
+ * Ready to dictate.
+ */
+installed: boolean, 
+/**
+ * Size of the download in bytes.
+ */
+size: number, };
+
+export type ModelProgress = { 
+/**
+ * Bytes received.
+ */
+downloaded: number, 
+/**
+ * Bytes expected.
+ */
+total: number, };
+
+export type Language = "auto" | "english" | "spanish";
+
+export type DictationEvent = { "type": "phrase", 
+/**
+ * Its text, to be added to what was already written.
+ */
+text: string, } | { "type": "failed", 
+/**
+ * Why.
+ */
+message: string, } | { "type": "finished" };

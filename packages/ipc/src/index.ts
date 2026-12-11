@@ -13,3 +13,4 @@ export { confirmQuit, sessions } from "./sessions";
 export { settings } from "./settings";
 export { terminals } from "./terminals";
 export { updates } from "./updates";
+export { voice } from "./voice";

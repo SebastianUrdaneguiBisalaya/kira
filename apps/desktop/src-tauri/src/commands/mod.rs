@@ -8,6 +8,7 @@ mod projects;
 mod sessions;
 mod terminal;
 mod updates;
+mod voice;
 
 use tauri::{AppHandle, ipc::Invoke};
 
@@ -37,6 +38,12 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         desktop::unwatch_github,
         updates::check_for_update,
         updates::install_update,
+        voice::voice_model_status,
+        voice::download_voice_model,
+        voice::cancel_voice_download,
+        voice::delete_voice_model,
+        voice::start_dictation,
+        voice::stop_dictation,
         projects::list_projects,
         projects::add_project,
         projects::create_project,

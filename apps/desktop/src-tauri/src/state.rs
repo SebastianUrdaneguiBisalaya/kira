@@ -13,10 +13,11 @@ use kira_core::{AgentDriver, Image, ProviderId};
 use kira_sessions::SessionManager;
 use kira_storage::{Project, ProjectId, Storage};
 use kira_terminal::Terminal;
+use kira_voice::{Dictation, ModelStore};
 use serde::Serialize;
 use tauri::{async_runtime::JoinHandle, ipc::Channel};
 use tauri_plugin_updater::Update;
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
 use ts_rs::TS;
 
 use crate::error::{CommandError, CommandResult, ErrorCode};
@@ -65,6 +66,11 @@ pub(crate) struct AppState {
     pub(crate) github_watch: Mutex<Option<JoinHandle<()>>>,
     /// The newer version found by the last check.
     pub(crate) update: Mutex<Option<Update>>,
+    pub(crate) voice_models: ModelStore,
+    /// The current dictation. Dropping it releases the microphone and model.
+    pub(crate) dictation: Mutex<Option<Dictation>>,
+    /// Dropping it cancels the model download.
+    pub(crate) voice_download: Mutex<Option<oneshot::Sender<()>>>,
     next_id: Mutex<u32>,
     quitting: watch::Sender<bool>,
 }
@@ -83,6 +89,9 @@ impl AppState {
             sessions: SessionManager::new(storage.clone(), drivers.clone()),
             storage,
             drivers,
+            voice_models: ModelStore::new(data_dir.join("models")),
+            dictation: Mutex::default(),
+            voice_download: Mutex::default(),
             data_dir,
             terminals: Terminals::default(),
             images: Mutex::default(),
@@ -135,6 +144,7 @@ impl AppState {
     /// Ends every child process: agents, terminals, `git` and `gh`.
     pub(crate) async fn shutdown(&self) {
         self.quitting.send_replace(true);
+        drop(lock(&self.dictation).take());
         match tokio::time::timeout(SHUTDOWN_LIMIT, self.sessions.shutdown()).await {
             Ok(Ok(())) => {}
             Ok(Err(error)) => eprintln!("could not stop every agent: {error}"),
