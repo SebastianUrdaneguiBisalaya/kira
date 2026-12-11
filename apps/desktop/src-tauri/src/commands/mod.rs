@@ -106,6 +106,7 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         github::github_edit_issue,
         github::github_pull_requests,
         github::github_pull_request,
+        github::github_pull_request_of_branch,
         github::github_merge,
         github::github_comment,
         github::github_close,

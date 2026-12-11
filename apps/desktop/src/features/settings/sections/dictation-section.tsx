@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 
+import { ChoiceSelect } from "#components/choice-select";
 import type { DictationLanguage } from "@kira/ipc";
 
 import { save, usePreferences, useText } from "../../preferences/store";
-import { ChoiceSelect } from "../choice-select";
 import { SettingRow, SettingsSection } from "../setting-row";
 
 const languages: DictationLanguage[] = ["english", "spanish", "auto"];

@@ -1,0 +1,145 @@
+import { CheckIcon, CircleDashedIcon, XIcon } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+
+import { Markdown } from "#components/markdown";
+import { github } from "@kira/ipc";
+import type { Check, GitHubTarget } from "@kira/ipc";
+import { Badge } from "@kira/ui/components/badge";
+import { Button } from "@kira/ui/components/button";
+
+import { useText } from "../../preferences/store";
+import { useLive } from "../../sessions/live";
+import { PanelSection } from "../section";
+import { CommentForm } from "./comment-form";
+import { MergeDialog } from "./merge-dialog";
+import { usePullRequest } from "./use-pull-request";
+
+/** How many checks passed, failed or are pending. */
+function summarize(checks: Check[]) {
+  return {
+    passed: checks.filter((check) => check.result === "passed").length,
+    failed: checks.filter((check) => check.result === "failed").length,
+    pending: checks.filter((check) => check.result === "pending").length,
+  };
+}
+
+/** The pull request of the session's branch: its state, checks, text and comments, and what can be done to it. */
+function Body({ dir, branch }: { dir: string; branch: string }) {
+  const t = useText();
+  const { detail, reload } = usePullRequest(dir, branch);
+  const target = useMemo((): GitHubTarget => ({ kind: "folder", path: dir }), [dir]);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const checks = useMemo(() => summarize(detail?.checks ?? []), [detail?.checks]);
+
+  const change = useCallback(
+    async (action: "close" | "reopen") => {
+      if (!detail) {
+        return;
+      }
+      setBusy(true);
+      setFailed(false);
+      try {
+        await github[action](target, "pullRequest", detail.number);
+        await reload();
+      } catch (error) {
+        console.error(error);
+        setFailed(true);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [detail, target, reload],
+  );
+
+  if (!detail) {
+    return null;
+  }
+  const open = detail.state === "open";
+  return (
+    <PanelSection title={t("panel.pr")}>
+      <p className="flex items-start gap-1.5 text-xs">
+        <span className="shrink-0 text-muted-foreground">#{detail.number}</span>
+        <span className="min-w-0 font-medium break-words">{detail.title}</span>
+      </p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Badge variant={detail.state === "merged" ? "default" : "secondary"}>
+          {t(`panel.pr.state.${detail.state}`)}
+        </Badge>
+        {detail.isDraft && <Badge variant="outline">{t("panel.pr.draft")}</Badge>}
+        <span className="text-xs text-success">+{detail.additions}</span>
+        <span className="text-xs text-destructive">−{detail.deletions}</span>
+      </div>
+      {detail.checks.length > 0 && (
+        <ul
+          aria-label={t("panel.pr.checks")}
+          className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground"
+        >
+          <li className="flex items-center gap-1 text-success">
+            <CheckIcon className="size-3.5" />
+            {checks.passed}
+          </li>
+          <li className="flex items-center gap-1 text-destructive">
+            <XIcon className="size-3.5" />
+            {checks.failed}
+          </li>
+          <li className="flex items-center gap-1">
+            <CircleDashedIcon className="size-3.5" />
+            {checks.pending}
+          </li>
+        </ul>
+      )}
+      {detail.body.trim() !== "" && (
+        <div className="max-h-48 [scrollbar-gutter:stable] overflow-auto text-xs">
+          <Markdown text={detail.body} />
+        </div>
+      )}
+      {detail.comments.length > 0 && (
+        <ul aria-label={t("panel.pr.comments")} className="flex flex-col gap-2">
+          {detail.comments.map((comment) => (
+            <li
+              key={`${comment.createdAt}-${comment.author}`}
+              className="rounded-md border p-2 text-xs"
+            >
+              <p className="mb-1 font-medium">{comment.author ?? t("panel.pr.unknownAuthor")}</p>
+              <div className="max-h-32 [scrollbar-gutter:stable] overflow-auto">
+                <Markdown text={comment.body} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <CommentForm target={target} number={detail.number} onDone={reload} />
+      {failed && (
+        <p role="alert" className="text-xs text-destructive">
+          {t("panel.pr.failed")}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {open && !detail.isDraft && (
+          <MergeDialog target={target} pullRequest={detail} onDone={reload} />
+        )}
+        {open && (
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void change("close")}>
+            {t("panel.pr.close")}
+          </Button>
+        )}
+        {detail.state === "closed" && (
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void change("reopen")}>
+            {t("panel.pr.reopen")}
+          </Button>
+        )}
+      </div>
+    </PanelSection>
+  );
+}
+
+/** Shown only when the session's branch has a pull request. */
+export function PullRequestSection() {
+  const dir = useLive((state) => state.session?.workingDir ?? null);
+  const branch = useLive((state) => state.branch);
+  if (!dir || !branch) {
+    return null;
+  }
+  return <Body key={`${dir}:${branch}`} dir={dir} branch={branch} />;
+}

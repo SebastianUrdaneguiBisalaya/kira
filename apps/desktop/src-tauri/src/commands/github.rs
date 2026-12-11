@@ -226,6 +226,19 @@ pub(super) async fn github_pull_request(
     .await
 }
 
+/// The newest pull request whose changes are on `branch`, or none.
+#[tauri::command]
+pub(super) async fn github_pull_request_of_branch(
+    state: State<'_, AppState>,
+    target: GitHubTarget,
+    branch: String,
+) -> CommandResult<Option<PullRequest>> {
+    with_github(&state, target, async |github| {
+        github.pull_request_of_branch(&branch).await
+    })
+    .await
+}
+
 /// Only after the user confirmed the merge.
 #[tauri::command]
 pub(super) async fn github_merge(
