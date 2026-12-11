@@ -22,6 +22,7 @@ pub(crate) struct Run {
     command: Command,
     input: Option<Vec<u8>>,
     limit: usize,
+    keep_end: bool,
     time_limit: Duration,
 }
 
@@ -103,6 +104,7 @@ impl Run {
             command,
             input: None,
             limit: OUTPUT_LIMIT,
+            keep_end: false,
             time_limit: TIME_LIMIT,
         }
     }
@@ -115,6 +117,13 @@ impl Run {
 
     pub(crate) fn limit(mut self, bytes: usize) -> Self {
         self.limit = bytes;
+        self
+    }
+
+    /// Keeps the last `bytes` of the output instead of the first ones.
+    pub(crate) fn keep_end(mut self, bytes: usize) -> Self {
+        self.limit = bytes;
+        self.keep_end = true;
         self
     }
 
@@ -143,6 +152,7 @@ impl Run {
         let stderr = tree.0.stderr.take();
         let input = self.input.unwrap_or_default();
 
+        let (limit, keep_end) = (self.limit, self.keep_end);
         let finished = timeout(self.time_limit, async {
             let write = async {
                 if let Some(mut stdin) = stdin {
@@ -152,7 +162,13 @@ impl Run {
             };
             let (_, stdout, stderr) = tokio::join!(
                 write,
-                read_bounded(stdout, self.limit),
+                async {
+                    if keep_end {
+                        read_end(stdout, limit).await
+                    } else {
+                        read_bounded(stdout, limit).await
+                    }
+                },
                 read_bounded(stderr, ERROR_LIMIT),
             );
             let status = tree.0.wait().await?;
@@ -196,6 +212,31 @@ async fn read_bounded(
         .await?;
     let discarded = io::copy(&mut pipe, &mut io::sink()).await?;
     Ok((kept, discarded > 0))
+}
+
+/// Keeps the last `limit` bytes, never holding much more than that.
+async fn read_end(
+    pipe: Option<impl AsyncRead + Unpin>,
+    limit: usize,
+) -> std::io::Result<(Vec<u8>, bool)> {
+    let mut kept = Vec::new();
+    let mut truncated = false;
+    let Some(mut pipe) = pipe else {
+        return Ok((kept, truncated));
+    };
+    let mut chunk = [0; 8 * 1024];
+    loop {
+        let read = pipe.read(&mut chunk).await?;
+        kept.extend_from_slice(&chunk[..read]);
+        // Trimmed in batches, so bytes are not moved on every read.
+        if kept.len() > 2 * limit || read == 0 && kept.len() > limit {
+            kept.drain(..kept.len() - limit);
+            truncated = true;
+        }
+        if read == 0 {
+            return Ok((kept, truncated));
+        }
+    }
 }
 
 /// Kills the program and whatever it started if it is dropped before finishing.

@@ -13,6 +13,7 @@ mod diff;
 mod error;
 mod github;
 mod github_actions;
+mod github_runs;
 mod run;
 mod status;
 mod worktree;
@@ -28,6 +29,7 @@ pub use github::{
     PullRequestDetail,
 };
 pub use github_actions::{ItemKind, MergeMethod};
+pub use github_runs::{Job, Log, Rerun, RunDetail, RunState, Step, WorkflowRun};
 pub use status::{ChangeKind, FileChange, Status};
 pub use worktree::{Removal, Worktree};
 

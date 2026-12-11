@@ -260,7 +260,8 @@ impl GitHub {
         after: Option<u32>,
         limit: u32,
     ) -> Result<Page<Issue, u32>> {
-        self.list("issue", ISSUE_FIELDS, filter, after, limit).await
+        let command = ["issue", "list", filter.flag()];
+        self.list(&command, ISSUE_FIELDS, after, limit).await
     }
 
     /// Pull requests, newest first. `after` is the cursor of the previous page.
@@ -274,8 +275,8 @@ impl GitHub {
         after: Option<u32>,
         limit: u32,
     ) -> Result<Page<PullRequest, u32>> {
-        self.list("pr", PULL_REQUEST_FIELDS, filter, after, limit)
-            .await
+        let command = ["pr", "list", filter.flag()];
+        self.list(&command, PULL_REQUEST_FIELDS, after, limit).await
     }
 
     /// One issue with its text and comments.
@@ -307,11 +308,11 @@ impl GitHub {
         Ok(detail)
     }
 
-    async fn list<T: DeserializeOwned>(
+    /// A page of what `command` lists.
+    pub(crate) async fn list<T: DeserializeOwned>(
         &self,
-        kind: &str,
+        command: &[&str],
         fields: &str,
-        filter: Filter,
         after: Option<u32>,
         limit: u32,
     ) -> Result<Page<T, u32>> {
@@ -320,16 +321,18 @@ impl GitHub {
         // One extra tells whether there is another page.
         let wanted = format!("--limit={}", skip + size + 1);
         let fields = format!("--json={fields}");
-        let mut items: Vec<T> = self
-            .query([kind, "list", filter.flag(), &wanted, &fields])
-            .await?;
+        let args = command.iter().copied().chain([&*wanted, &*fields]);
+        let mut items: Vec<T> = self.query(args).await?;
         items.drain(..items.len().min(skip as usize));
         let mut page = Page::from_overfetch(items, size, |_| skip + size);
         page.next = page.next.filter(|&next| next < MAX_LISTED);
         Ok(page)
     }
 
-    async fn query<T: DeserializeOwned>(&self, args: impl IntoIterator<Item = &str>) -> Result<T> {
+    pub(crate) async fn query<'a, T: DeserializeOwned>(
+        &self,
+        args: impl IntoIterator<Item = &'a str>,
+    ) -> Result<T> {
         let run = Run::gh(&self.program, &self.dir, args);
         let output = self.execute(run).await?;
         serde_json::from_slice(&output.stdout).map_err(|error| Error::Response(error.to_string()))

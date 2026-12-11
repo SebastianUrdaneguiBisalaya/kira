@@ -4,7 +4,7 @@
 
 use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, process::Command};
 
-use kira_git::{Error, Filter, GitHub, ItemKind, MergeMethod, Repository};
+use kira_git::{Error, Filter, GitHub, ItemKind, MergeMethod, Repository, Rerun, RunState};
 
 /// A repository next to a shell script standing in for `gh`.
 struct Fake {
@@ -213,4 +213,52 @@ async fn rejects_empty_text_before_calling_gh() {
         Err(Error::EmptyText)
     ));
     assert_eq!(read(&fake, "args.txt"), "");
+}
+
+#[tokio::test]
+async fn lists_runs() {
+    let script = r#"
+echo "$@" >> args.txt
+echo '[{"databaseId":7,"displayTitle":"t","workflowName":"CI","headBranch":"main","event":"push","status":"completed","conclusion":"success","startedAt":"s","updatedAt":"u","url":"u"}]'
+"#;
+    let fake = Fake::new("runs", script);
+
+    let page = fake.github().await.runs(None, 10).await.expect("lists");
+
+    assert_eq!(page.items[0].state, RunState::Passed);
+    assert_eq!(page.next, None);
+    let args = read(&fake, "args.txt");
+    assert!(args.starts_with("run list --limit=11 --json="), "{args}");
+}
+
+#[tokio::test]
+async fn keeps_the_end_of_a_long_log() {
+    // About 600 KB of noise followed by the reason.
+    let script = r#"
+i=0
+while [ $i -lt 6000 ]; do printf '%0100d\n' $i; i=$((i+1)); done
+echo 'error: the reason'
+"#;
+    let fake = Fake::new("log", script);
+
+    let log = fake.github().await.failed_log(7).await.expect("reads");
+
+    assert!(log.truncated);
+    assert!(log.text.len() <= 256 * 1024);
+    assert!(log.text.ends_with("error: the reason\n"));
+}
+
+#[tokio::test]
+async fn reruns_and_cancels() {
+    let fake = Fake::new("rerun", RECORDS);
+    let github = fake.github().await;
+
+    github.rerun(7, Rerun::All).await.expect("reruns");
+    github.rerun(7, Rerun::Failed).await.expect("reruns");
+    github.cancel_run(8).await.expect("cancels");
+
+    assert_eq!(
+        read(&fake, "args.txt").lines().collect::<Vec<_>>(),
+        ["run rerun 7", "run rerun 7 --failed", "run cancel 8"]
+    );
 }
