@@ -6,6 +6,7 @@
 
 #![warn(missing_docs)]
 
+mod command;
 mod driver;
 mod error;
 mod event;
@@ -15,9 +16,11 @@ mod id;
 mod model;
 mod page;
 mod permission;
+mod prompt;
 mod session;
 mod usage;
 
+pub use command::SlashCommand;
 pub use driver::{AgentDriver, AgentSession, DriverFuture, EVENT_BUFFER, SessionHandle};
 pub use error::{Error, Result};
 pub use event::{AgentEvent, Message, Role, Subagent};
@@ -25,5 +28,6 @@ pub use id::{ModelId, PermissionId, ProviderId, ResumeToken, SessionId, Subagent
 pub use model::{Capabilities, Model};
 pub use page::{MAX_PAGE, Page, page_size};
 pub use permission::{PermissionDecision, PermissionRequest};
+pub use prompt::{Image, ImageType, MAX_IMAGE_BYTES, MAX_IMAGES, Prompt};
 pub use session::{PermissionMode, SessionConfig, SessionState};
 pub use usage::Usage;

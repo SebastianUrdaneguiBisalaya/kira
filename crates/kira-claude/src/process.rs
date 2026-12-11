@@ -7,7 +7,7 @@ use std::{path::Path, process::Stdio, time::Duration};
 
 use kira_core::{
     AgentEvent, AgentSession, DriverFuture, EVENT_BUFFER, Error, PermissionDecision, PermissionId,
-    Result, SessionHandle,
+    Prompt, Result, SessionHandle,
 };
 use serde_json::json;
 use tokio::{
@@ -19,6 +19,7 @@ use tokio::{
 };
 
 use crate::{
+    base64,
     parser::{self, Parser, PendingInputs},
     spawn_error,
 };
@@ -100,11 +101,28 @@ impl Handle {
 }
 
 impl SessionHandle for Handle {
-    fn send<'a>(&'a self, text: &'a str) -> DriverFuture<'a, ()> {
-        Box::pin(self.write(json!({
-            "type": "user",
-            "message": { "role": "user", "content": [{ "type": "text", "text": text }] },
-        })))
+    fn send<'a>(&'a self, prompt: &'a Prompt) -> DriverFuture<'a, ()> {
+        Box::pin(async move {
+            let images = prompt.images().iter().map(|image| {
+                json!({
+                    "type": "image",
+                    "source": {
+                        "type": "base64",
+                        "media_type": image.kind().mime(),
+                        "data": base64::encode(image.data()),
+                    },
+                })
+            });
+            // The API rejects empty text, which an image alone would have.
+            let text = (!prompt.text.is_empty() || prompt.images().is_empty())
+                .then(|| json!({ "type": "text", "text": prompt.text }));
+            let content: Vec<_> = text.into_iter().chain(images).collect();
+            self.write(json!({
+                "type": "user",
+                "message": { "role": "user", "content": content },
+            }))
+            .await
+        })
     }
 
     fn respond<'a>(
@@ -218,14 +236,14 @@ async fn tail(mut stderr: ChildStderr) -> String {
 
 /// The CLI and everything it started. Dropping it kills them all, which covers
 /// the runtime shutting down while a session is open.
-struct ProcessTree {
-    child: Child,
+pub(crate) struct ProcessTree {
+    pub(crate) child: Child,
     #[cfg(unix)]
     group: Option<libc::pid_t>,
 }
 
 impl ProcessTree {
-    fn new(child: Child) -> Self {
+    pub(crate) fn new(child: Child) -> Self {
         Self {
             #[cfg(unix)]
             group: child.id().and_then(|id| libc::pid_t::try_from(id).ok()),
