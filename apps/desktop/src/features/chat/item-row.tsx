@@ -1,0 +1,116 @@
+import { BrainIcon, CheckIcon, LoaderCircleIcon, XIcon } from "lucide-react";
+import { memo } from "react";
+
+import { Bubble, BubbleContent } from "@kira/ui/components/bubble";
+import { Message, MessageContent } from "@kira/ui/components/message";
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@kira/ui/components/trace";
+
+import { useText } from "../preferences/store";
+import { Markdown } from "./markdown";
+import type { Item } from "./store";
+
+type Tool = Extract<Item, { kind: "tool" }>;
+type Reasoning = Extract<Item, { kind: "reasoning" }>;
+
+/** The agent's thinking: shimmering while it goes on, "Thought for Xs" after, its text one click away. */
+function ReasoningBlock({ item }: { item: Reasoning }) {
+  const t = useText();
+  const thinking = item.seconds === null;
+  return (
+    <TraceCollapsible>
+      <TraceCollapsibleTrigger>
+        <TraceLine status={thinking ? "running" : undefined}>
+          <TraceIcon>
+            <BrainIcon />
+          </TraceIcon>
+          <TraceTitle>
+            {thinking
+              ? t("chat.reasoning.thinking")
+              : t("chat.reasoning.thought", { seconds: item.seconds ?? 0 })}
+          </TraceTitle>
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent>
+        <Markdown text={item.text} />
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
+  );
+}
+
+/** One tool call: what it is and what it touches, shimmering while it runs. */
+function ToolLine({ item }: { item: Tool }) {
+  const t = useText();
+  const icon =
+    item.status === "running" ? (
+      <LoaderCircleIcon className="animate-spin" />
+    ) : item.status === "failed" ? (
+      <XIcon />
+    ) : (
+      <CheckIcon />
+    );
+  return (
+    <Trace>
+      <TraceLine
+        status={
+          item.status === "running" ? "running" : item.status === "failed" ? "error" : undefined
+        }
+        title={item.status === "failed" ? t("chat.tool.failed") : undefined}
+      >
+        <TraceIcon>{icon}</TraceIcon>
+        <TraceTitle>{item.name}</TraceTitle>
+        <TraceDescription className="min-w-0 truncate">{item.summary}</TraceDescription>
+      </TraceLine>
+    </Trace>
+  );
+}
+
+/** One row of the timeline. Memoized: only the row whose item changed renders again. */
+export const ItemRow = memo(function ItemRow({ item }: { item: Item }) {
+  switch (item.kind) {
+    case "user":
+      return (
+        <Message align="end">
+          <MessageContent>
+            <Bubble align="end" variant="secondary">
+              <BubbleContent className="whitespace-pre-wrap">{item.text}</BubbleContent>
+            </Bubble>
+          </MessageContent>
+        </Message>
+      );
+    case "assistant":
+      return (
+        <Message>
+          <MessageContent>
+            <Bubble variant="ghost">
+              <BubbleContent>
+                <Markdown text={item.text} />
+              </BubbleContent>
+            </Bubble>
+          </MessageContent>
+        </Message>
+      );
+    case "reasoning":
+      return <ReasoningBlock item={item} />;
+    case "tool":
+      return <ToolLine item={item} />;
+    case "failure":
+      return (
+        <Message>
+          <MessageContent>
+            <Bubble variant="destructive">
+              <BubbleContent className="whitespace-pre-wrap">{item.message}</BubbleContent>
+            </Bubble>
+          </MessageContent>
+        </Message>
+      );
+  }
+});

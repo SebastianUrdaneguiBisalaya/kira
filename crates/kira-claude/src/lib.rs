@@ -164,6 +164,7 @@ impl AgentDriver for ClaudeDriver {
         Capabilities {
             resume: true,
             subagents: true,
+            stop_subagents: true,
             images: true,
             commands: true,
             cost: true,

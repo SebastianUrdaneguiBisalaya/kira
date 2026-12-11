@@ -77,6 +77,7 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         sessions::pending_permissions,
         sessions::respond_permission,
         sessions::running_subagents,
+        sessions::stop_subagent,
         sessions::suggested_workspace,
         git::git_init,
         git::git_status,

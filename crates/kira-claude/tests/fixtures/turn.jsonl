@@ -8,8 +8,8 @@
 {"type":"system","subtype":"task_started","task_id":"task-2","task_type":"local_bash","description":"npm run dev"}
 {"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"from inside the subagent"}]},"parent_tool_use_id":"toolu_2"}
 {"type":"system","subtype":"task_notification","task_id":"task-1","status":"completed"}
-{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}},"parent_tool_use_id":null}
+{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Let me look"}},"parent_tool_use_id":null}
 {"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Done"}},"parent_tool_use_id":null}
-{"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":"","signature":"x"},{"type":"text","text":"Done"}]},"parent_tool_use_id":null}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":"Let me look at the file.","signature":"x"},{"type":"text","text":"Done"}]},"parent_tool_use_id":null}
 {"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"}},"parent_tool_use_id":null}
-{"type":"result","subtype":"success","is_error":false,"result":"Done","total_cost_usd":0.25,"usage":{"input_tokens":4,"cache_creation_input_tokens":100,"cache_read_input_tokens":50,"output_tokens":20}}
+{"type":"result","subtype":"success","is_error":false,"result":"Done","total_cost_usd":0.25,"usage":{"input_tokens":4,"cache_creation_input_tokens":100,"cache_read_input_tokens":50,"output_tokens":20},"modelUsage":{"claude-haiku-5-5":{"inputTokens":4,"contextWindow":200000}}}

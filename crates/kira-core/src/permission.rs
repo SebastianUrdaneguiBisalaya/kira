@@ -2,13 +2,15 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::PermissionId;
+use crate::{PermissionId, SubagentId};
 
 /// The agent wants to do something and waits for the user to decide.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct PermissionRequest {
     /// Identifier to answer with.
     pub id: PermissionId,
+    /// The subagent that asks, or `None` if the main agent does.
+    pub subagent: Option<SubagentId>,
     /// Tool name as the provider calls it.
     pub tool: String,
     /// One line describing the action.
@@ -18,12 +20,17 @@ pub struct PermissionRequest {
     pub detail: String,
 }
 
-/// The user's answer. It applies to that one request only.
+/// The user's answer. `Allow` and `Deny` apply to that one request only.
+///
+/// Drivers only ever receive `Allow` and `Deny`: the session manager turns `AllowAlways` into
+/// `Allow` and remembers it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum PermissionDecision {
     /// Do it.
     Allow,
+    /// Do it, and do not ask again for this tool in this session, until Kira quits.
+    AllowAlways,
     /// Do not do it. The agent is told and continues.
     Deny,
 }

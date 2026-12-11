@@ -20,7 +20,7 @@ use std::{
 use kira_core::{
     AgentDriver, AgentEvent, Message, ModelId, PermissionDecision, PermissionId, PermissionMode,
     PermissionRequest, Prompt, ProviderId, Role, SessionConfig, SessionHandle, SessionId,
-    SessionState,
+    SessionState, SubagentId,
 };
 use kira_storage::{NewSession, ProjectId, SessionRecord, Storage};
 use tokio::{sync::broadcast, task::JoinSet};
@@ -192,10 +192,36 @@ impl SessionManager {
         let slot = slot.ok_or_else(unknown)?;
         let handle = slot.handle().await.ok_or_else(unknown)?;
         // Taken first, so two answers cannot both reach the agent.
+        let pending = slot.pending_permission(request).ok_or_else(unknown)?;
         if !slot.take_permission(request) {
             return Err(unknown());
         }
+        let decision = if decision == PermissionDecision::AllowAlways {
+            slot.allow_always(pending.tool);
+            PermissionDecision::Allow
+        } else {
+            decision
+        };
         answer(&self.shared, &slot, handle.as_ref(), request, decision).await
+    }
+
+    /// Stops one running subagent of a session; the session goes on. The agent reports the
+    /// subagent as finished.
+    ///
+    /// # Errors
+    ///
+    /// [`kira_core::Error::StopSubagentUnsupported`] if the provider cannot do it,
+    /// [`Error::Agent`] with [`kira_core::Error::SessionClosed`] if no subagent with that id is
+    /// running, or an error if the agent cannot be reached.
+    pub async fn stop_subagent(&self, id: &SessionId, subagent: &SubagentId) -> Result<()> {
+        let closed = || Error::Agent(kira_core::Error::SessionClosed);
+        let slot = self.shared.registry().slots.get(id).cloned();
+        let slot = slot.ok_or_else(closed)?;
+        if !slot.has_subagent(subagent) {
+            return Err(closed());
+        }
+        let handle = slot.handle().await.ok_or_else(closed)?;
+        Ok(handle.stop_subagent(subagent).await?)
     }
 
     /// Changes the model and permission mode. A running agent is restarted

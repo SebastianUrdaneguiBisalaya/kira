@@ -6,7 +6,7 @@ use tokio::sync::mpsc;
 
 use crate::{
     AgentEvent, Capabilities, Model, PermissionDecision, PermissionId, Prompt, ProviderId, Result,
-    ResumeToken, SessionConfig, SlashCommand,
+    ResumeToken, SessionConfig, SlashCommand, SubagentId,
 };
 
 /// Capacity of a session's event channel. It is bounded so that a slow reader
@@ -51,6 +51,17 @@ pub trait SessionHandle: Send + Sync {
         request: &'a PermissionId,
         decision: PermissionDecision,
     ) -> DriverFuture<'a, ()>;
+
+    /// Stops one running subagent; the session and its other subagents go on. Only providers
+    /// that declare [`Capabilities::stop_subagents`](crate::Capabilities) implement it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::StopSubagentUnsupported`](crate::Error::StopSubagentUnsupported) by default, or
+    /// an I/O error if the agent cannot be reached.
+    fn stop_subagent<'a>(&'a self, _id: &'a SubagentId) -> DriverFuture<'a, ()> {
+        Box::pin(async { Err(crate::Error::StopSubagentUnsupported) })
+    }
 
     /// Ends the session and its processes. Stopping twice is not an error.
     ///

@@ -8,6 +8,8 @@ export const keymap = {
   openSettings: "mod+,",
   newSession: "mod+n",
   openPalette: "mod+k",
+  focusComposer: "mod+l",
+  stopSession: "mod+.",
 } as const satisfies Keymap;
 
 /** A name in the keymap. */

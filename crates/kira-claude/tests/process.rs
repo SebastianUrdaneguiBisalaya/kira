@@ -20,6 +20,16 @@ echo '{"type":"result","subtype":"success"}'
 wait
 "#;
 
+/// Like a subagent's shell: the grandchild leaves the CLI's process group.
+const ESCAPED_SESSION: &str = r#"
+perl -e 'use POSIX; setsid(); exec "sleep", "60"' &
+echo $! > grandchild.pid
+read -r message
+echo '{"type":"system","subtype":"init","session_id":"abc"}'
+echo '{"type":"result","subtype":"success"}'
+wait
+"#;
+
 struct FakeCli {
     dir: PathBuf,
 }
@@ -72,6 +82,18 @@ async fn assert_dies(pid: libc::pid_t) {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("process {pid} is still running");
+}
+
+/// Guards the escape tests: the process must be running and outside the CLI's group.
+async fn assert_alive_in_own_group(pid: libc::pid_t) {
+    for _ in 0..100 {
+        // SAFETY: `getpgid` only reads the group of a process.
+        if unsafe { libc::getpgid(pid) } == pid {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("process {pid} did not leave the group");
 }
 
 #[tokio::test]
@@ -249,4 +271,37 @@ async fn talks_to_the_real_cli() {
 
     assert!(reply.to_lowercase().contains("ready"), "{reply}");
     session.handle.stop().await.expect("stops");
+}
+
+#[tokio::test]
+async fn stopping_ends_a_process_that_left_the_group() {
+    let cli = FakeCli::new("escaped-stop", 0, ESCAPED_SESSION);
+    let mut session = cli.driver().start(cli.config()).await.expect("starts");
+    session.handle.send(&"hi".into()).await.expect("sends");
+    assert_eq!(
+        session
+            .events
+            .recv()
+            .await
+            .map(|e| matches!(e, AgentEvent::Started { .. })),
+        Some(true)
+    );
+    assert_eq!(session.events.recv().await, Some(AgentEvent::TurnCompleted));
+
+    assert_alive_in_own_group(cli.grandchild()).await;
+    session.handle.stop().await.expect("stops");
+    assert_dies(cli.grandchild()).await;
+}
+
+#[tokio::test]
+async fn dropping_ends_a_process_that_left_the_group() {
+    let cli = FakeCli::new("escaped-drop", 0, ESCAPED_SESSION);
+    let mut session = cli.driver().start(cli.config()).await.expect("starts");
+    session.handle.send(&"hi".into()).await.expect("sends");
+    session.events.recv().await.expect("the script is running");
+    session.events.recv().await.expect("the turn ends");
+
+    assert_alive_in_own_group(cli.grandchild()).await;
+    drop(session.handle);
+    assert_dies(cli.grandchild()).await;
 }

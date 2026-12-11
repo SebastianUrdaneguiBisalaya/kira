@@ -23,6 +23,7 @@ import type {
   ProjectSessions,
   SessionRecord,
   SessionState,
+  SubagentId,
   SlashCommand,
   StoredMessage,
   TurnExtensions,
@@ -78,6 +79,9 @@ export const sessions = {
   respondPermission: (id: SessionId, request: PermissionId, decision: PermissionDecision) =>
     invoke<void>("respond_permission", { id, request, decision }),
   subagents: (id: SessionId) => invoke<RunningSubagent[]>("running_subagents", { id }),
+  /** Stops one running subagent; the session goes on. */
+  stopSubagent: (id: SessionId, subagent: SubagentId) =>
+    invoke<void>("stop_subagent", { id, subagent }),
   suggestedWorkspace: (project: ProjectId) => invoke<Workspace>("suggested_workspace", { project }),
 };
 
