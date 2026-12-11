@@ -82,6 +82,41 @@ async fn stubborn() -> (Terminal, Receiver<TerminalEvent>, String) {
     (terminal, events, child)
 }
 
+/// Starts a program whose child leaves its process group, as a job a shell puts in its own group
+/// does, and returns once it has.
+async fn escaped() -> (Terminal, Receiver<TerminalEvent>, String) {
+    let text = r#"perl -e 'use POSIX; setsid(); exec "sleep", "60"' & echo "child=$!."; wait"#;
+    let (terminal, mut events) = Terminal::open(script(text)).await.expect("opens");
+    let output = read_until(&mut events, ".").await;
+    let child = output
+        .split("child=")
+        .nth(1)
+        .and_then(|rest| rest.split('.').next())
+        .expect("child id")
+        .to_owned();
+    for _ in 0..100 {
+        let group = Command::new("ps")
+            .args(["-o", "pgid=", "-p", &child])
+            .output()
+            .expect("ps")
+            .stdout;
+        if String::from_utf8_lossy(&group).trim() == child {
+            return (terminal, events, child);
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("process {child} did not leave the group");
+}
+
+/// Checks the process ended; if not, ends it so a failing test leaves nothing running.
+async fn assert_gone(id: &str) {
+    let gone = is_gone(id).await;
+    if !gone {
+        let _ = Command::new("kill").args(["-9", id]).status();
+    }
+    assert!(gone, "process {id} is still running");
+}
+
 #[tokio::test]
 async fn starts_in_the_folder_and_reports_the_exit() {
     let dir: PathBuf = std::env::temp_dir().canonicalize().expect("exists");
@@ -146,6 +181,26 @@ async fn dropping_ends_the_whole_process_tree() {
 
     exit_code(&mut events).await;
     assert!(is_gone(&child).await);
+}
+
+#[tokio::test]
+async fn closing_ends_a_process_that_left_the_group() {
+    let (terminal, mut events, child) = escaped().await;
+
+    terminal.close().await.expect("closes");
+
+    exit_code(&mut events).await;
+    assert_gone(&child).await;
+}
+
+#[tokio::test]
+async fn dropping_ends_a_process_that_left_the_group() {
+    let (terminal, mut events, child) = escaped().await;
+
+    drop(terminal);
+
+    exit_code(&mut events).await;
+    assert_gone(&child).await;
 }
 
 #[tokio::test]
