@@ -1,4 +1,5 @@
-//! Git through the `git` the user has installed.
+//! Git through the `git` the user has installed, and GitHub through their
+//! `gh`.
 //!
 //! Nothing here discards work: removing a worktree that holds changes needs an
 //! explicit confirmation, and there is no reset, clean, forced push or merge.
@@ -9,6 +10,7 @@ mod branch;
 mod commit;
 mod diff;
 mod error;
+mod github;
 mod run;
 mod status;
 mod worktree;
@@ -19,10 +21,14 @@ pub use branch::Branch;
 pub use commit::Selection;
 pub use diff::Diff;
 pub use error::{Error, Result};
+pub use github::{
+    Check, CheckResult, Comment, Filter, GitHub, Issue, IssueDetail, ItemState, Label, PullRequest,
+    PullRequestDetail,
+};
 pub use status::{ChangeKind, FileChange, Status};
 pub use worktree::{Removal, Worktree};
 
-use crate::run::Git;
+use crate::run::Run;
 
 /// A working tree: the project folder or one of its worktrees.
 #[derive(Clone, Debug)]
@@ -37,7 +43,7 @@ impl Repository {
     ///
     /// Fails if git is not installed or `dir` is not inside a working tree.
     pub async fn open(dir: &Path) -> Result<Self> {
-        let output = Git::new(dir, ["rev-parse", "--show-toplevel"])
+        let output = Run::git(dir, ["rev-parse", "--show-toplevel"])
             .output()
             .await?;
         if !output.success {
@@ -56,7 +62,7 @@ impl Repository {
     /// Whether there is at least one commit.
     async fn has_commits(&self) -> Result<bool> {
         let args = ["rev-parse", "--verify", "--quiet", "HEAD"];
-        Ok(Git::new(&self.root, args).output().await?.success)
+        Ok(Run::git(&self.root, args).output().await?.success)
     }
 }
 

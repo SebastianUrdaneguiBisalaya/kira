@@ -1,22 +1,30 @@
-//! Git errors.
+//! Git and GitHub errors.
 
 use std::path::PathBuf;
 
-/// Result of a git operation.
+/// Result of a git or GitHub operation.
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// Why a git operation failed.
+/// Why a git or GitHub operation failed.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// There is no `git` to run.
-    #[error("git is not installed")]
-    NotInstalled,
+    /// There is no `git` or `gh` to run.
+    #[error("`{0}` is not installed")]
+    NotInstalled(&'static str),
+
+    /// `gh` has no account to use.
+    #[error("GitHub CLI is not signed in: run `gh auth login` in a terminal")]
+    NotSignedIn,
+
+    /// `gh` answered something unreadable.
+    #[error("could not read the response from gh: {0}")]
+    Response(String),
 
     /// The folder is not under version control.
     #[error("`{0}` is not a git repository")]
     NotARepository(PathBuf),
 
-    /// Git refused. The message is its own.
+    /// `git` or `gh` refused. The message is its own.
     #[error("{0}")]
     Failed(String),
 
@@ -44,11 +52,11 @@ pub enum Error {
     #[error("the worktree has commits that are not on any branch")]
     UnreferencedCommits,
 
-    /// Git took too long and was terminated.
-    #[error("git took too long")]
+    /// The command took too long and was terminated.
+    #[error("the command took too long")]
     Timeout,
 
-    /// Git could not be run.
+    /// The command could not be run.
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }

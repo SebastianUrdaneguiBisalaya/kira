@@ -7,7 +7,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, Repository, Result, run::Git};
+use crate::{Error, Repository, Result, run::Run};
 
 /// A working tree of the repository.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,7 +39,7 @@ impl Repository {
     /// Fails if git cannot read the repository.
     pub async fn worktrees(&self) -> Result<Vec<Worktree>> {
         let args = ["worktree", "list", "--porcelain", "-z"];
-        let output = Git::new(&self.root, args).run().await?;
+        let output = Run::git(&self.root, args).run().await?;
         Ok(parse(&output.stdout))
     }
 
@@ -60,7 +60,7 @@ impl Repository {
             "--".as_ref(),
             path.as_os_str(),
         ];
-        Git::new(&self.root, args).run().await?;
+        Run::git(&self.root, args).run().await?;
         Repository::open(path).await
     }
 
@@ -98,14 +98,14 @@ impl Repository {
             args.push("--force".as_ref());
         }
         args.extend::<[&OsStr; 2]>(["--".as_ref(), worktree.path.as_os_str()]);
-        Git::new(&self.root, args).run().await?;
+        Run::git(&self.root, args).run().await?;
         Ok(())
     }
 
     /// Some branch or tag contains the checked out commit.
     async fn head_is_referenced(&self) -> Result<bool> {
         let args = ["for-each-ref", "--count=1", "--contains=HEAD"];
-        Ok(!Git::new(&self.root, args).run().await?.stdout.is_empty())
+        Ok(!Run::git(&self.root, args).run().await?.stdout.is_empty())
     }
 }
 

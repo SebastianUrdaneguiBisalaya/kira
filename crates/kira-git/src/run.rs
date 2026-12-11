@@ -1,4 +1,5 @@
-//! Runs `git` with bounded output, a time limit and no orphan processes.
+//! Runs `git` and `gh` with bounded output, a time limit and no orphan
+//! processes.
 
 use std::{ffi::OsStr, path::Path, process::Stdio, time::Duration};
 
@@ -15,15 +16,16 @@ const OUTPUT_LIMIT: usize = 8 * 1024 * 1024;
 const ERROR_LIMIT: usize = 8 * 1024;
 const TIME_LIMIT: Duration = Duration::from_secs(60);
 
-/// One invocation of git.
-pub(crate) struct Git {
+/// One invocation of `git` or `gh`.
+pub(crate) struct Run {
+    program: &'static str,
     command: Command,
     input: Option<Vec<u8>>,
     limit: usize,
     time_limit: Duration,
 }
 
-/// What git answered.
+/// What the program answered.
 pub(crate) struct Output {
     pub(crate) success: bool,
     pub(crate) code: Option<i32>,
@@ -38,7 +40,7 @@ impl Output {
         String::from_utf8_lossy(&self.stdout).trim_end().to_owned()
     }
 
-    /// Git's explanation of a failure.
+    /// The program's explanation of a failure.
     pub(crate) fn error(&self) -> Error {
         // Some refusals, such as an empty commit, are printed to stdout.
         let text = if self.stderr.is_empty() {
@@ -50,17 +52,36 @@ impl Output {
     }
 }
 
-impl Git {
-    pub(crate) fn new<I, S>(dir: &Path, args: I) -> Self
+impl Run {
+    pub(crate) fn git<I, S>(dir: &Path, args: I) -> Self
     where
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
         let mut command = Command::new("git");
+        // Paths are file names, never patterns.
+        command.arg("--literal-pathspecs").args(args);
+        Self::new("git", command, dir)
+    }
+
+    pub(crate) fn gh<I, S>(program: &Path, dir: &Path, args: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        let mut command = Command::new(program);
         command
-            // Paths are file names, never patterns.
-            .arg("--literal-pathspecs")
             .args(args)
+            .env("GH_PROMPT_DISABLED", "1")
+            .env("GH_NO_UPDATE_NOTIFIER", "1")
+            .env("NO_COLOR", "1")
+            // Would query another repository than the one in `dir`.
+            .env_remove("GH_REPO");
+        Self::new("gh", command, dir)
+    }
+
+    fn new(program: &'static str, mut command: Command, dir: &Path) -> Self {
+        command
             .current_dir(dir)
             // Stable messages, and fail instead of waiting for a password.
             .env("LC_ALL", "C")
@@ -78,6 +99,7 @@ impl Git {
         #[cfg(unix)]
         command.process_group(0);
         Self {
+            program,
             command,
             input: None,
             limit: OUTPUT_LIMIT,
@@ -110,7 +132,7 @@ impl Git {
         });
         let child = self.command.spawn().map_err(|error| {
             if error.kind() == std::io::ErrorKind::NotFound {
-                Error::NotInstalled
+                Error::NotInstalled(self.program)
             } else {
                 Error::Io(error)
             }
@@ -158,7 +180,8 @@ impl Git {
     }
 }
 
-/// Keeps the first `limit` bytes and drains the rest, so git never blocks.
+/// Keeps the first `limit` bytes and drains the rest, so the program never
+/// blocks.
 async fn read_bounded(
     pipe: Option<impl AsyncRead + Unpin>,
     limit: usize,
@@ -175,7 +198,7 @@ async fn read_bounded(
     Ok((kept, discarded > 0))
 }
 
-/// Kills git and whatever it started if it is dropped before finishing.
+/// Kills the program and whatever it started if it is dropped before finishing.
 struct Tree(Child);
 
 impl Drop for Tree {

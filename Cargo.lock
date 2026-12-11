@@ -1756,8 +1756,10 @@ dependencies = [
 name = "kira-git"
 version = "0.1.0"
 dependencies = [
+ "kira-core",
  "libc",
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "tokio",
 ]

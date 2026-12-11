@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ChangeKind, FileChange, Repository, Result, check_path, run::Git};
+use crate::{ChangeKind, FileChange, Repository, Result, check_path, run::Run};
 
 /// Longer diffs are cut off.
 const MAX_BYTES: usize = 512 * 1024;
@@ -39,7 +39,7 @@ impl Repository {
             }
             args.push(&change.path);
         }
-        let output = Git::new(&self.root, args).limit(MAX_BYTES).output().await?;
+        let output = Run::git(&self.root, args).limit(MAX_BYTES).output().await?;
         // Comparing without an index exits with 1 when there are differences.
         if !(output.success || untracked && output.code == Some(1)) {
             return Err(output.error());
