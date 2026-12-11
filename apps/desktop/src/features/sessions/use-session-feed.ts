@@ -4,6 +4,7 @@ import { confirmQuit, dialogs, notifications, sessions, settings } from "@kira/i
 import type { Feed, SessionId, SessionState } from "@kira/ipc";
 
 import { text } from "../preferences/store";
+import { useSessions } from "./store";
 
 /** Tells the user, who is looking elsewhere, that a session needs them. */
 async function notify(id: SessionId, state: SessionState) {
@@ -29,6 +30,7 @@ async function handle(message: Feed) {
   if (message.type === "quitRequested") {
     await confirmInterrupting(message.activeSessions);
   } else if (message.type === "update" && message.update.change.kind === "state") {
+    useSessions.getState().touch();
     await notify(message.update.sessionId, message.update.change.state);
   }
 }
