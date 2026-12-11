@@ -20,6 +20,7 @@ export const es: Messages = {
   "menu.undo": "Deshacer",
   "menu.window": "Ventana",
   "menu.zoom": "Zoom",
+  "menuBar.notifications": "Notificaciones",
   "menuBar.settings": "Ajustes",
   "menuBar.togglePanel": "Mostrar u ocultar el panel",
   "menuBar.toggleSidebar": "Mostrar u ocultar la barra lateral",

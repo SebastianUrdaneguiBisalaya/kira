@@ -19,6 +19,7 @@ export const en = {
   "menu.undo": "Undo",
   "menu.window": "Window",
   "menu.zoom": "Zoom",
+  "menuBar.notifications": "Notifications",
   "menuBar.settings": "Settings",
   "menuBar.togglePanel": "Show or hide the panel",
   "menuBar.toggleSidebar": "Show or hide the sidebar",

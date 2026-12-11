@@ -1,4 +1,4 @@
-import { PanelLeftIcon, PanelRightIcon, SettingsIcon } from "lucide-react";
+import { BellIcon, PanelLeftIcon, PanelRightIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "@kira/ui/components/button";
@@ -65,6 +65,10 @@ export function MenuBar({ title }: { title: string }) {
       </div>
       <h1 className="truncate text-sm font-medium">{title}</h1>
       <div className="flex items-center justify-end gap-1">
+        {/* No action yet: the notifications list comes later. */}
+        <IconButton label={t("menuBar.notifications")} onClick={() => undefined}>
+          <BellIcon />
+        </IconButton>
         <IconButton label={t("menuBar.settings")} onClick={() => setSettingsOpen(true)}>
           <SettingsIcon />
         </IconButton>
