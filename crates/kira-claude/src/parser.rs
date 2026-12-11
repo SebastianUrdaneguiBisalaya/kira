@@ -3,13 +3,23 @@
 //! Unknown lines and fields are ignored, so that a newer CLI does not break
 //! sessions. Only the fields in use are deserialized.
 
-use std::collections::HashSet;
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{Arc, Mutex},
+};
 
-use kira_core::{AgentEvent, Message, ResumeToken, Role, Subagent, SubagentId, ToolCallId, Usage};
+use kira_core::{
+    AgentEvent, Message, PermissionId, PermissionRequest, ResumeToken, Role, Subagent, SubagentId,
+    ToolCallId, Usage,
+};
 use serde::Deserialize;
 use serde_json::Value;
 
 const SUMMARY_CHARS: usize = 200;
+
+/// Input of each tool waiting for approval, by request id. Approving means
+/// sending it back, so it is shared with whoever answers.
+pub(crate) type PendingInputs = Arc<Mutex<HashMap<String, Value>>>;
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -28,6 +38,24 @@ enum Line {
         parent_tool_use_id: Option<String>,
     },
     Result(Outcome),
+    ControlRequest {
+        request_id: String,
+        request: Control,
+    },
+    ControlCancelRequest {
+        request_id: String,
+    },
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "subtype", rename_all = "snake_case")]
+enum Control {
+    CanUseTool {
+        tool_name: String,
+        input: Value,
+    },
     #[serde(other)]
     Other,
 }
@@ -117,6 +145,7 @@ pub(crate) struct Parser {
     /// resumed conversation, includes earlier runs: `None` until it is known.
     cost_so_far: Option<f64>,
     subagents: HashSet<String>,
+    pending: PendingInputs,
 }
 
 impl Parser {
@@ -125,7 +154,12 @@ impl Parser {
             started: false,
             cost_so_far: (!resumed).then_some(0.0),
             subagents: HashSet::new(),
+            pending: PendingInputs::default(),
         }
+    }
+
+    pub(crate) fn pending_inputs(&self) -> PendingInputs {
+        Arc::clone(&self.pending)
     }
 
     /// Returns the events a line stands for, often none.
@@ -149,8 +183,32 @@ impl Parser {
                 parent_tool_use_id: None,
             } => blocks(message),
             Line::Result(outcome) => self.outcome(outcome),
+            Line::ControlRequest {
+                request_id,
+                request: Control::CanUseTool { tool_name, input },
+            } => vec![self.permission(request_id, tool_name, input)],
+            Line::ControlCancelRequest { request_id } => {
+                let withdrawn = lock(&self.pending).remove(&request_id).is_some();
+                withdrawn
+                    .then(|| AgentEvent::PermissionCancelled {
+                        id: PermissionId::new(request_id),
+                    })
+                    .into_iter()
+                    .collect()
+            }
             _ => Vec::new(),
         }
+    }
+
+    fn permission(&mut self, request_id: String, tool: String, input: Value) -> AgentEvent {
+        let request = PermissionRequest {
+            id: PermissionId::new(request_id.clone()),
+            tool,
+            summary: summarize(&input),
+            detail: format!("{input:#}"),
+        };
+        lock(&self.pending).insert(request_id, input);
+        AgentEvent::PermissionRequested { request }
     }
 
     fn system(&mut self, system: System) -> Option<AgentEvent> {
@@ -221,6 +279,13 @@ impl Parser {
         });
         events
     }
+}
+
+/// The map stays consistent even if a holder panicked.
+pub(crate) fn lock(pending: &PendingInputs) -> std::sync::MutexGuard<'_, HashMap<String, Value>> {
+    pending
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn text_delta(event: StreamEvent) -> Option<AgentEvent> {
@@ -374,6 +439,28 @@ mod tests {
                 message: "boom".to_owned()
             }]
         );
+    }
+
+    #[test]
+    fn asks_for_permission_showing_the_whole_action() {
+        let mut parser = Parser::new(false);
+        let ask = r#"{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"echo hi\nrm -rf build"}}}"#;
+
+        let events = parser.parse(ask.as_bytes());
+        let [AgentEvent::PermissionRequested { request }] = events.as_slice() else {
+            panic!("expected one request, got {events:?}");
+        };
+        assert_eq!(request.summary, "echo hi");
+        assert!(request.detail.contains("rm -rf build"));
+
+        let cancel = r#"{"type":"control_cancel_request","request_id":"r1"}"#;
+        assert_eq!(
+            parser.parse(cancel.as_bytes()),
+            vec![AgentEvent::PermissionCancelled {
+                id: PermissionId::new("r1")
+            }]
+        );
+        assert!(parser.parse(cancel.as_bytes()).is_empty());
     }
 
     #[test]

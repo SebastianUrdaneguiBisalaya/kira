@@ -6,8 +6,10 @@
 use std::{path::Path, process::Stdio, time::Duration};
 
 use kira_core::{
-    AgentEvent, AgentSession, DriverFuture, EVENT_BUFFER, Error, Result, SessionHandle,
+    AgentEvent, AgentSession, DriverFuture, EVENT_BUFFER, Error, PermissionDecision, PermissionId,
+    Result, SessionHandle,
 };
+use serde_json::json;
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStderr, ChildStdin, ChildStdout, Command},
@@ -16,7 +18,10 @@ use tokio::{
     time::timeout,
 };
 
-use crate::{parser::Parser, spawn_error};
+use crate::{
+    parser::{self, Parser, PendingInputs},
+    spawn_error,
+};
 
 /// Longer lines are dropped, so a runaway output cannot exhaust memory.
 const MAX_LINE_BYTES: u64 = 32 * 1024 * 1024;
@@ -56,11 +61,13 @@ pub(crate) fn spawn(
 
     let (sender, events) = mpsc::channel(EVENT_BUFFER);
     let (stop, stopped) = oneshot::channel();
+    let pending = parser.pending_inputs();
     let task = tokio::spawn(supervise(tree, stdout, stderr, parser, sender, stopped));
 
     Ok(AgentSession {
         handle: Box::new(Handle {
             stdin: Mutex::new(Some(stdin)),
+            pending,
             supervisor: Mutex::new(Some((stop, task))),
         }),
         events,
@@ -69,29 +76,61 @@ pub(crate) fn spawn(
 
 struct Handle {
     stdin: Mutex<Option<ChildStdin>>,
+    pending: PendingInputs,
     /// Dropping the sender also stops the session.
     supervisor: Mutex<Option<(oneshot::Sender<()>, JoinHandle<()>)>>,
 }
 
+impl Handle {
+    /// Writes one JSON message to the CLI.
+    async fn write(&self, message: serde_json::Value) -> Result<()> {
+        let mut line = message.to_string();
+        line.push('\n');
+
+        let mut stdin = self.stdin.lock().await;
+        let pipe = stdin.as_mut().ok_or(Error::SessionClosed)?;
+        timeout(WRITE_TIMEOUT, async {
+            pipe.write_all(line.as_bytes()).await?;
+            pipe.flush().await
+        })
+        .await
+        .map_err(|_| Error::Timeout)?
+        .map_err(|_| Error::SessionClosed)
+    }
+}
+
 impl SessionHandle for Handle {
     fn send<'a>(&'a self, text: &'a str) -> DriverFuture<'a, ()> {
-        Box::pin(async move {
-            let mut line = serde_json::json!({
-                "type": "user",
-                "message": { "role": "user", "content": [{ "type": "text", "text": text }] },
-            })
-            .to_string();
-            line.push('\n');
+        Box::pin(self.write(json!({
+            "type": "user",
+            "message": { "role": "user", "content": [{ "type": "text", "text": text }] },
+        })))
+    }
 
-            let mut stdin = self.stdin.lock().await;
-            let pipe = stdin.as_mut().ok_or(Error::SessionClosed)?;
-            timeout(WRITE_TIMEOUT, async {
-                pipe.write_all(line.as_bytes()).await?;
-                pipe.flush().await
-            })
+    fn respond<'a>(
+        &'a self,
+        request: &'a PermissionId,
+        decision: PermissionDecision,
+    ) -> DriverFuture<'a, ()> {
+        Box::pin(async move {
+            let input = parser::lock(&self.pending)
+                .remove(request.as_str())
+                .ok_or(Error::UnknownPermissionRequest)?;
+            let answer = match decision {
+                PermissionDecision::Allow => json!({ "behavior": "allow", "updatedInput": input }),
+                PermissionDecision::Deny => {
+                    json!({ "behavior": "deny", "message": "The user denied this action." })
+                }
+            };
+            self.write(json!({
+                "type": "control_response",
+                "response": {
+                    "subtype": "success",
+                    "request_id": request.as_str(),
+                    "response": answer,
+                },
+            }))
             .await
-            .map_err(|_| Error::Timeout)?
-            .map_err(|_| Error::SessionClosed)
         })
     }
 

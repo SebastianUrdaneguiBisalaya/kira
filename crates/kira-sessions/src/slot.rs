@@ -8,11 +8,13 @@ use std::{
     time::Instant,
 };
 
-use kira_core::{AgentEvent, SessionHandle, SessionId, SessionState, Subagent};
+use kira_core::{
+    AgentEvent, PermissionId, PermissionRequest, SessionHandle, SessionId, SessionState, Subagent,
+};
 use kira_storage::{ProjectId, SessionRecord};
-use tokio::sync::mpsc;
+use tokio::{sync::mpsc, time::sleep_until};
 
-use crate::{Change, Result, RunningSubagent, Shared};
+use crate::{Change, Result, RunningSubagent, Shared, deny_expired};
 
 pub(crate) struct Slot {
     pub(crate) id: SessionId,
@@ -32,6 +34,8 @@ pub(crate) struct Connection {
 pub(crate) struct Activity {
     pub(crate) state: SessionState,
     pub(crate) subagents: Vec<(Subagent, Instant)>,
+    /// Requests waiting for the user, each with when it expires.
+    permissions: Vec<(PermissionRequest, Instant)>,
 }
 
 impl Slot {
@@ -43,6 +47,7 @@ impl Slot {
             activity: Mutex::new(Activity {
                 state: SessionState::Done,
                 subagents: Vec::new(),
+                permissions: Vec::new(),
             }),
             generation: AtomicU64::new(0),
         }
@@ -64,6 +69,64 @@ impl Slot {
         self.generation.load(Ordering::SeqCst) == generation
     }
 
+    /// The running agent, if any.
+    pub(crate) async fn handle(&self) -> Option<Arc<dyn SessionHandle>> {
+        let connection = self.connection.lock().await;
+        connection.as_ref().map(|open| Arc::clone(&open.handle))
+    }
+
+    /// Forgets everything that belonged to a connection that ended.
+    pub(crate) fn clear_activity(&self) {
+        let mut activity = self.activity();
+        activity.subagents.clear();
+        activity.permissions.clear();
+    }
+
+    pub(crate) fn pending_permissions(&self) -> Vec<PermissionRequest> {
+        self.activity()
+            .permissions
+            .iter()
+            .map(|(request, _)| request.clone())
+            .collect()
+    }
+
+    /// Removes a pending request. `false` if it was not there.
+    pub(crate) fn take_permission(&self, id: &PermissionId) -> bool {
+        let mut activity = self.activity();
+        let before = activity.permissions.len();
+        activity
+            .permissions
+            .retain(|(request, _)| &request.id != id);
+        activity.permissions.len() < before
+    }
+
+    pub(crate) fn take_expired(&self) -> Vec<PermissionId> {
+        let now = Instant::now();
+        let mut expired = Vec::new();
+        self.activity().permissions.retain(|(request, deadline)| {
+            let keep = *deadline > now;
+            if !keep {
+                expired.push(request.id.clone());
+            }
+            keep
+        });
+        expired
+    }
+
+    /// Waiting, with nothing left to wait for.
+    pub(crate) fn is_unblocked(&self) -> bool {
+        let activity = self.activity();
+        activity.state == SessionState::Waiting && activity.permissions.is_empty()
+    }
+
+    fn next_deadline(&self) -> Option<Instant> {
+        self.activity()
+            .permissions
+            .iter()
+            .map(|(_, deadline)| *deadline)
+            .min()
+    }
+
     pub(crate) fn running_subagents(&self) -> Vec<RunningSubagent> {
         self.activity()
             .subagents
@@ -83,7 +146,18 @@ pub(crate) async fn listen(
     generation: u64,
     mut events: mpsc::Receiver<AgentEvent>,
 ) {
-    while let Some(event) = events.recv().await {
+    loop {
+        let deadline = slot.next_deadline();
+        let event = tokio::select! {
+            event = events.recv() => event,
+            () = sleep_until(deadline.unwrap_or_else(Instant::now).into()),
+                if deadline.is_some() =>
+            {
+                deny_expired(&shared, &slot).await;
+                continue;
+            }
+        };
+        let Some(event) = event else { break };
         if !slot.is_current(generation) {
             return;
         }
@@ -106,7 +180,9 @@ pub(crate) async fn listen(
         .is_some_and(|open| open.generation == generation)
     {
         *connection = None;
-        slot.activity().subagents.clear();
+        // Released first: setting the state does not need it.
+        drop(connection);
+        slot.clear_activity();
         // Nobody to report a failure to; storage settles states on restart.
         let _ = shared.set_state(&slot, SessionState::Done).await;
     }
@@ -138,7 +214,20 @@ async fn apply(shared: &Shared, slot: &Slot, event: &AgentEvent) -> Result<()> {
                 .subagents
                 .retain(|(subagent, _)| &subagent.id != id);
         }
+        AgentEvent::PermissionRequested { request } => {
+            let deadline = Instant::now() + shared.approval_timeout;
+            slot.activity()
+                .permissions
+                .push((request.clone(), deadline));
+            shared.set_state(slot, SessionState::Waiting).await?;
+        }
+        AgentEvent::PermissionCancelled { id } => {
+            if slot.take_permission(id) && slot.is_unblocked() {
+                shared.set_state(slot, SessionState::Working).await?;
+            }
+        }
         AgentEvent::TurnCompleted | AgentEvent::Failed { .. } => {
+            slot.activity().permissions.clear();
             shared.set_state(slot, SessionState::Done).await?;
         }
         _ => {}

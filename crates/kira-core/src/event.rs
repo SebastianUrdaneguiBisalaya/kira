@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ResumeToken, SubagentId, ToolCallId, Usage};
+use crate::{PermissionId, PermissionRequest, ResumeToken, SubagentId, ToolCallId, Usage};
 
 /// Who wrote a message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,6 +71,16 @@ pub enum AgentEvent {
         id: ToolCallId,
         /// Whether it succeeded.
         success: bool,
+    },
+    /// The agent is paused until the user answers.
+    PermissionRequested {
+        /// What it wants to do.
+        request: PermissionRequest,
+    },
+    /// A request no longer needs an answer.
+    PermissionCancelled {
+        /// The request that was withdrawn.
+        id: PermissionId,
     },
     /// A subagent started.
     SubagentStarted {

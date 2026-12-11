@@ -35,6 +35,10 @@ pub enum Error {
     #[error("this provider cannot resume sessions")]
     ResumeUnsupported,
 
+    /// The request was already answered, withdrawn, or never existed.
+    #[error("this permission request is no longer pending")]
+    UnknownPermissionRequest,
+
     /// The session was stopped or its process exited.
     #[error("the session is closed")]
     SessionClosed,

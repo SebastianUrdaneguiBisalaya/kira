@@ -55,3 +55,7 @@ id!(
     /// A single tool invocation by the agent.
     ToolCallId
 );
+id!(
+    /// A pending request for the user's approval.
+    PermissionId
+);

@@ -8,8 +8,8 @@ use tokio::sync::mpsc;
 
 use crate::{
     AgentDriver, AgentEvent, AgentSession, Capabilities, DriverFuture, EVENT_BUFFER, Error,
-    Message, Model, ModelId, PermissionMode, ProviderId, ResumeToken, Role, SessionConfig,
-    SessionHandle,
+    Message, Model, ModelId, PermissionDecision, PermissionId, PermissionMode, ProviderId,
+    ResumeToken, Role, SessionConfig, SessionHandle,
 };
 
 /// The only model of the fake provider.
@@ -106,6 +106,11 @@ impl SessionHandle for FakeHandle {
             }
             Ok(())
         })
+    }
+
+    fn respond<'a>(&'a self, _: &'a PermissionId, _: PermissionDecision) -> DriverFuture<'a, ()> {
+        // The fake agent never asks.
+        Box::pin(async { Err(Error::UnknownPermissionRequest) })
     }
 
     fn stop(&self) -> DriverFuture<'_, ()> {

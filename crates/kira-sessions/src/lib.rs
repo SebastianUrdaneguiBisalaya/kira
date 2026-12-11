@@ -12,10 +12,12 @@ mod update;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Duration,
 };
 
 use kira_core::{
-    AgentDriver, Message, ProviderId, Role, SessionConfig, SessionHandle, SessionId, SessionState,
+    AgentDriver, AgentEvent, Message, ModelId, PermissionDecision, PermissionId, PermissionMode,
+    PermissionRequest, ProviderId, Role, SessionConfig, SessionHandle, SessionId, SessionState,
 };
 use kira_storage::{NewSession, ProjectId, SessionRecord, Storage};
 use tokio::{sync::broadcast, task::JoinSet};
@@ -28,6 +30,9 @@ use crate::slot::{Connection, Slot};
 /// Updates a slow subscriber can fall behind by before it starts missing them.
 const UPDATE_BUFFER: usize = 1024;
 
+/// How long a request for approval waits before it is denied.
+pub const APPROVAL_TIMEOUT: Duration = Duration::from_secs(60 * 60);
+
 /// Owns every running session. Cloning it is cheap and shares the sessions.
 #[derive(Clone)]
 pub struct SessionManager {
@@ -39,6 +44,7 @@ struct Shared {
     drivers: HashMap<ProviderId, Arc<dyn AgentDriver>>,
     registry: Mutex<Registry>,
     updates: broadcast::Sender<SessionUpdate>,
+    approval_timeout: Duration,
 }
 
 /// Sessions used since the app started.
@@ -75,6 +81,15 @@ impl Shared {
 impl SessionManager {
     /// A manager that can run sessions of the given providers.
     pub fn new(storage: Storage, drivers: Vec<Arc<dyn AgentDriver>>) -> Self {
+        Self::with_approval_timeout(storage, drivers, APPROVAL_TIMEOUT)
+    }
+
+    /// Like [`new`](Self::new), denying unanswered requests after `timeout`.
+    pub fn with_approval_timeout(
+        storage: Storage,
+        drivers: Vec<Arc<dyn AgentDriver>>,
+        timeout: Duration,
+    ) -> Self {
         let (updates, _) = broadcast::channel(UPDATE_BUFFER);
         Self {
             shared: Arc::new(Shared {
@@ -82,6 +97,7 @@ impl SessionManager {
                 drivers: drivers.into_iter().map(|d| (d.id(), d)).collect(),
                 registry: Mutex::default(),
                 updates,
+                approval_timeout: timeout,
             }),
         }
     }
@@ -129,6 +145,66 @@ impl SessionManager {
             return Err(error.into());
         }
         Ok(())
+    }
+
+    /// Requests of a session waiting for the user, oldest first.
+    pub fn pending_permissions(&self, id: &SessionId) -> Vec<PermissionRequest> {
+        let slot = self.shared.registry().slots.get(id).cloned();
+        slot.map(|slot| slot.pending_permissions())
+            .unwrap_or_default()
+    }
+
+    /// Answers a request, letting the agent continue.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the request is no longer pending or the agent cannot be
+    /// reached.
+    pub async fn respond(
+        &self,
+        id: &SessionId,
+        request: &PermissionId,
+        decision: PermissionDecision,
+    ) -> Result<()> {
+        let unknown = || Error::Agent(kira_core::Error::UnknownPermissionRequest);
+        let slot = self.shared.registry().slots.get(id).cloned();
+        let slot = slot.ok_or_else(unknown)?;
+        let handle = slot.handle().await.ok_or_else(unknown)?;
+        // Taken first, so two answers cannot both reach the agent.
+        if !slot.take_permission(request) {
+            return Err(unknown());
+        }
+        answer(&self.shared, &slot, handle.as_ref(), request, decision).await
+    }
+
+    /// Changes the model and permission mode. A running agent is restarted
+    /// with them on the next message.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Busy`] during a turn, or if the provider does not support the
+    /// mode.
+    pub async fn set_settings(
+        &self,
+        id: &SessionId,
+        model: ModelId,
+        permission_mode: PermissionMode,
+    ) -> Result<()> {
+        let record = self.shared.storage.session(id.clone()).await?;
+        let capabilities = self.driver(&record.provider)?.capabilities();
+        if !capabilities.permission_modes.contains(&permission_mode) {
+            return Err(kira_core::Error::UnsupportedPermissionMode(permission_mode).into());
+        }
+        let slot = self.shared.registry().slots.get(id).cloned();
+        if slot.is_some_and(|slot| slot.is_active()) {
+            return Err(Error::Busy);
+        }
+        self.stop(id).await?;
+        Ok(self
+            .shared
+            .storage
+            .set_session_settings(id.clone(), model, permission_mode)
+            .await?)
     }
 
     /// Stops a session's agent. The conversation is kept and the next message
@@ -286,7 +362,35 @@ async fn stop_slot(shared: &Shared, slot: &Slot) -> Result<()> {
     // Makes the listener of this connection stop changing the session.
     slot.next_generation();
     let stopped = open.handle.stop().await;
-    slot.activity().subagents.clear();
+    slot.clear_activity();
     shared.set_state(slot, SessionState::Done).await?;
     Ok(stopped?)
+}
+
+/// Sends an answer for a request already taken from the pending ones.
+async fn answer(
+    shared: &Shared,
+    slot: &Slot,
+    handle: &dyn SessionHandle,
+    request: &PermissionId,
+    decision: PermissionDecision,
+) -> Result<()> {
+    // Before answering, so that a turn that ends right away stays ended.
+    if slot.is_unblocked() {
+        shared.set_state(slot, SessionState::Working).await?;
+    }
+    Ok(handle.respond(request, decision).await?)
+}
+
+/// Denies the requests nobody answered in time.
+async fn deny_expired(shared: &Shared, slot: &Slot) {
+    let Some(handle) = slot.handle().await else {
+        return;
+    };
+    for id in slot.take_expired() {
+        // A failure means the agent is gone, and with it the request.
+        let _ = answer(shared, slot, handle.as_ref(), &id, PermissionDecision::Deny).await;
+        let event = AgentEvent::PermissionCancelled { id };
+        shared.publish(&slot.id, Change::Event { event });
+    }
 }
