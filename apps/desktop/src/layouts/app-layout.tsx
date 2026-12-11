@@ -123,7 +123,7 @@ export function AppLayout({
         </aside>
         <main className="min-w-0 flex-1 overflow-hidden">{children}</main>
         <aside
-          className="w-80 shrink-0 [scrollbar-gutter:stable] overflow-auto border-l data-[open=false]:hidden"
+          className="w-80 shrink-0 [scrollbar-gutter:stable] overflow-auto data-[open=false]:hidden"
           data-open={panelOpen}
         >
           {panel}
