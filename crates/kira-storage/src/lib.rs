@@ -10,6 +10,7 @@ mod messages;
 mod migrations;
 mod projects;
 mod sessions;
+mod settings;
 mod usage;
 
 use std::{
@@ -24,6 +25,7 @@ pub use error::{Error, Result};
 pub use messages::StoredMessage;
 pub use projects::{Project, ProjectId};
 pub use sessions::{NewSession, SessionCursor, SessionFilter, SessionRecord};
+pub use settings::Settings;
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 

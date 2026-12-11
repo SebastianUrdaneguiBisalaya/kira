@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "@tauri-apps/api": "catalog:",
-    "@tauri-apps/plugin-dialog": "catalog:"
+    "@tauri-apps/plugin-dialog": "catalog:",
+    "@tauri-apps/plugin-notification": "catalog:"
   },
   "devDependencies": {
     "typescript": "catalog:"

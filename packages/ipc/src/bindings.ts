@@ -325,6 +325,41 @@ message: Message,
  */
 createdAt: number, };
 
+export type Settings = { 
+/**
+ * Notify when a session finishes or needs approval, and about new issues
+ * and pull requests.
+ */
+notifications: boolean, 
+/**
+ * Look for new issues and pull requests every minute.
+ */
+githubCheck: boolean, 
+/**
+ * Editor to open projects in, if one was chosen.
+ */
+editor: string | null, };
+
+export type Editor = { 
+/**
+ * Identifier to open it with.
+ */
+id: string, 
+/**
+ * Display name.
+ */
+name: string, };
+
+export type News = { 
+/**
+ * New issues.
+ */
+issues: Array<Issue>, 
+/**
+ * New pull requests.
+ */
+pullRequests: Array<PullRequest>, };
+
 export type SessionUpdate = { 
 /**
  * Session that changed.

@@ -1,0 +1,12 @@
+[package]
+name = "kira-system"
+description = "Opening things outside Kira: editors and system settings"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+ts-rs.workspace = true

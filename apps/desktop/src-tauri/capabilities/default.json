@@ -1,7 +1,9 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions of the main window: Kira's own commands and native dialogs.",
+  "description": "Permissions of the main window: Kira's own commands, native dialogs and notifications.",
   "windows": ["main"],
-  "permissions": ["dialog:allow-open", "dialog:allow-message"]
+  "permissions": ["dialog:allow-open", "dialog:allow-message",
+    "notification:allow-is-permission-granted",
+    "notification:allow-notify"]
 }

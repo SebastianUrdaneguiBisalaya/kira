@@ -1,6 +1,7 @@
 //! What the UI can ask for. Each command validates, calls a crate and maps the
 //! error.
 
+mod desktop;
 mod git;
 mod github;
 mod projects;
@@ -24,6 +25,13 @@ fn confirm_quit(app: AppHandle) {
 pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         confirm_quit,
+        desktop::get_settings,
+        desktop::save_settings,
+        desktop::list_editors,
+        desktop::open_in_editor,
+        desktop::open_notification_settings,
+        desktop::watch_github,
+        desktop::unwatch_github,
         projects::list_projects,
         projects::add_project,
         projects::create_project,
