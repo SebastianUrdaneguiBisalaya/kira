@@ -8,6 +8,7 @@ import { usePagedList } from "#hooks/use-paged-list";
 import { projects as projectsApi, sessions } from "@kira/ipc";
 import type { Project, SessionCursor } from "@kira/ipc";
 import {
+  Command,
   CommandDialog,
   CommandEmpty,
   CommandGroup,
@@ -126,7 +127,12 @@ export function CommandPalette() {
       title={t("palette.title")}
       description={t("palette.description")}
     >
-      {open && <Body />}
+      {/* The input and the list need the `Command` context, which the dialog does not give. */}
+      {open && (
+        <Command>
+          <Body />
+        </Command>
+      )}
     </CommandDialog>
   );
 }
