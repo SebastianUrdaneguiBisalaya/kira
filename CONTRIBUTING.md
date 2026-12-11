@@ -15,7 +15,7 @@ When two goals conflict, the earlier one wins:
 
 ## Setup
 
-Install [Rust](https://rustup.rs), [Bun](https://bun.sh) and the [Tauri prerequisites](https://tauri.app/start/prerequisites/), then:
+Install [Rust](https://rustup.rs), [Bun](https://bun.sh), [CMake](https://cmake.org) and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) (on Linux, also `libasound2-dev`), then:
 
 ```sh
 make install

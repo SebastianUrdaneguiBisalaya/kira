@@ -89,6 +89,10 @@ fn generate() -> String {
         kira_git::Log,
         kira_git::Rerun,
         kira_terminal::Size,
+        kira_voice::ModelStatus,
+        kira_voice::ModelProgress,
+        kira_voice::Language,
+        kira_voice::DictationEvent,
     );
     file
 }

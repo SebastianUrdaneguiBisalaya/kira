@@ -21,6 +21,7 @@ kira-sessions.workspace = true
 kira-storage.workspace = true
 kira-system.workspace = true
 kira-terminal.workspace = true
+kira-voice.workspace = true
 serde.workspace = true
 # Used by `generate_context!` for the plugin settings.
 serde_json.workspace = true

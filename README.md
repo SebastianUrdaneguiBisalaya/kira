@@ -130,10 +130,11 @@ All business logic lives in Rust crates that know nothing about the UI. Provider
 | `crates/kira-git` | Git, worktrees and GitHub |
 | `crates/kira-terminal` | Integrated terminal |
 | `crates/kira-system` | External editors and system settings |
+| `crates/kira-voice` | Local dictation |
 
 ## Development
 
-You need [Rust](https://rustup.rs), [Bun](https://bun.sh) and the [Tauri prerequisites](https://tauri.app/start/prerequisites/).
+You need [Rust](https://rustup.rs), [Bun](https://bun.sh), [CMake](https://cmake.org) and the [Tauri prerequisites](https://tauri.app/start/prerequisites/). On Linux, also the ALSA headers (`libasound2-dev`).
 
 ```sh
 make install   # install dependencies
