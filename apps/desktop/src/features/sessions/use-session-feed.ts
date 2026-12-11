@@ -3,6 +3,8 @@ import { useEffect } from "react";
 import { confirmQuit, dialogs, notifications, sessions, settings } from "@kira/ipc";
 import type { Feed, SessionId, SessionState } from "@kira/ipc";
 
+import { enqueueEvent } from "../chat/feed";
+import { useChat } from "../chat/store";
 import { text } from "../preferences/store";
 import { useSessions } from "./store";
 
@@ -29,9 +31,16 @@ async function confirmInterrupting(activeSessions: number) {
 async function handle(message: Feed) {
   if (message.type === "quitRequested") {
     await confirmInterrupting(message.activeSessions);
+  } else if (message.type === "missed") {
+    // Events were lost: what the chat holds may be wrong, so it reads the history again.
+    useChat.setState({ chats: {} });
+    useSessions.getState().touch();
   } else if (message.type === "update" && message.update.change.kind === "created") {
     useSessions.getState().touch();
+  } else if (message.type === "update" && message.update.change.kind === "event") {
+    enqueueEvent(message.update.sessionId, message.update.change.event);
   } else if (message.type === "update" && message.update.change.kind === "state") {
+    useChat.getState().setState(message.update.sessionId, message.update.change.state);
     useSessions.getState().touch();
     await notify(message.update.sessionId, message.update.change.state);
   }

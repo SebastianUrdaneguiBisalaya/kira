@@ -4,6 +4,7 @@
   "type": "module",
   "imports": {
     "#components/*": "./src/components/*.tsx",
+    "#lib/highlighter": "./src/lib/highlighter.tsx",
     "#lib/*": "./src/lib/*.ts",
     "#hooks/*": "./src/hooks/*.ts"
   },
@@ -23,6 +24,8 @@
     "@usehotkeys/react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "react-markdown": "catalog:",
+    "remark-gfm": "catalog:",
     "zustand": "catalog:"
   },
   "devDependencies": {

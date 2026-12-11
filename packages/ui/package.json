@@ -20,6 +20,7 @@
     "@base-ui/react": "catalog:",
     "@fontsource-variable/cascadia-code": "catalog:",
     "@fontsource-variable/manrope": "catalog:",
+    "@shadcn/react": "catalog:",
     "class-variance-authority": "catalog:",
     "cmdk": "catalog:",
     "cn": "catalog:",
@@ -27,6 +28,7 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "shadcn": "catalog:",
+    "shiki": "catalog:",
     "sonner": "catalog:",
     "tw-animate-css": "catalog:"
   },

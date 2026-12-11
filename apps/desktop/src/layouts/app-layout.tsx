@@ -96,7 +96,7 @@ export function AppLayout({
       <MenuBar title={title} />
       <div className="flex min-h-0 flex-1">
         {sidebarOpen && <aside className="w-64 shrink-0 overflow-hidden border-r">{sidebar}</aside>}
-        <main className="min-w-0 flex-1 [scrollbar-gutter:stable] overflow-auto">{children}</main>
+        <main className="min-w-0 flex-1 overflow-hidden">{children}</main>
         {panelOpen && (
           <aside className="w-80 shrink-0 [scrollbar-gutter:stable] overflow-auto border-l">
             {panel}

@@ -1,0 +1,39 @@
+import { useEffect } from "react";
+
+import { useSessions } from "../sessions/store";
+import { Composer } from "./composer";
+import { EmptyState } from "./empty-state";
+import { useChat } from "./store";
+import { Timeline } from "./timeline";
+
+/** The main area: the open session's conversation, or a greeting, and the message box underneath. */
+export function ChatPage() {
+  const selected = useSessions((state) => state.selected);
+  const chat = useChat((state) => (selected ? state.chats[selected] : undefined));
+  const open = useChat((state) => state.open);
+  const prune = useChat((state) => state.prune);
+
+  // Also runs again when the chat was dropped, because events were lost.
+  useEffect(() => {
+    if (selected && !chat) {
+      open(selected).catch((error: unknown) => console.error(error));
+    }
+  }, [selected, chat, open]);
+
+  useEffect(() => {
+    prune(selected);
+  }, [selected, prune]);
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="min-h-0 flex-1">
+        {selected && chat ? (
+          <Timeline id={selected} chat={chat} />
+        ) : selected ? null : (
+          <EmptyState />
+        )}
+      </div>
+      <Composer session={selected} />
+    </div>
+  );
+}

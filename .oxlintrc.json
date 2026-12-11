@@ -61,7 +61,19 @@
         "jsx-a11y/click-events-have-key-events": "off",
         "jsx-a11y/no-noninteractive-element-interactions": "off",
         "react/jsx-no-constructed-context-values": "off",
-        "react/no-array-index-key": "off"
+        "react/no-array-index-key": "off",
+        "jsx-a11y/no-noninteractive-tabindex": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/desktop/src/lib/highlighter.tsx",
+        "apps/desktop/src/hooks/use-highlighted-code.ts"
+      ],
+      "rules": {
+        "eslint/no-shadow": "off",
+        "react/no-array-index-key": "off",
+        "promise/always-return": "off"
       }
     }
   ]
