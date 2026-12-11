@@ -1,0 +1,159 @@
+//! Session lifecycle against a shell script standing in for the CLI.
+
+#![cfg(unix)]
+
+use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, time::Duration};
+
+use kira_claude::ClaudeDriver;
+use kira_core::{AgentDriver, AgentEvent, Error, ModelId, PermissionMode, SessionConfig};
+
+/// Starts a long-lived grandchild, like a dev server run by the agent.
+const SESSION: &str = r#"
+sleep 60 &
+echo $! > grandchild.pid
+read -r message
+echo '{"type":"system","subtype":"init","session_id":"abc"}'
+echo '{"type":"result","subtype":"success"}'
+wait
+"#;
+
+struct FakeCli {
+    dir: PathBuf,
+}
+
+impl FakeCli {
+    fn new(name: &str, auth_exit_code: u8, session: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("kira-claude-{name}-{}", std::process::id()));
+        fs::create_dir_all(&dir).expect("temp dir");
+        let script =
+            format!("#!/bin/sh\nif [ \"$1\" = auth ]; then exit {auth_exit_code}; fi\n{session}");
+        let program = dir.join("claude");
+        fs::write(&program, script).expect("script");
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).expect("executable");
+        Self { dir }
+    }
+
+    fn driver(&self) -> ClaudeDriver {
+        ClaudeDriver::with_program(self.dir.join("claude"))
+    }
+
+    fn config(&self) -> SessionConfig {
+        SessionConfig {
+            working_dir: self.dir.clone(),
+            model: ModelId::new("haiku"),
+            permission_mode: PermissionMode::Ask,
+        }
+    }
+
+    fn grandchild(&self) -> libc::pid_t {
+        fs::read_to_string(self.dir.join("grandchild.pid"))
+            .expect("pid file")
+            .trim()
+            .parse()
+            .expect("pid")
+    }
+}
+
+impl Drop for FakeCli {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+async fn assert_dies(pid: libc::pid_t) {
+    for _ in 0..100 {
+        // SAFETY: signal 0 only checks whether the process exists.
+        if unsafe { libc::kill(pid, 0) } != 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("process {pid} is still running");
+}
+
+#[tokio::test]
+async fn stopping_ends_the_whole_process_tree() {
+    let cli = FakeCli::new("stop", 0, SESSION);
+    let mut session = cli.driver().start(cli.config()).await.expect("starts");
+    session.handle.send("hi").await.expect("sends");
+
+    assert!(matches!(
+        session.events.recv().await,
+        Some(AgentEvent::Started { .. })
+    ));
+    assert_eq!(session.events.recv().await, Some(AgentEvent::TurnCompleted));
+
+    session.handle.stop().await.expect("stops");
+    assert_dies(cli.grandchild()).await;
+    assert_eq!(session.events.recv().await, None);
+    assert!(matches!(
+        session.handle.send("late").await,
+        Err(Error::SessionClosed)
+    ));
+}
+
+#[tokio::test]
+async fn dropping_the_handle_ends_the_whole_process_tree() {
+    let cli = FakeCli::new("drop", 0, SESSION);
+    let mut session = cli.driver().start(cli.config()).await.expect("starts");
+    session.handle.send("hi").await.expect("sends");
+    session.events.recv().await.expect("the script is running");
+
+    drop(session.handle);
+    assert_dies(cli.grandchild()).await;
+}
+
+#[tokio::test]
+async fn reports_a_crash_with_its_error_output() {
+    let cli = FakeCli::new("crash", 0, "echo 'it broke' >&2\nexit 3\n");
+    let mut session = cli.driver().start(cli.config()).await.expect("starts");
+
+    assert!(matches!(
+        session.events.recv().await,
+        Some(AgentEvent::Failed { message }) if message.contains("it broke")
+    ));
+    assert_eq!(session.events.recv().await, None);
+}
+
+#[tokio::test]
+async fn reports_a_signed_out_cli() {
+    let cli = FakeCli::new("signed-out", 1, "");
+
+    assert!(matches!(
+        cli.driver().start(cli.config()).await,
+        Err(Error::NotAuthenticated { .. })
+    ));
+}
+
+/// Uses the real CLI and the user's plan, so it only runs on request:
+/// `cargo test -p kira-claude -- --ignored`
+#[tokio::test]
+#[ignore = "uses the real CLI and spends plan usage"]
+async fn talks_to_the_real_cli() {
+    let cli = FakeCli::new("real", 0, "");
+    let driver = ClaudeDriver::new();
+    let mut session = driver.start(cli.config()).await.expect("starts");
+    session
+        .handle
+        .send("Reply with the single word: ready")
+        .await
+        .expect("sends");
+
+    let reply = tokio::time::timeout(Duration::from_secs(120), async {
+        let mut reply = String::new();
+        while let Some(event) = session.events.recv().await {
+            match event {
+                AgentEvent::Message { message } => reply.push_str(&message.text),
+                AgentEvent::TurnCompleted => break,
+                AgentEvent::Failed { message } => panic!("{message}"),
+                _ => {}
+            }
+        }
+        reply
+    })
+    .await
+    .expect("answers in time");
+
+    assert!(reply.to_lowercase().contains("ready"), "{reply}");
+    session.handle.stop().await.expect("stops");
+}

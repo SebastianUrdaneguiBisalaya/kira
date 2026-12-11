@@ -1,0 +1,392 @@
+//! Translates the CLI's JSON lines into provider-agnostic events.
+//!
+//! Unknown lines and fields are ignored, so that a newer CLI does not break
+//! sessions. Only the fields in use are deserialized.
+
+use std::collections::HashSet;
+
+use kira_core::{AgentEvent, Message, ResumeToken, Role, Subagent, SubagentId, ToolCallId, Usage};
+use serde::Deserialize;
+use serde_json::Value;
+
+const SUMMARY_CHARS: usize = 200;
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum Line {
+    System(System),
+    StreamEvent {
+        event: StreamEvent,
+        parent_tool_use_id: Option<String>,
+    },
+    Assistant {
+        message: Body,
+        parent_tool_use_id: Option<String>,
+    },
+    User {
+        message: Body,
+        parent_tool_use_id: Option<String>,
+    },
+    Result(Outcome),
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Deserialize)]
+struct System {
+    subtype: String,
+    session_id: Option<String>,
+    task_id: Option<String>,
+    task_type: Option<String>,
+    subagent_type: Option<String>,
+    description: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct StreamEvent {
+    delta: Option<Delta>,
+}
+
+#[derive(Deserialize)]
+struct Delta {
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    text: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Body {
+    content: Content,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Content {
+    Blocks(Vec<Block>),
+    /// Plain text echoes of user input, which Kira already has.
+    Text(serde::de::IgnoredAny),
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum Block {
+    Text {
+        text: String,
+    },
+    ToolUse {
+        id: String,
+        name: String,
+        input: Value,
+    },
+    ToolResult {
+        tool_use_id: String,
+        is_error: Option<bool>,
+    },
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Deserialize)]
+struct Outcome {
+    subtype: String,
+    #[serde(default)]
+    is_error: bool,
+    result: Option<String>,
+    errors: Option<Vec<String>>,
+    api_error_status: Option<u16>,
+    total_cost_usd: Option<f64>,
+    usage: Option<Tokens>,
+}
+
+#[derive(Deserialize)]
+struct Tokens {
+    #[serde(default)]
+    input_tokens: u64,
+    #[serde(default)]
+    output_tokens: u64,
+    #[serde(default)]
+    cache_creation_input_tokens: u64,
+    #[serde(default)]
+    cache_read_input_tokens: u64,
+}
+
+/// State needed across the lines of one session.
+pub(crate) struct Parser {
+    started: bool,
+    /// Cost total already reported. The CLI reports a running total that, on a
+    /// resumed conversation, includes earlier runs: `None` until it is known.
+    cost_so_far: Option<f64>,
+    subagents: HashSet<String>,
+}
+
+impl Parser {
+    pub(crate) fn new(resumed: bool) -> Self {
+        Self {
+            started: false,
+            cost_so_far: (!resumed).then_some(0.0),
+            subagents: HashSet::new(),
+        }
+    }
+
+    /// Returns the events a line stands for, often none.
+    pub(crate) fn parse(&mut self, line: &[u8]) -> Vec<AgentEvent> {
+        let Ok(line) = serde_json::from_slice::<Line>(line) else {
+            return Vec::new();
+        };
+        match line {
+            Line::System(system) => self.system(system).into_iter().collect(),
+            // Lines with a parent belong to a subagent's own conversation.
+            Line::StreamEvent {
+                event,
+                parent_tool_use_id: None,
+            } => text_delta(event).into_iter().collect(),
+            Line::Assistant {
+                message,
+                parent_tool_use_id: None,
+            }
+            | Line::User {
+                message,
+                parent_tool_use_id: None,
+            } => blocks(message),
+            Line::Result(outcome) => self.outcome(outcome),
+            _ => Vec::new(),
+        }
+    }
+
+    fn system(&mut self, system: System) -> Option<AgentEvent> {
+        match system.subtype.as_str() {
+            // Sent again on every turn; only the first one matters.
+            "init" if !self.started => {
+                self.started = true;
+                Some(AgentEvent::Started {
+                    resume_token: system.session_id.map(ResumeToken::new),
+                })
+            }
+            "task_started" => {
+                let is_agent = system.task_type.as_deref() == Some("local_agent")
+                    || system.subagent_type.is_some();
+                let id = system.task_id.filter(|_| is_agent)?;
+                self.subagents.insert(id.clone());
+                Some(AgentEvent::SubagentStarted {
+                    subagent: Subagent {
+                        id: SubagentId::new(id),
+                        name: system.description.unwrap_or_default(),
+                    },
+                })
+            }
+            "task_notification" => {
+                let id = system.task_id?;
+                self.subagents
+                    .remove(&id)
+                    .then(|| AgentEvent::SubagentFinished {
+                        id: SubagentId::new(id),
+                    })
+            }
+            _ => None,
+        }
+    }
+
+    fn outcome(&mut self, outcome: Outcome) -> Vec<AgentEvent> {
+        let mut events = Vec::with_capacity(2);
+        let cost_usd = match (self.cost_so_far, outcome.total_cost_usd) {
+            (Some(before), Some(total)) => Some((total - before).max(0.0)),
+            _ => None,
+        };
+        self.cost_so_far = outcome.total_cost_usd.or(self.cost_so_far);
+        if let Some(tokens) = outcome.usage {
+            events.push(AgentEvent::Usage {
+                usage: Usage {
+                    input_tokens: tokens
+                        .input_tokens
+                        .saturating_add(tokens.cache_creation_input_tokens),
+                    output_tokens: tokens.output_tokens,
+                    cached_input_tokens: tokens.cache_read_input_tokens,
+                    cost_usd,
+                },
+            });
+        }
+        events.push(if outcome.is_error || outcome.subtype != "success" {
+            let message = if outcome.api_error_status == Some(401) {
+                "Not signed in to Claude. Sign in with the `claude` command.".to_owned()
+            } else {
+                outcome
+                    .result
+                    .or_else(|| outcome.errors.map(|errors| errors.join("\n")))
+                    .filter(|message| !message.is_empty())
+                    .unwrap_or_else(|| format!("The agent stopped: {}", outcome.subtype))
+            };
+            AgentEvent::Failed { message }
+        } else {
+            AgentEvent::TurnCompleted
+        });
+        events
+    }
+}
+
+fn text_delta(event: StreamEvent) -> Option<AgentEvent> {
+    let delta = event.delta?;
+    if delta.kind.as_deref() != Some("text_delta") {
+        return None;
+    }
+    delta.text.map(|text| AgentEvent::TextDelta { text })
+}
+
+fn blocks(body: Body) -> Vec<AgentEvent> {
+    let Content::Blocks(blocks) = body.content else {
+        return Vec::new();
+    };
+    blocks
+        .into_iter()
+        .filter_map(|block| match block {
+            Block::Text { text } => Some(AgentEvent::Message {
+                message: Message {
+                    role: Role::Assistant,
+                    text,
+                },
+            }),
+            Block::ToolUse { id, name, input } => Some(AgentEvent::ToolStarted {
+                id: ToolCallId::new(id),
+                summary: summarize(&input),
+                name,
+            }),
+            Block::ToolResult {
+                tool_use_id,
+                is_error,
+            } => Some(AgentEvent::ToolFinished {
+                id: ToolCallId::new(tool_use_id),
+                success: !is_error.unwrap_or(false),
+            }),
+            Block::Other => None,
+        })
+        .collect()
+}
+
+/// First line of the most descriptive argument of a tool call.
+fn summarize(input: &Value) -> String {
+    [
+        "description",
+        "file_path",
+        "command",
+        "pattern",
+        "url",
+        "query",
+    ]
+    .iter()
+    .find_map(|key| input.get(key)?.as_str())
+    .and_then(|value| value.lines().next())
+    .map(|line| line.chars().take(SUMMARY_CHARS).collect())
+    .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Trimmed from a real run of CLI 2.1.345, plus a subagent.
+    const TURN: &str = include_str!("../tests/fixtures/turn.jsonl");
+
+    fn parse_all(parser: &mut Parser, lines: &str) -> Vec<AgentEvent> {
+        lines
+            .lines()
+            .flat_map(|line| parser.parse(line.as_bytes()))
+            .collect()
+    }
+
+    #[test]
+    fn translates_a_whole_turn() {
+        let events = parse_all(&mut Parser::new(false), TURN);
+
+        assert_eq!(
+            events,
+            vec![
+                AgentEvent::Started {
+                    resume_token: Some(ResumeToken::new("session-1")),
+                },
+                AgentEvent::ToolStarted {
+                    id: ToolCallId::new("toolu_1"),
+                    name: "Read".to_owned(),
+                    summary: "/project/note.txt".to_owned(),
+                },
+                AgentEvent::ToolFinished {
+                    id: ToolCallId::new("toolu_1"),
+                    success: true,
+                },
+                AgentEvent::SubagentStarted {
+                    subagent: Subagent {
+                        id: SubagentId::new("task-1"),
+                        name: "Write tests".to_owned(),
+                    },
+                },
+                AgentEvent::SubagentFinished {
+                    id: SubagentId::new("task-1"),
+                },
+                AgentEvent::TextDelta {
+                    text: "Done".to_owned(),
+                },
+                AgentEvent::Message {
+                    message: Message {
+                        role: Role::Assistant,
+                        text: "Done".to_owned(),
+                    },
+                },
+                AgentEvent::Usage {
+                    usage: Usage {
+                        input_tokens: 104,
+                        output_tokens: 20,
+                        cached_input_tokens: 50,
+                        cost_usd: Some(0.25),
+                    },
+                },
+                AgentEvent::TurnCompleted,
+            ]
+        );
+    }
+
+    #[test]
+    fn reports_cost_per_turn_not_the_running_total() {
+        let result = |total| {
+            format!(
+                r#"{{"type":"result","subtype":"success","total_cost_usd":{total},"usage":{{}}}}"#
+            )
+        };
+        let costs = |parser: &mut Parser| -> Vec<Option<f64>> {
+            parse_all(parser, &format!("{}\n{}", result(0.5), result(0.75)))
+                .into_iter()
+                .filter_map(|event| match event {
+                    AgentEvent::Usage { usage } => Some(usage.cost_usd),
+                    _ => None,
+                })
+                .collect()
+        };
+
+        assert_eq!(costs(&mut Parser::new(false)), [Some(0.5), Some(0.25)]);
+        // A resumed total includes earlier runs, so the first turn is unknown.
+        assert_eq!(costs(&mut Parser::new(true)), [None, Some(0.25)]);
+    }
+
+    #[test]
+    fn turns_errors_into_failures() {
+        let line = r#"{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["boom"]}"#;
+
+        assert_eq!(
+            Parser::new(false).parse(line.as_bytes()),
+            vec![AgentEvent::Failed {
+                message: "boom".to_owned()
+            }]
+        );
+    }
+
+    #[test]
+    fn ignores_what_it_does_not_know() {
+        let mut parser = Parser::new(false);
+        for line in [
+            "not json",
+            "",
+            r#"{"type":"something_new","x":1}"#,
+            r#"{"type":"system","subtype":"status","status":"requesting"}"#,
+            r#"{"type":"user","message":{"content":"hello"},"parent_tool_use_id":null}"#,
+        ] {
+            assert!(parser.parse(line.as_bytes()).is_empty(), "{line}");
+        }
+    }
+}
