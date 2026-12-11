@@ -14,3 +14,4 @@ export { settings } from "./settings";
 export { terminals } from "./terminals";
 export { updates } from "./updates";
 export { voice } from "./voice";
+export { appWindow } from "./window";

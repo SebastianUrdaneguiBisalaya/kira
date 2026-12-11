@@ -49,6 +49,8 @@ fn generate() -> String {
         kira_storage::SessionCursor,
         kira_storage::SessionFilter,
         kira_storage::StoredMessage,
+        kira_storage::Theme,
+        kira_storage::Locale,
         kira_storage::Settings,
         kira_system::Editor,
         kira_git::News,

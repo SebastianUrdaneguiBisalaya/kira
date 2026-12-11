@@ -14,10 +14,12 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@kira/i18n": "workspace:*",
     "@kira/ipc": "workspace:*",
     "@kira/ui": "workspace:*",
     "react": "catalog:",
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "zustand": "catalog:"
   },
   "devDependencies": {
     "@tailwindcss/vite": "catalog:",

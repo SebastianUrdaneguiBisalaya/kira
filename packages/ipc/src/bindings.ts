@@ -337,6 +337,10 @@ message: Message,
  */
 createdAt: number, };
 
+export type Theme = "light" | "dark";
+
+export type Locale = "en" | "es";
+
 export type Settings = { 
 /**
  * Notify when a session finishes or needs approval, and about new issues
@@ -350,7 +354,15 @@ githubCheck: boolean,
 /**
  * Editor to open projects in, if one was chosen.
  */
-editor: string | null, };
+editor: string | null, 
+/**
+ * Colors of the interface.
+ */
+theme: Theme, 
+/**
+ * Chosen language. `None` follows the system.
+ */
+locale: Locale | null, };
 
 export type Editor = { 
 /**
