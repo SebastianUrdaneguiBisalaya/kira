@@ -138,7 +138,6 @@ export const en = {
   "panel.diff.empty": "No preview for this file.",
   "panel.diff.loading": "Loading…",
   "panel.diff.truncated": "The diff is cut: it is too long to show whole.",
-  "panel.empty": "Open a session to see its workspace and changes.",
   "panel.kind.added": "Added",
   "panel.kind.conflicted": "Conflict",
   "panel.kind.deleted": "Deleted",

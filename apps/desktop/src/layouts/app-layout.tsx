@@ -40,7 +40,7 @@ export function AppLayout({
   title: ReactNode;
   /** Content of the left sidebar. */
   sidebar?: ReactNode;
-  /** Content of the floating panel. */
+  /** Content of the floating panel; without it the page takes the whole width. */
   panel?: ReactNode;
   children: ReactNode;
 }) {
@@ -122,12 +122,15 @@ export function AppLayout({
           {sidebar}
         </aside>
         <main className="min-w-0 flex-1 overflow-hidden">{children}</main>
-        <aside
-          className="w-80 shrink-0 [scrollbar-gutter:stable] overflow-auto data-[open=false]:hidden"
-          data-open={panelOpen}
-        >
-          {panel}
-        </aside>
+        {/* Floats beside the page, and exists only while there is something to show. */}
+        {panel && (
+          <aside
+            className="my-2 mr-2 w-80 shrink-0 [scrollbar-gutter:stable] overflow-auto rounded-xl bg-card ring-1 ring-foreground/10 data-[open=false]:hidden"
+            data-open={panelOpen}
+          >
+            {panel}
+          </aside>
+        )}
       </div>
       <StatusBar />
       <SettingsDialog />

@@ -16,7 +16,7 @@ export function HomePage() {
     <AppLayout
       title={session ? <SessionMenu session={session} /> : t("home.title")}
       sidebar={<Sidebar />}
-      panel={<RightPanel />}
+      panel={session ? <RightPanel /> : undefined}
     >
       <Outlet />
     </AppLayout>

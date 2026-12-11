@@ -140,7 +140,6 @@ export const es: Messages = {
   "panel.diff.empty": "Sin vista previa para este archivo.",
   "panel.diff.loading": "Cargando…",
   "panel.diff.truncated": "El diff está cortado: es demasiado largo para mostrarlo entero.",
-  "panel.empty": "Abre una sesión para ver su espacio de trabajo y sus cambios.",
   "panel.kind.added": "Añadido",
   "panel.kind.conflicted": "Conflicto",
   "panel.kind.deleted": "Eliminado",
