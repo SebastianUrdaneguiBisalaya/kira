@@ -90,6 +90,16 @@ pub struct SessionFilter {
     pub limit: u32,
 }
 
+/// How many sessions a project has.
+#[derive(Clone, Debug, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectSessions {
+    /// The project.
+    pub project_id: ProjectId,
+    /// Its sessions, in the states asked for.
+    pub count: u32,
+}
+
 pub(crate) fn mode_text(mode: PermissionMode) -> &'static str {
     match mode {
         PermissionMode::Ask => "ask",
@@ -264,6 +274,37 @@ impl Storage {
                 )?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             Ok(Page::from_overfetch(sessions, size, |last| last.into()))
+        })
+        .await
+    }
+
+    /// How many sessions each project has in `states` (any state if empty). Projects
+    /// without sessions are left out.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be read.
+    pub async fn session_counts(&self, states: Vec<SessionState>) -> Result<Vec<ProjectSessions>> {
+        self.run(move |connection| {
+            // The three states are fixed placeholders, so a short list repeats its first one.
+            let mut names = states.iter().copied().map(state_text);
+            let first = names.next();
+            let second = names.next().or(first);
+            let third = names.next().or(first);
+            let mut statement = connection.prepare_cached(
+                "SELECT project_id, COUNT(*) FROM sessions
+                 WHERE (?1 IS NULL OR state IN (?1, ?2, ?3))
+                 GROUP BY project_id",
+            )?;
+            let counts = statement
+                .query_map(params![first, second, third], |row| {
+                    Ok(ProjectSessions {
+                        project_id: ProjectId(row.get(0)?),
+                        count: row.get(1)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(counts)
         })
         .await
     }
@@ -488,6 +529,41 @@ mod tests {
 
         let any = with(Vec::new()).await.expect("lists");
         assert_eq!(any.items.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn counts_sessions_per_project_and_state() {
+        let storage = Storage::open_in_memory().await.expect("opens");
+        let one = project(&storage, "/one").await;
+        let two = project(&storage, "/two").await;
+        project(&storage, "/empty").await;
+        let working = session(&storage, &one, "a").await.id;
+        session(&storage, &one, "b").await;
+        session(&storage, &two, "c").await;
+        storage
+            .set_session_state(working, SessionState::Working)
+            .await
+            .expect("sets");
+        let count_of = |counts: &[ProjectSessions], id: &ProjectId| {
+            counts
+                .iter()
+                .find(|item| &item.project_id == id)
+                .map(|item| item.count)
+        };
+
+        let all = storage.session_counts(Vec::new()).await.expect("counts");
+        assert_eq!(
+            (count_of(&all, &one), count_of(&all, &two)),
+            (Some(2), Some(1))
+        );
+        assert_eq!(all.len(), 2);
+
+        let working_only = storage
+            .session_counts(vec![SessionState::Working])
+            .await
+            .expect("counts");
+        assert_eq!(count_of(&working_only, &one), Some(1));
+        assert_eq!(count_of(&working_only, &two), None);
     }
 
     #[tokio::test]

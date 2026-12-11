@@ -4,13 +4,14 @@ use std::path::PathBuf;
 
 use kira_core::{
     Capabilities, Image, MAX_IMAGES, Model, ModelId, Page, PermissionDecision, PermissionId,
-    PermissionMode, PermissionRequest, Prompt, ProviderId, SessionId, SlashCommand, Usage,
+    PermissionMode, PermissionRequest, Prompt, ProviderId, SessionId, SessionState, SlashCommand,
+    Usage,
 };
 use kira_git::{Removal, Repository};
 use kira_sessions::{RunningSubagent, Workspace};
 use kira_storage::{
-    NewSession, ProjectId, RestorePoint, SessionChoice, SessionCursor, SessionFilter,
-    SessionRecord, StoredMessage, TurnExtensions,
+    NewSession, ProjectId, ProjectSessions, RestorePoint, SessionChoice, SessionCursor,
+    SessionFilter, SessionRecord, StoredMessage, TurnExtensions,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -148,6 +149,14 @@ pub(super) async fn list_sessions(
     filter: SessionFilter,
 ) -> CommandResult<Page<SessionRecord, SessionCursor>> {
     Ok(state.storage.sessions(filter).await?)
+}
+
+#[tauri::command]
+pub(super) async fn session_counts(
+    state: State<'_, AppState>,
+    states: Vec<SessionState>,
+) -> CommandResult<Vec<ProjectSessions>> {
+    Ok(state.storage.session_counts(states).await?)
 }
 
 #[tauri::command]

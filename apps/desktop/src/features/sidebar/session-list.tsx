@@ -1,7 +1,8 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 
+import { useLoadNearEnd } from "#hooks/use-load-near-end";
 import type { Project, SessionRecord } from "@kira/ipc";
 
 import { useText } from "../preferences/store";
@@ -21,15 +22,23 @@ const lastSegment = (path: string) =>
     .at(-1) ?? path;
 
 /** Projects with their sessions, folded or not, as one flat list of rows. */
-function toRows(projects: Project[], items: SessionRecord[], folded: Record<string, true>) {
+function toRows(
+  projects: Project[],
+  items: SessionRecord[],
+  counts: Record<string, number>,
+  folded: Record<string, true>,
+  filtered: boolean,
+) {
   const rows: Row[] = [];
   for (const project of projects) {
     const own = items.filter((session) => session.projectId === project.id);
-    if (own.length === 0 && items.length > 0) {
+    const count = counts[project.id] ?? 0;
+    // With a state chosen, only the projects that have sessions in it.
+    if (count === 0 && filtered) {
       continue;
     }
     const isFolded = folded[project.id] === true;
-    rows.push({ kind: "project", project, count: own.length, folded: isFolded });
+    rows.push({ kind: "project", project, count, folded: isFolded });
     if (!isFolded) {
       for (const session of own) {
         // A session in its own worktree shows that folder; one in the project shows nothing.
@@ -46,13 +55,16 @@ function toRows(projects: Project[], items: SessionRecord[], folded: Record<stri
 export function SessionList({
   projects,
   items,
+  counts,
   hasMore,
   loadMore,
 }: {
   projects: Project[];
   items: SessionRecord[];
+  /** Sessions per project, among all of them and not only the loaded ones. */
+  counts: Record<string, number>;
   hasMore: boolean;
-  loadMore: () => Promise<void>;
+  loadMore: () => void;
 }) {
   const t = useText();
   const folded = useSidebar((state) => state.folded);
@@ -60,7 +72,8 @@ export function SessionList({
   const selected = useSessions((state) => state.selected);
   const select = useSessions((state) => state.select);
   const scroller = useRef<HTMLDivElement>(null);
-  const rows = toRows(projects, items, folded);
+  const filtered = useSidebar((state) => state.states.length > 0);
+  const rows = toRows(projects, items, counts, folded, filtered);
 
   // The virtualizer's functions cannot be memoized; nothing here depends on that.
   // oxlint-disable-next-line react/incompatible-library
@@ -71,14 +84,7 @@ export function SessionList({
     overscan: 8,
   });
   const virtualItems = virtualizer.getVirtualItems();
-  const last = virtualItems.at(-1)?.index ?? 0;
-
-  // Reading the next page when the end of the list is near.
-  useEffect(() => {
-    if (hasMore && last >= rows.length - 5) {
-      void loadMore();
-    }
-  }, [hasMore, last, rows.length, loadMore]);
+  useLoadNearEnd(scroller, hasMore, loadMore);
 
   const now = Date.now();
   return (

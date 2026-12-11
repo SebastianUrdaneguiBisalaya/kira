@@ -387,6 +387,16 @@ after: SessionCursor | null,
  */
 limit: number, };
 
+export type ProjectSessions = { 
+/**
+ * The project.
+ */
+projectId: ProjectId, 
+/**
+ * Its sessions, in the states asked for.
+ */
+count: number, };
+
 export type StoredMessage = { 
 /**
  * Increases with time, so it also pages through history.

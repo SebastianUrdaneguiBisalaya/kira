@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@kira/ui/components/too
 import { useText } from "../preferences/store";
 import { useSessions } from "../sessions/store";
 import { Filters } from "./filters";
+import { Profile } from "./profile";
 import { SessionList } from "./session-list";
 import { useSidebar } from "./store";
 import { useSidebarData } from "./use-sidebar-data";
@@ -18,7 +19,8 @@ export function Sidebar() {
   const newSessionKeys = useShortcutText("newSession");
   const startNew = useSessions((state) => state.startNew);
   const filtered = useSidebar((state) => state.project !== null || state.states.length > 0);
-  const { projects, items, loaded, hasMore, loadMore, reloadProjects } = useSidebarData();
+  const { projects, allProjects, counts, items, loaded, hasMore, loadMore, reloadProjects } =
+    useSidebarData();
 
   const addProject = async () => {
     const path = await dialogs.pickFolder(t("sidebar.addProject.pick"));
@@ -34,7 +36,7 @@ export function Sidebar() {
   };
 
   let empty: string | null = null;
-  if (projects.length === 0) {
+  if (allProjects.length === 0) {
     empty = t("sidebar.empty.projects");
   } else if (loaded && items.length === 0) {
     empty = filtered ? t("sidebar.empty.results") : t("sidebar.empty.sessions");
@@ -71,11 +73,11 @@ export function Sidebar() {
         <SearchIcon />
         {t("sidebar.search")}
       </Button>
-      <Filters projects={projects} />
+      <Filters projects={allProjects} />
       {empty ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center text-sm text-muted-foreground">
           <p>{empty}</p>
-          {projects.length === 0 && (
+          {allProjects.length === 0 && (
             <Button variant="outline" size="sm" onClick={() => void addProject()}>
               <FolderPlusIcon />
               {t("sidebar.addProject")}
@@ -83,8 +85,15 @@ export function Sidebar() {
           )}
         </div>
       ) : (
-        <SessionList projects={projects} items={items} hasMore={hasMore} loadMore={loadMore} />
+        <SessionList
+          projects={projects}
+          items={items}
+          counts={counts}
+          hasMore={hasMore}
+          loadMore={loadMore}
+        />
       )}
+      <Profile />
     </div>
   );
 }
