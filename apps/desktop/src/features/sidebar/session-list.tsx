@@ -18,6 +18,7 @@ import {
 } from "@kira/ui/components/context-menu";
 
 import { useText } from "../preferences/store";
+import { ProjectMenu } from "../projects/project-menu";
 import { useSessionActions } from "../sessions/actions";
 import { useOpenSession, useSelectedSession } from "../sessions/navigation";
 import { ago } from "./ago";
@@ -114,13 +115,20 @@ export function SessionList({
           const style = { height: item.size, transform: `translateY(${item.start}px)` };
           if (row.kind === "project") {
             return (
-              <button
+              <ProjectMenu
                 key={`p${row.project.id}`}
-                type="button"
-                style={style}
-                aria-expanded={!row.folded}
-                onClick={() => toggleFolded(row.project.id)}
-                className="absolute inset-x-0 top-0 flex items-center gap-1 rounded-md px-2 text-left text-xs font-medium text-muted-foreground outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                project={row.project}
+                trigger={
+                  // The label is the trigger's children, which the rule cannot see through `render`.
+                  // oxlint-disable-next-line jsx-a11y/control-has-associated-label
+                  <button
+                    type="button"
+                    style={style}
+                    aria-expanded={!row.folded}
+                    onClick={() => toggleFolded(row.project.id)}
+                    className="absolute inset-x-0 top-0 flex items-center gap-1 rounded-md px-2 text-left text-xs font-medium text-muted-foreground outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  />
+                }
               >
                 {row.folded ? (
                   <ChevronRightIcon className="size-3.5" />
@@ -129,7 +137,7 @@ export function SessionList({
                 )}
                 <span className="truncate">{row.project.name}</span>
                 <span className="ml-auto">{row.count}</span>
-              </button>
+              </ProjectMenu>
             );
           }
           const { session, place } = row;
