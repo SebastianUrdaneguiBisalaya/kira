@@ -36,6 +36,62 @@ pub enum Locale {
     Es,
 }
 
+/// The typeface of the interface text. All are bundled with the app.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum InterfaceFont {
+    /// Manrope.
+    #[default]
+    Manrope,
+    /// Inter.
+    Inter,
+    /// Geist.
+    Geist,
+}
+
+/// The typeface of code and headings. All are bundled with the app.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum CodeFont {
+    /// Cascadia Code.
+    #[default]
+    CascadiaCode,
+    /// JetBrains Mono.
+    JetBrainsMono,
+    /// Geist Mono.
+    GeistMono,
+}
+
+/// How large the interface text is. A few steps, so the layout stays tested.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum FontSize {
+    /// 90 % of the default.
+    Small,
+    /// The default size.
+    #[default]
+    Medium,
+    /// 110 % of the default.
+    Large,
+    /// 125 % of the default.
+    ExtraLarge,
+}
+
+/// The colors of the contribution heatmap of the GitHub profile.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum HeatmapPalette {
+    /// Shades of green.
+    #[default]
+    Green,
+    /// Shades of blue.
+    Blue,
+    /// Shades of purple.
+    Purple,
+    /// Shades of orange.
+    Orange,
+}
+
 /// Stores a choice as a short readable word.
 macro_rules! as_text {
     ($type:ty { $($variant:path => $text:literal),+ }) => {
@@ -61,6 +117,28 @@ macro_rules! as_text {
 
 as_text!(Theme { Theme::Light => "light", Theme::Dark => "dark", Theme::System => "system" });
 as_text!(Locale { Locale::En => "en", Locale::Es => "es" });
+as_text!(InterfaceFont {
+    InterfaceFont::Manrope => "manrope",
+    InterfaceFont::Inter => "inter",
+    InterfaceFont::Geist => "geist"
+});
+as_text!(CodeFont {
+    CodeFont::CascadiaCode => "cascadia-code",
+    CodeFont::JetBrainsMono => "jetbrains-mono",
+    CodeFont::GeistMono => "geist-mono"
+});
+as_text!(FontSize {
+    FontSize::Small => "small",
+    FontSize::Medium => "medium",
+    FontSize::Large => "large",
+    FontSize::ExtraLarge => "extra-large"
+});
+as_text!(HeatmapPalette {
+    HeatmapPalette::Green => "green",
+    HeatmapPalette::Blue => "blue",
+    HeatmapPalette::Purple => "purple",
+    HeatmapPalette::Orange => "orange"
+});
 
 /// What the user can choose.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -75,6 +153,14 @@ pub struct Settings {
     pub editor: Option<String>,
     /// Colors of the interface.
     pub theme: Theme,
+    /// Typeface of the interface text.
+    pub interface_font: InterfaceFont,
+    /// Typeface of code and headings.
+    pub code_font: CodeFont,
+    /// Size of the interface text.
+    pub font_size: FontSize,
+    /// Colors of the contribution heatmap.
+    pub heatmap_palette: HeatmapPalette,
     /// Chosen language. `None` follows the system.
     pub locale: Option<Locale>,
     /// Provider of `session_model`.
@@ -99,6 +185,10 @@ impl Default for Settings {
             github_check: true,
             editor: None,
             theme: Theme::default(),
+            interface_font: InterfaceFont::default(),
+            code_font: CodeFont::default(),
+            font_size: FontSize::default(),
+            heatmap_palette: HeatmapPalette::default(),
             locale: None,
             session_provider: None,
             session_model: None,
@@ -159,7 +249,8 @@ impl Storage {
                 .query_row(
                     "SELECT notifications, github_check, editor, theme, locale,
                             session_provider, session_model, session_permission_mode, onboarded,
-                            session_effort, dictation_language
+                            session_effort, dictation_language,
+                            interface_font, code_font, font_size, heatmap_palette
                      FROM settings",
                     [],
                     |row| {
@@ -178,6 +269,10 @@ impl Storage {
                                 .map(|text| effort_from_text(&text))
                                 .transpose()?,
                             dictation_language: language_from_text(&row.get::<_, String>(10)?)?,
+                            interface_font: row.get(11)?,
+                            code_font: row.get(12)?,
+                            font_size: row.get(13)?,
+                            heatmap_palette: row.get(14)?,
                         })
                     },
                 )
@@ -198,8 +293,9 @@ impl Storage {
                 "INSERT OR REPLACE INTO settings
                      (id, notifications, github_check, editor, theme, locale,
                       session_provider, session_model, session_permission_mode, onboarded,
-                      session_effort, dictation_language)
-                 VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                      session_effort, dictation_language,
+                      interface_font, code_font, font_size, heatmap_palette)
+                 VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
                 params![
                     settings.notifications,
                     settings.github_check,
@@ -211,7 +307,11 @@ impl Storage {
                     mode_text(settings.session_permission_mode),
                     settings.onboarded,
                     settings.session_effort.map(effort_text),
-                    language_text(settings.dictation_language)
+                    language_text(settings.dictation_language),
+                    settings.interface_font,
+                    settings.code_font,
+                    settings.font_size,
+                    settings.heatmap_palette
                 ],
             )?;
             Ok(())
@@ -306,6 +406,22 @@ mod tests {
             DictationLanguage::English
         );
 
+        let look = Settings::default();
+        assert_eq!(
+            (
+                look.interface_font,
+                look.code_font,
+                look.font_size,
+                look.heatmap_palette
+            ),
+            (
+                InterfaceFont::Manrope,
+                CodeFont::CascadiaCode,
+                FontSize::Medium,
+                HeatmapPalette::Green
+            )
+        );
+
         for (editor, theme, locale, model, mode, effort, language) in [
             (
                 "zed",
@@ -346,6 +462,11 @@ mod tests {
                 session_permission_mode: mode,
                 session_effort: effort,
                 dictation_language: language,
+                // Every choice differs from the default, so none is lost on the way.
+                interface_font: InterfaceFont::Geist,
+                code_font: CodeFont::JetBrainsMono,
+                font_size: FontSize::ExtraLarge,
+                heatmap_palette: HeatmapPalette::Purple,
                 onboarded: true,
             };
             storage.save_settings(chosen.clone()).await.expect("saves");

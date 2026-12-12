@@ -96,6 +96,11 @@ const MIGRATIONS: &[&str] = &[
     // listens for.
     "ALTER TABLE settings ADD COLUMN session_effort TEXT;
     ALTER TABLE settings ADD COLUMN dictation_language TEXT NOT NULL DEFAULT 'english';",
+    // 11: the fonts, the size of the interface text and the heatmap colors.
+    "ALTER TABLE settings ADD COLUMN interface_font TEXT NOT NULL DEFAULT 'manrope';
+    ALTER TABLE settings ADD COLUMN code_font TEXT NOT NULL DEFAULT 'cascadia-code';
+    ALTER TABLE settings ADD COLUMN font_size TEXT NOT NULL DEFAULT 'medium';
+    ALTER TABLE settings ADD COLUMN heatmap_palette TEXT NOT NULL DEFAULT 'green';",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.
@@ -153,6 +158,23 @@ mod tests {
             .expect("reads");
         assert_eq!(effort, None);
         assert_eq!(language, "english");
+
+        let look: (String, String, String, String) = connection
+            .query_row(
+                "SELECT interface_font, code_font, font_size, heatmap_palette FROM settings",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .expect("reads");
+        assert_eq!(
+            look,
+            (
+                "manrope".into(),
+                "cascadia-code".into(),
+                "medium".into(),
+                "green".into()
+            )
+        );
     }
 
     #[test]

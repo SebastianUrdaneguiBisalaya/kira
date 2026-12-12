@@ -5,8 +5,8 @@ import { Skeleton } from "@kira/ui/components/skeleton";
 
 import { useText } from "../preferences/store";
 
-/** Colors by level, from none to the most: theme tokens, so both themes get their own shades. */
-const shades = ["bg-muted", "bg-success/25", "bg-success/50", "bg-success/75", "bg-success"];
+/** Colors by level, from none to the most: theme tokens, so both themes and the chosen palette get their own shades. */
+const shades = ["bg-muted", "bg-heat/25", "bg-heat/50", "bg-heat/75", "bg-heat"];
 
 /** The weekday of a `YYYY-MM-DD` date, 0 for Sunday. */
 const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
