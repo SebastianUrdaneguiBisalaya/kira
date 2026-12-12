@@ -13,6 +13,8 @@ html.dark {
   /* The second and third branches of the commit graph. */
   --lane-second: #9fb7b2;
   --lane-third: #a9abc4;
+  /* The ring around the part of the app a feature describes. */
+  --spot: #eeb9a8;
   --font-title: "Manrope Variable", ui-sans-serif, sans-serif;
 }
 

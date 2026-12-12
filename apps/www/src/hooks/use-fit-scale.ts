@@ -17,7 +17,7 @@ export type WindowVariant = (typeof layouts)[number]["variant"];
 export type Fit = { variant: WindowVariant; width: number; height: number; scale: number };
 
 /** The app's "small" font size: every size in it is in `rem`, so the whole window follows it. */
-const appScale = 0.9;
+export const appScale = 0.9;
 
 /**
  * Fits the app window in its box without changing its proportions. It is never drawn above

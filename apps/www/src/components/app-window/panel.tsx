@@ -1,5 +1,6 @@
 import {
   BotIcon,
+  CloudUploadIcon,
   ExternalLinkIcon,
   FolderIcon,
   GitBranchIcon,
@@ -60,32 +61,51 @@ export function Panel() {
           ))}
         </ul>
       </Section>
-      <Section part="changes" title="Changes">
-        <ul className="flex flex-col gap-1">
-          {changes.map((change) => (
-            <li key={change.path} className="flex items-center gap-2 px-1.5 py-0.5 text-xs">
-              <Checkbox checked aria-label={`Include ${change.path} in the commit`} />
-              <span className="w-3 text-center font-mono text-muted-foreground">
-                {change.letter}
-              </span>
-              <span className="min-w-0 flex-1 truncate">{change.path}</span>
-              <span className="text-success">+{change.added}</span>
-              <span className="text-destructive">−{change.removed}</span>
-            </li>
-          ))}
-        </ul>
-        <Textarea
-          readOnly
-          rows={2}
-          aria-label="Commit message"
-          placeholder="Describe the change"
-          className="min-h-0 resize-none text-xs"
-        />
-        <Button size="sm">
-          <GitCommitHorizontalIcon />
-          Commit
-        </Button>
-      </Section>
+      <div data-part="git">
+        <Section part="changes" title="Changes">
+          <ul className="flex flex-col gap-1">
+            {changes.map((change) => (
+              <li key={change.path} className="flex items-center gap-2 px-1.5 py-0.5 text-xs">
+                <Checkbox checked aria-label={`Include ${change.path} in the commit`} />
+                <span className="w-3 text-center font-mono text-muted-foreground">
+                  {change.letter}
+                </span>
+                <span className="min-w-0 flex-1 truncate">{change.path}</span>
+                <span className="text-success">+{change.added}</span>
+                <span className="text-destructive">−{change.removed}</span>
+              </li>
+            ))}
+          </ul>
+          <Textarea
+            readOnly
+            rows={2}
+            aria-label="Commit message"
+            placeholder="Describe the change"
+            className="min-h-0 resize-none text-xs"
+          />
+          <Button size="sm">
+            <GitCommitHorizontalIcon />
+            Commit
+          </Button>
+        </Section>
+        <Section part="branch" title="Branch">
+          <Button variant="outline" size="sm" className="self-start">
+            <GitBranchIcon />
+            {session.branch}
+          </Button>
+          <Button variant="outline" size="sm" className="self-start">
+            <CloudUploadIcon />
+            Push 2 commits
+          </Button>
+        </Section>
+        <Section part="pull-request" title="Pull request">
+          <p className="flex items-center gap-1.5 text-xs">
+            <span className="text-muted-foreground">#21</span>
+            <span className="min-w-0 flex-1 truncate font-medium">Add coupon codes</span>
+            <Badge variant="secondary">Open</Badge>
+          </p>
+        </Section>
+      </div>
     </aside>
   );
 }

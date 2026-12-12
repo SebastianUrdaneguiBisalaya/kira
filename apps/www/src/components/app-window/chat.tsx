@@ -1,4 +1,11 @@
-import { BrainIcon, CheckIcon, FolderIcon, GitBranchIcon, ShieldQuestionIcon } from "lucide-react";
+import {
+  BrainIcon,
+  CheckIcon,
+  FolderIcon,
+  GitBranchIcon,
+  HistoryIcon,
+  ShieldQuestionIcon,
+} from "lucide-react";
 
 import { Badge } from "@kira/ui/components/badge";
 import { Bubble, BubbleContent } from "@kira/ui/components/bubble";
@@ -58,6 +65,12 @@ export function Chat() {
               </Bubble>
             </MessageContent>
           </Message>
+          <div className="-mt-2 flex justify-end">
+            <Button data-part="restore" variant="ghost" size="xs" className="text-muted-foreground">
+              <HistoryIcon />
+              Restore files
+            </Button>
+          </div>
           <Trace>
             <TraceLine>
               <TraceIcon>
