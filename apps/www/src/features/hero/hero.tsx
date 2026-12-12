@@ -1,5 +1,6 @@
 "use client";
 
+import { ClaudeAI } from "@ridemountainpig/svgl-react";
 import { useRef } from "react";
 import type { ReactNode } from "react";
 
@@ -23,11 +24,11 @@ export function Hero({ children }: { children?: ReactNode }) {
     <section
       ref={section}
       id="top"
-      className="relative overflow-hidden bg-background motion-safe:h-svh"
+      className="relative flex flex-col overflow-hidden bg-background motion-safe:h-svh"
     >
       <div
         data-hero="reveal"
-        className="grid place-content-center bg-[radial-gradient(90%_80%_at_50%_108%,#8d4f41,#4a2822_38%,#171012_78%)] motion-safe:absolute motion-safe:inset-0 motion-safe:opacity-0"
+        className="bg-[radial-gradient(90%_80%_at_50%_108%,#8d4f41,#4a2822_38%,#171012_78%)] motion-safe:absolute motion-safe:inset-0 motion-safe:opacity-0 motion-reduce:order-last"
       >
         {children}
       </div>
@@ -42,8 +43,13 @@ export function Hero({ children }: { children?: ReactNode }) {
         data-hero="copy"
         className="relative flex h-svh flex-col justify-end px-[max(5vw,1.25rem)] pt-14 pb-[130px] min-[821px]:justify-center"
       >
-        <h1 className="max-w-[9.4em] font-heading text-[clamp(2.625rem,6.1vw,5.75rem)] leading-[0.99] font-medium tracking-[-0.035em] text-balance">
-          The desktop app I use to run Claude Code
+        <h1 className="max-w-[9.4em] font-heading text-[clamp(2.25rem,4.8vw,4.5rem)] leading-[0.99] font-medium tracking-[-0.035em] text-balance">
+          The desktop app I use to run{" "}
+          <span className="whitespace-nowrap">
+            <ClaudeAI aria-hidden="true" className="inline-block size-[0.82em] align-[-0.06em]" />{" "}
+            Claude
+          </span>{" "}
+          Code
         </h1>
         <p className="mt-7 max-w-[31em] text-lg text-[#d0ccc7]">
           I built Kira around my own workflow: one issue, one worktree, one session, and several of
