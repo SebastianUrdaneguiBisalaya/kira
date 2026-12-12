@@ -1,8 +1,14 @@
-import { FolderGitIcon, GitBranchIcon, SquareArrowOutUpRightIcon, Trash2Icon } from "lucide-react";
+import {
+  CloudUploadIcon,
+  FolderGitIcon,
+  GitBranchIcon,
+  SquareArrowOutUpRightIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { useCallback, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
-import { editors, git } from "@kira/ipc";
+import { editors, git, github } from "@kira/ipc";
 import type { Project } from "@kira/ipc";
 import {
   ContextMenu,
@@ -29,8 +35,10 @@ export function ProjectMenu({
   const t = useText();
   const editor = usePreferences((state) => state.saved?.editor ?? null);
   const show = useProjectDialog((state) => state.show);
-  // Checked when the menu opens: a folder without git offers to start one.
+  // Checked when the menu opens: a folder without git offers to start one, and one without a
+  // repository on GitHub offers to publish.
   const [hasGit, setHasGit] = useState(true);
+  const [onGitHub, setOnGitHub] = useState(false);
 
   const checkGit = useCallback(
     (open: boolean) => {
@@ -38,6 +46,10 @@ export function ProjectMenu({
         git.worktrees(project.path).then(
           () => setHasGit(true),
           () => setHasGit(false),
+        );
+        github.fullName({ kind: "folder", path: project.path }).then(
+          () => setOnGitHub(true),
+          () => setOnGitHub(false),
         );
       }
     },
@@ -73,7 +85,22 @@ export function ProjectMenu({
             {t("projects.menu.git")}
           </ContextMenuItem>
         )}
+        {hasGit && !onGitHub && (
+          <ContextMenuItem onClick={() => show({ kind: "publish", project })}>
+            <CloudUploadIcon />
+            {t("projects.menu.publish")}
+          </ContextMenuItem>
+        )}
         <ContextMenuSeparator />
+        {onGitHub && (
+          <ContextMenuItem
+            variant="destructive"
+            onClick={() => show({ kind: "deleteRepository", project })}
+          >
+            <Trash2Icon />
+            {t("projects.menu.deleteRepository")}
+          </ContextMenuItem>
+        )}
         <ContextMenuItem variant="destructive" onClick={() => show({ kind: "remove", project })}>
           <Trash2Icon />
           {t("projects.menu.remove")}
