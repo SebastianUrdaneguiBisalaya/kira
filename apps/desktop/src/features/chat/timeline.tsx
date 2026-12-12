@@ -1,3 +1,4 @@
+import { ArrowDownIcon } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef } from "react";
 
 import type { ExtensionUse, SessionId } from "@kira/ipc";
@@ -13,7 +14,7 @@ import {
 import { useText } from "../preferences/store";
 import { ApprovalCard } from "./approval-card";
 import { ExtensionChips } from "./extension-chips";
-import { ItemRow } from "./item-row";
+import { ItemRow, PendingRow } from "./item-row";
 import { RestoreButton } from "./restore-button";
 import { useChat } from "./store";
 import type { Chat, Item } from "./store";
@@ -48,6 +49,14 @@ export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
   const viewport = useRef<HTMLDivElement>(null);
   const older = chat.older !== null;
   const working = chat.state === "working";
+  // Between the message and the agent's first sign, and between tools, nothing on screen shows
+  // that it works: a line says so, until something live takes its place.
+  const last = chat.items.at(-1);
+  const showsActivity =
+    (last?.kind === "assistant" && last.streaming) ||
+    (last?.kind === "reasoning" && last.seconds === null) ||
+    (last?.kind === "tool" && last.status === "running");
+  const pending = working && chat.permissions.length === 0 && !showsActivity;
 
   // Chips go after the last item of each turn: where the next message of the user begins.
   const rows = useMemo(() => {
@@ -122,14 +131,29 @@ export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
                 )}
               </Fragment>
             ))}
+            {pending && (
+              <MessageScrollerItem messageId="pending">
+                <PendingRow />
+              </MessageScrollerItem>
+            )}
             {chat.permissions.map((request) => (
               <MessageScrollerItem key={request.id} messageId={request.id}>
                 <ApprovalCard session={id} request={request} subagents={chat.subagents} />
               </MessageScrollerItem>
             ))}
+            {chat.queued.map((item) => (
+              <MessageScrollerItem key={item.key} messageId={item.key}>
+                <div className="opacity-60">
+                  <ItemRow item={item} />
+                </div>
+                <p className="mt-1 text-right text-xs text-muted-foreground">{t("chat.queued")}</p>
+              </MessageScrollerItem>
+            ))}
           </MessageScrollerContent>
         </MessageScrollerViewport>
+        {/* Children replace the button's own icon, so the icon is drawn here. */}
         <MessageScrollerButton>
+          <ArrowDownIcon />
           <span className="sr-only">{t("chat.goToEnd")}</span>
         </MessageScrollerButton>
       </MessageScroller>

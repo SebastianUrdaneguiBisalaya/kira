@@ -56,6 +56,7 @@ impl FakeCli {
             model: ModelId::new("haiku"),
             permission_mode: PermissionMode::Ask,
             effort: None,
+            spent_usd: 0.0,
         }
     }
 
@@ -208,6 +209,29 @@ async fn sends_images_inside_the_message() {
     assert!(sent.contains(r#""media_type":"image/gif""#), "{sent}");
     assert!(sent.contains(r#""data":"R0lGODlh""#), "{sent}");
     assert!(!sent.contains(r#""type":"text""#), "{sent}");
+    session.handle.stop().await.expect("stops");
+}
+
+#[tokio::test]
+async fn names_each_message_so_the_cli_can_say_when_it_was_read() {
+    let cli = FakeCli::new(
+        "names",
+        0,
+        r#"read -r message; printf '%s' "$message" > message.json; echo '{"type":"result","subtype":"success"}'; read -r end"#,
+    );
+    let mut session = cli.driver().start(cli.config()).await.expect("starts");
+    let mut prompt: Prompt = "hi".into();
+    prompt.id = Some(255);
+
+    session.handle.send(&prompt).await.expect("sends");
+    assert_eq!(session.events.recv().await, Some(AgentEvent::TurnCompleted));
+
+    let sent = fs::read_to_string(cli.dir.join("message.json")).expect("message");
+    assert!(
+        sent.contains(r#""uuid":"00000000-0000-4000-8000-0000000000ff""#),
+        "{sent}"
+    );
+    assert!(sent.contains(r#""origin":{"kind":"human"}"#), "{sent}");
     session.handle.stop().await.expect("stops");
 }
 

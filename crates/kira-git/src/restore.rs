@@ -58,6 +58,31 @@ impl Repository {
         self.commit_index(&index, group).await
     }
 
+    /// The tree of the files as they are now, to compare with a snapshot's
+    /// without saving anything.
+    ///
+    /// # Errors
+    ///
+    /// Fails if git cannot read a file.
+    pub async fn files_tree(&self) -> Result<String> {
+        let index = self.snapshot_index().await?;
+        Ok(index.git(&self.root, ["write-tree"]).run().await?.line())
+    }
+
+    /// The tree a saved snapshot holds.
+    ///
+    /// # Errors
+    ///
+    /// Fails if `commit` is not a saved snapshot.
+    pub async fn snapshot_tree(&self, commit: &str) -> Result<String> {
+        check_commit(commit)?;
+        let spec = format!("{commit}^{{tree}}");
+        Ok(Run::git(&self.root, ["rev-parse", spec.as_str()])
+            .run()
+            .await?
+            .line())
+    }
+
     /// Saves the current files in `group`, ready to restore `target`.
     ///
     /// # Errors

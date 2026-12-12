@@ -14,6 +14,7 @@ import type { ClipboardEvent, KeyboardEvent } from "react";
 
 import { dialogs, sessions } from "@kira/ipc";
 import type { Effort, PermissionMode, ProjectId, SessionId, Workspace } from "@kira/ipc";
+import { Alert, AlertAction, AlertDescription } from "@kira/ui/components/alert";
 import { Button } from "@kira/ui/components/button";
 import {
   DropdownMenu,
@@ -36,7 +37,7 @@ import { useSidebar } from "../sidebar/store";
 import { ContextMeter } from "./context-meter";
 import { ModelMenu } from "./model-menu";
 import type { ModelChoice } from "./model-menu";
-import { sendMessage } from "./send";
+import { sendMessage, stopSession } from "./send";
 import { useChat } from "./store";
 import { SubagentBar } from "./subagent-bar";
 import { Suggestions } from "./suggestions";
@@ -146,7 +147,7 @@ export function Composer({ session }: { session: SessionId | null }) {
   const highlighted = Math.min(active, Math.max(0, suggestions.length - 1));
 
   const canSend =
-    !sending && !busy && (text.trim() !== "" || attachments.length > 0) && (session || project);
+    !sending && (text.trim() !== "" || attachments.length > 0) && (session || project);
 
   const pick = (item: Suggestion) => {
     if (!token) {
@@ -158,6 +159,13 @@ export function Composer({ session }: { session: SessionId | null }) {
     setCaret(token.start + inserted.length);
     setActive(0);
     box.current?.focus();
+  };
+
+  /** Puts back text that was not delivered, before what was written since. */
+  const giveBack = (undelivered: string) => {
+    if (undelivered !== "") {
+      setText((written) => (written === "" ? undelivered : `${undelivered}\n\n${written}`));
+    }
   };
 
   const submit = () => {
@@ -181,16 +189,16 @@ export function Composer({ session }: { session: SessionId | null }) {
     }
     setSending(true);
     setFailed(false);
+    // Emptied right away, so what is typed or dictated while it goes is the next message.
+    setText("");
+    setCaret(0);
+    setAttachments([]);
     sendMessage(session, message, sent, session ? null : target, openSession).then(
-      () => {
-        setText("");
-        setCaret(0);
-        setAttachments([]);
-        setSending(false);
-        return undefined;
-      },
+      () => setSending(false),
       (error: unknown) => {
         console.error(error);
+        giveBack(message);
+        setAttachments((others) => [...attachments, ...others]);
         setFailed(true);
         setSending(false);
       },
@@ -199,7 +207,7 @@ export function Composer({ session }: { session: SessionId | null }) {
 
   const stop = () => {
     if (session && busy) {
-      sessions.stop(session).catch((error: unknown) => console.error(error));
+      stopSession(session).then(giveBack, (error: unknown) => console.error(error));
     }
   };
 
@@ -442,7 +450,7 @@ export function Composer({ session }: { session: SessionId | null }) {
                   onMode={(next) => change({ mode: next })}
                 />
               )}
-              {busy ? (
+              {busy && (
                 <InputGroupButton
                   size="icon-sm"
                   variant="secondary"
@@ -452,11 +460,14 @@ export function Composer({ session }: { session: SessionId | null }) {
                 >
                   <SquareIcon />
                 </InputGroupButton>
-              ) : (
+              )}
+              {/* While the agent works, sending is offered once there is something to send. */}
+              {(!busy || canSend) && (
                 <InputGroupButton
                   size="icon-sm"
                   variant="default"
-                  aria-label={t("chat.send")}
+                  aria-label={busy ? t("chat.send.queue") : t("chat.send")}
+                  title={busy ? t("chat.send.queue") : undefined}
                   disabled={!canSend}
                   className="size-7 rounded-full"
                   onClick={submit}
@@ -470,19 +481,31 @@ export function Composer({ session }: { session: SessionId | null }) {
       </div>
       {failed && <p className="mt-1 text-destructive">{t("chat.send.failed")}</p>}
       {dictation.problem && (
-        <p role="alert" className="mt-1 text-destructive">
-          {t(`chat.dictate.${dictation.problem}`)}{" "}
-          {dictation.problem === "missingModel" && (
+        <Alert variant="destructive" className="mt-2">
+          <AlertDescription>
+            {t(`chat.dictate.${dictation.problem}`)}{" "}
+            {dictation.problem === "missingModel" && (
+              <Button
+                variant="link"
+                size="sm"
+                className="h-auto p-0"
+                onClick={() => setSettingsOpen(true, "dictation")}
+              >
+                {t("chat.dictate.settings")}
+              </Button>
+            )}
+          </AlertDescription>
+          <AlertAction>
             <Button
-              variant="link"
-              size="sm"
-              className="h-auto p-0"
-              onClick={() => setSettingsOpen(true, "dictation")}
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t("chat.dictate.dismiss")}
+              onClick={dictation.dismiss}
             >
-              {t("chat.dictate.settings")}
+              <XIcon />
             </Button>
-          )}
-        </p>
+          </AlertAction>
+        </Alert>
       )}
     </div>
   );

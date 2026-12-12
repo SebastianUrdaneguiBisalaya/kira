@@ -10,7 +10,7 @@ use kira_core::{
 use kira_git::{Removal, Repository};
 use kira_sessions::{RunningSubagent, Workspace};
 use kira_storage::{
-    NewSession, ProjectId, ProjectSessions, RestorePoint, SessionChoice, SessionCursor,
+    ContextUse, NewSession, ProjectId, ProjectSessions, RestorePoint, SessionChoice, SessionCursor,
     SessionFilter, SessionRecord, StoredMessage, TurnExtensions,
 };
 use serde::{Deserialize, Serialize};
@@ -381,6 +381,14 @@ pub(super) async fn session_usage(
     Ok(state.storage.session_usage(id).await?)
 }
 
+#[tauri::command]
+pub(super) async fn session_context(
+    state: State<'_, AppState>,
+    id: SessionId,
+) -> CommandResult<ContextUse> {
+    Ok(state.storage.session_context(id).await?)
+}
+
 /// Receives the bytes of an image and returns the id to send it with.
 #[tauri::command]
 pub(super) async fn attach_image(
@@ -449,9 +457,22 @@ pub(super) async fn restore_session(
     state.cancellable(state.sessions.restore(&id, point)).await
 }
 
+/// Stops the agent and returns the messages it had not read, which leave the history.
 #[tauri::command]
-pub(super) async fn stop_session(state: State<'_, AppState>, id: SessionId) -> CommandResult<()> {
+pub(super) async fn stop_session(
+    state: State<'_, AppState>,
+    id: SessionId,
+) -> CommandResult<Vec<i64>> {
     Ok(state.sessions.stop(&id).await?)
+}
+
+/// Messages waiting for the agent to read them.
+#[tauri::command]
+pub(super) async fn queued_messages(
+    state: State<'_, AppState>,
+    id: SessionId,
+) -> CommandResult<Vec<i64>> {
+    Ok(state.sessions.queued(&id))
 }
 
 #[tauri::command]

@@ -627,6 +627,9 @@ async fn saves_files_before_each_message_and_restores_them() {
         .send(&id, "break it".into())
         .await
         .expect("sends");
+    // Nothing changed yet, so there is nothing to go back to.
+    let points = app.manager.restore_points(&id).await.expect("reads");
+    assert!(points.expect("has git").is_empty());
     std::fs::write(&file, "after").expect("writes");
     let points = app.manager.restore_points(&id).await.expect("reads");
     let point = points.expect("has git")[0].clone();
@@ -642,10 +645,139 @@ async fn saves_files_before_each_message_and_restores_them() {
     app.manager.restore(&id, point.id).await.expect("restores");
 
     assert_eq!(std::fs::read_to_string(&file).expect("reads"), "before");
-    // The files from before restoring are a point of their own.
+    // The files from before restoring are a point of their own. The point
+    // restored is the same as the files now, so it is left out.
     let points = app.manager.restore_points(&id).await.expect("reads");
-    assert_eq!(points.expect("has git").len(), 2);
+    let points = points.expect("has git");
+    assert_eq!(points.len(), 1);
+    assert_eq!(points[0].message_id, None);
     std::fs::remove_dir_all(&dir).expect("cleans up");
+}
+
+fn read(ids: &[i64]) -> AgentEvent {
+    AgentEvent::PromptsRead { ids: ids.to_vec() }
+}
+
+#[tokio::test]
+async fn a_message_sent_during_a_turn_waits_and_keeps_the_session_working() {
+    let mut app = App::new().await;
+    let id = app.session().await;
+    let first = app.manager.send(&id, "one".into()).await.expect("sends");
+    assert!(app.manager.queued(&id).is_empty());
+    let second = app.manager.send(&id, "two".into()).await.expect("sends");
+    let third = app.manager.send(&id, "three".into()).await.expect("sends");
+    assert_eq!(app.manager.queued(&id), [second, third]);
+    let agent = app.driver.agent(0);
+
+    // Read in the same turn, between two tools.
+    agent.emit(read(&[first, second])).await;
+    app.wait_for(&id, event(read(&[first, second]))).await;
+    assert_eq!(app.manager.queued(&id), [third]);
+
+    // The turn ends with one waiting: the session is not done.
+    agent.emit(AgentEvent::TurnFollows).await;
+    agent.emit(AgentEvent::TurnCompleted).await;
+    app.wait_for(&id, event(AgentEvent::TurnCompleted)).await;
+    assert_eq!(app.state(&id).await, SessionState::Working);
+    assert_eq!(app.manager.queued(&id), [third]);
+
+    agent.emit(read(&[third])).await;
+    agent.emit(AgentEvent::TurnCompleted).await;
+    app.wait_for(&id, DONE).await;
+    assert!(app.manager.queued(&id).is_empty());
+    assert_eq!(app.history(&id).await, ["one", "two", "three"]);
+}
+
+#[tokio::test]
+async fn a_message_the_agent_does_not_count_never_leaves_the_session_working() {
+    let mut app = App::new().await;
+    let id = app.session().await;
+    app.manager.send(&id, "one".into()).await.expect("sends");
+    let second = app.manager.send(&id, "two".into()).await.expect("sends");
+    let agent = app.driver.agent(0);
+
+    // It arrived just as the turn ended, so the agent did not count it yet.
+    agent.emit(AgentEvent::TurnCompleted).await;
+    app.wait_for(&id, event(read(&[second]))).await;
+    app.wait_for(&id, DONE).await;
+    assert!(app.manager.queued(&id).is_empty());
+
+    // Its turn starts by itself, and ends.
+    agent.emit(read(&[second])).await;
+    app.wait_for(
+        &id,
+        Change::State {
+            state: SessionState::Working,
+        },
+    )
+    .await;
+    agent.emit(AgentEvent::TurnCompleted).await;
+    app.wait_for(&id, DONE).await;
+}
+
+#[tokio::test]
+async fn a_waiting_message_does_not_hide_a_request_for_approval() {
+    let mut app = App::new().await;
+    let id = blocked_session(&mut app).await;
+
+    let waiting = app.manager.send(&id, "also".into()).await.expect("sends");
+
+    assert_eq!(app.state(&id).await, SessionState::Waiting);
+    assert_eq!(app.manager.queued(&id), [waiting]);
+    assert_eq!(app.manager.pending_permissions(&id).len(), 1);
+}
+
+#[tokio::test]
+async fn stopping_gives_back_the_messages_the_agent_never_read() {
+    let mut app = App::new().await;
+    let id = app.session().await;
+    app.manager.send(&id, "one".into()).await.expect("sends");
+    app.driver.agent(0).emit(reply("answer")).await;
+    app.wait_for(&id, event(reply("answer"))).await;
+    let unread = app.manager.send(&id, "two".into()).await.expect("sends");
+
+    assert_eq!(app.manager.stop(&id).await.expect("stops"), [unread]);
+
+    assert!(app.manager.queued(&id).is_empty());
+    assert_eq!(app.state(&id).await, SessionState::Done);
+    assert_eq!(app.history(&id).await, ["one", "answer"]);
+    assert!(app.manager.stop(&id).await.expect("stops").is_empty());
+}
+
+#[tokio::test]
+async fn quitting_keeps_the_messages_the_agent_never_read() {
+    let app = App::new().await;
+    let id = app.session().await;
+    app.manager.send(&id, "one".into()).await.expect("sends");
+    app.manager.send(&id, "two".into()).await.expect("sends");
+
+    app.manager.shutdown().await.expect("shuts down");
+
+    assert_eq!(app.history(&id).await, ["one", "two"]);
+}
+
+#[tokio::test]
+async fn the_messages_that_can_wait_are_bounded() {
+    let app = App::new().await;
+    let id = app.session().await;
+    app.manager.send(&id, "go".into()).await.expect("sends");
+    let mut waiting = 0;
+    while app.manager.send(&id, "more".into()).await.is_ok() {
+        waiting += 1;
+        assert!(waiting < 1000, "never refused");
+    }
+
+    // What was refused is not in the history either.
+    assert_eq!(app.manager.queued(&id).len(), waiting);
+    assert_eq!(
+        app.storage
+            .messages(id, None, 100)
+            .await
+            .expect("history")
+            .items
+            .len(),
+        waiting + 1
+    );
 }
 
 #[tokio::test]
@@ -662,6 +794,63 @@ async fn sending_returns_the_id_the_message_was_stored_with() {
             .iter()
             .any(|item| item.id == message && item.message.text == "hello")
     );
+}
+
+#[tokio::test]
+async fn each_waiting_message_has_its_own_restore_point() {
+    let mut app = App::new().await;
+    let dir = std::env::temp_dir().join(format!("kira-sessions-queue-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("folder");
+    let git = |args: &[&str]| {
+        let output = std::process::Command::new("git")
+            .args(args)
+            .current_dir(&dir)
+            .output()
+            .expect("git runs");
+        assert!(output.status.success());
+        String::from_utf8(output.stdout).expect("text")
+    };
+    git(&["init", "--quiet"]);
+    let file = dir.join("a.txt");
+    std::fs::write(&file, "first").expect("writes");
+    let id = app
+        .manager
+        .create(NewSession {
+            project_id: app.project.clone(),
+            title: "t".into(),
+            provider: ProviderId::new("test"),
+            model: ModelId::new("m"),
+            permission_mode: PermissionMode::Ask,
+            effort: None,
+            working_dir: dir.clone(),
+            branch: None,
+        })
+        .await
+        .expect("session")
+        .id;
+
+    let first = app.manager.send(&id, "one".into()).await.expect("sends");
+    std::fs::write(&file, "second").expect("writes");
+    let second = app.manager.send(&id, "two".into()).await.expect("sends");
+    std::fs::write(&file, "third").expect("writes");
+    let points = app.manager.restore_points(&id).await.expect("reads");
+    let points = points.expect("has git");
+    let messages: Vec<_> = points.iter().map(|point| point.message_id).collect();
+    assert_eq!(messages, [Some(second), Some(first)]);
+
+    // Giving a message back takes its snapshot with it, and only its own.
+    let saved = || git(&["for-each-ref", "refs/kira"]).lines().count();
+    assert_eq!(saved(), 2);
+    assert_eq!(app.manager.stop(&id).await.expect("stops"), [second]);
+    assert_eq!(saved(), 1);
+    app.manager
+        .restore(&id, points[1].id)
+        .await
+        .expect("restores");
+    assert_eq!(std::fs::read_to_string(&file).expect("reads"), "first");
+    app.wait_for(&id, DONE).await;
+    std::fs::remove_dir_all(&dir).expect("cleans up");
 }
 
 #[tokio::test]

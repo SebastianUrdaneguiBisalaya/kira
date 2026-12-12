@@ -9,12 +9,27 @@ import type { RemoteRepository } from "@kira/ipc";
 import { Badge } from "@kira/ui/components/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@kira/ui/components/dialog";
 import { Input } from "@kira/ui/components/input";
+import { Skeleton } from "@kira/ui/components/skeleton";
 
 import { useText } from "../preferences/store";
 import { useSessions } from "../sessions/store";
 import { useProjectDialog } from "./dialog-store";
 
 const PAGE = 30;
+
+/** Placeholders for repository rows while the first page is read. */
+function SkeletonRows() {
+  return (
+    <div className="flex flex-col" aria-hidden="true">
+      {Array.from({ length: 5 }, (_, index) => (
+        <div key={index} className="flex h-14 flex-col justify-center gap-1.5 px-3">
+          <Skeleton className="h-3.5 w-2/3" />
+          <Skeleton className="h-2.5 w-1/2" />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function CloneBody() {
   const t = useText();
@@ -81,9 +96,12 @@ function CloneBody() {
       )}
       <div
         ref={scroller}
+        aria-busy={!loaded}
         className="h-72 [scrollbar-gutter:stable] overflow-auto rounded-md border"
       >
-        {loaded && items.length === 0 ? (
+        {!loaded ? (
+          <SkeletonRows />
+        ) : items.length === 0 ? (
           <p className="p-4 text-sm text-muted-foreground">{t("projects.clone.empty")}</p>
         ) : (
           <ul className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>

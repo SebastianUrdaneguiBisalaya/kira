@@ -20,6 +20,7 @@
     "@base-ui/react": "catalog:",
     "@fontsource-variable/cascadia-code": "catalog:",
     "@fontsource-variable/manrope": "catalog:",
+    "@fontsource-variable/space-grotesk": "catalog:",
     "@shadcn/react": "catalog:",
     "class-variance-authority": "catalog:",
     "cmdk": "catalog:",

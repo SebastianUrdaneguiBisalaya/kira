@@ -46,6 +46,21 @@ function ReasoningBlock({ item }: { item: Reasoning }) {
   );
 }
 
+/** Shown while the agent works and nothing else on screen says so, such as before its first word. */
+export function PendingRow() {
+  const t = useText();
+  return (
+    <Trace>
+      <TraceLine status="running">
+        <TraceIcon>
+          <BrainIcon />
+        </TraceIcon>
+        <TraceTitle>{t("chat.reasoning.thinking")}</TraceTitle>
+      </TraceLine>
+    </Trace>
+  );
+}
+
 /** One tool call: what it is and what it touches, shimmering while it runs. */
 function ToolLine({ item }: { item: Tool }) {
   const t = useText();
@@ -57,20 +72,36 @@ function ToolLine({ item }: { item: Tool }) {
     ) : (
       <CheckIcon />
     );
-  return (
-    <Trace>
-      <TraceLine
-        status={
-          item.status === "running" ? "running" : item.status === "failed" ? "error" : undefined
-        }
-        title={item.status === "failed" ? t("chat.tool.failed") : undefined}
-      >
-        <TraceIcon>{icon}</TraceIcon>
-        <TraceTitle>{item.name}</TraceTitle>
-        <TraceDescription className="min-w-0 truncate">{item.summary}</TraceDescription>
-      </TraceLine>
-    </Trace>
+  const line = (
+    <TraceLine
+      status={
+        item.status === "running" ? "running" : item.status === "failed" ? "error" : undefined
+      }
+      title={item.status === "failed" ? t("chat.tool.failed") : undefined}
+    >
+      <TraceIcon>{icon}</TraceIcon>
+      <TraceTitle>{item.name}</TraceTitle>
+      <TraceDescription className="min-w-0 truncate">{item.summary}</TraceDescription>
+    </TraceLine>
   );
+  // What the call printed, or a skill's instructions, stays closed until the user opens it.
+  if (item.detail !== null) {
+    return (
+      <TraceCollapsible>
+        <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          {item.markdown ? (
+            <Markdown text={item.detail} />
+          ) : (
+            <pre className="max-h-64 [scrollbar-gutter:stable] overflow-auto rounded-md bg-muted/50 p-2 font-mono text-xs whitespace-pre-wrap">
+              {item.detail}
+            </pre>
+          )}
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    );
+  }
+  return <Trace>{line}</Trace>;
 }
 
 /** One row of the timeline. Memoized: only the row whose item changed renders again. */

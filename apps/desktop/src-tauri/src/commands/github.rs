@@ -4,9 +4,9 @@ use std::path::PathBuf;
 
 use kira_core::Page;
 use kira_git::{
-    CommitSummary, Contributions, Filter, GitHub, GitHubAccount, Issue, IssueDetail, ItemKind, Log,
-    MergeMethod, NewPullRequest, NewRepository, Profile, PullRequest, PullRequestDetail,
-    RemoteRepository, Repository, Rerun, RunDetail, Visibility, WorkflowRun,
+    Contributions, Filter, GitHub, GitHubAccount, Issue, IssueDetail, ItemKind, Log, MergeMethod,
+    NewPullRequest, NewRepository, Profile, PullRequest, PullRequestDetail, RemoteRepository,
+    Repository, Rerun, RunDetail, Visibility, WorkflowRun,
 };
 use kira_storage::Project;
 use serde::Deserialize;
@@ -131,19 +131,6 @@ pub(super) async fn github_delete_repository(
 ) -> CommandResult<()> {
     with_github(&state, target, async |github| {
         github.delete_repository(&typed_name).await
-    })
-    .await
-}
-
-#[tauri::command]
-pub(super) async fn github_commits(
-    state: State<'_, AppState>,
-    target: GitHubTarget,
-    after: Option<String>,
-    limit: u32,
-) -> CommandResult<Page<CommitSummary, String>> {
-    with_github(&state, target, async |github| {
-        github.commits(after.as_deref(), limit).await
     })
     .await
 }

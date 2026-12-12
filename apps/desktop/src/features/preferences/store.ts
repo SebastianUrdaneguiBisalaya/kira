@@ -56,6 +56,7 @@ function paintLook(saved: Settings) {
   const { dataset } = document.documentElement;
   dataset.interfaceFont = saved.interfaceFont;
   dataset.codeFont = saved.codeFont;
+  dataset.headingFont = saved.headingFont;
   dataset.fontSize = saved.fontSize;
   dataset.heatmap = saved.heatmapPalette;
 }

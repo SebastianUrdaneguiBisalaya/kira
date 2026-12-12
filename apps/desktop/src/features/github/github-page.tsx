@@ -1,5 +1,5 @@
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { PlusIcon } from "lucide-react";
+import { CircleDotIcon, GitPullRequestIcon, PlayIcon, PlusIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -8,6 +8,7 @@ import { usePagedList } from "#hooks/use-paged-list";
 import { github, projects as projectsApi } from "@kira/ipc";
 import type { Filter, GitHubTarget, Project } from "@kira/ipc";
 import { Button } from "@kira/ui/components/button";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@kira/ui/components/empty";
 import { ToggleGroup, ToggleGroupItem } from "@kira/ui/components/toggle-group";
 
 import { useText } from "../preferences/store";
@@ -16,6 +17,7 @@ import { ItemDetail } from "./item-detail";
 import { ItemList } from "./item-list";
 import { RunDetailView } from "./run-detail";
 import { RunList } from "./run-list";
+import { ListSkeleton } from "./skeletons";
 import { useGithubList } from "./use-github-list";
 import type { Kind } from "./use-github-list";
 
@@ -32,15 +34,31 @@ function Split({ list, detail }: { list: ReactNode; detail: ReactNode }) {
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex w-80 shrink-0 flex-col border-r">{list}</div>
-      <div className="min-w-0 flex-1 [scrollbar-gutter:stable] overflow-auto p-4">{detail}</div>
+      <div className="flex min-w-0 flex-1 [scrollbar-gutter:stable] flex-col overflow-auto p-4">
+        {detail}
+      </div>
     </div>
   );
 }
 
 /** What a pane shows while nothing is open, or when its list is empty. */
-function Note({ text }: { text: string }) {
-  return <p className="p-4 text-sm text-muted-foreground">{text}</p>;
+function Note({ icon, text }: { icon: ReactNode; text: string }) {
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">{icon}</EmptyMedia>
+        <EmptyTitle>{text}</EmptyTitle>
+      </EmptyHeader>
+    </Empty>
+  );
 }
+
+/** The icon of each kind of item. */
+const kindIcons: Record<Kind, ReactNode> = {
+  issues: <CircleDotIcon />,
+  pulls: <GitPullRequestIcon />,
+  runs: <PlayIcon />,
+};
 
 /** Where a pane sends the user: another item, or another list. */
 type Go = (to: { projectId?: string; kind?: Kind; number?: number }) => void;
@@ -65,8 +83,10 @@ function ItemsPane({
   return (
     <Split
       list={
-        loaded && items.length === 0 ? (
-          <Note text={t("github.empty")} />
+        !loaded ? (
+          <ListSkeleton />
+        ) : items.length === 0 ? (
+          <Note icon={kindIcons[kind]} text={t("github.empty")} />
         ) : (
           <ItemList
             items={items}
@@ -79,7 +99,7 @@ function ItemsPane({
       }
       detail={
         number === undefined ? (
-          <p className="text-sm text-muted-foreground">{t("github.select")}</p>
+          <Note icon={kindIcons[kind]} text={t("github.select")} />
         ) : (
           <ItemDetail
             key={`${project.id}:${kind}:${number}`}
@@ -116,8 +136,10 @@ function RunsPane({
   return (
     <Split
       list={
-        loaded && items.length === 0 ? (
-          <Note text={t("github.empty")} />
+        !loaded ? (
+          <ListSkeleton />
+        ) : items.length === 0 ? (
+          <Note icon={kindIcons.runs} text={t("github.empty")} />
         ) : (
           <RunList
             items={items}
@@ -130,7 +152,7 @@ function RunsPane({
       }
       detail={
         number === undefined ? (
-          <p className="text-sm text-muted-foreground">{t("github.run.select")}</p>
+          <Note icon={kindIcons.runs} text={t("github.run.select")} />
         ) : (
           <RunDetailView
             key={`${project.id}:${number}`}
@@ -233,7 +255,7 @@ function Content({ project, projects }: { project: Project; projects: Project[] 
         </Button>
       </header>
       {available === false ? (
-        <p className="p-6 text-sm text-muted-foreground">{t("github.unavailable")}</p>
+        <Note icon={<CircleDotIcon />} text={t("github.unavailable")} />
       ) : kind === "runs" ? (
         <RunsPane key={project.id} project={project} number={number} go={go} />
       ) : (

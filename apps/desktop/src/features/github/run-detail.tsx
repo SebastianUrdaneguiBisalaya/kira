@@ -7,6 +7,7 @@ import { Badge } from "@kira/ui/components/badge";
 import { Button } from "@kira/ui/components/button";
 
 import { useText } from "../preferences/store";
+import { RunDetailSkeleton } from "./skeletons";
 
 /** How often a run that has not finished is read again, in milliseconds. */
 const POLL = 5000;
@@ -115,7 +116,9 @@ export function RunDetailView({
       <p role="alert" className="text-sm text-destructive">
         {failed}
       </p>
-    ) : null;
+    ) : (
+      <RunDetailSkeleton />
+    );
   }
   return (
     <article className="flex max-w-3xl flex-col gap-3">
@@ -140,7 +143,7 @@ export function RunDetailView({
             {t("github.run.rerunAll")}
           </Button>
         )}
-        {detail.state === "failed" && (
+        {(detail.state === "failed" || detail.state === "cancelled") && (
           <Button variant="outline" size="sm" disabled={busy} onClick={() => rerun("failed")}>
             <RotateCcwIcon />
             {t("github.run.rerunFailed")}

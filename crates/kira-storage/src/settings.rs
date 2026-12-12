@@ -49,7 +49,7 @@ pub enum InterfaceFont {
     Geist,
 }
 
-/// The typeface of code and headings. All are bundled with the app.
+/// The typeface of code and the terminal. All are bundled with the app.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum CodeFont {
@@ -60,6 +60,23 @@ pub enum CodeFont {
     JetBrainsMono,
     /// Geist Mono.
     GeistMono,
+}
+
+/// The typeface of headings. All are bundled with the app.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum HeadingFont {
+    /// Space Grotesk.
+    #[default]
+    SpaceGrotesk,
+    /// Cascadia Code.
+    CascadiaCode,
+    /// Manrope.
+    Manrope,
+    /// Inter.
+    Inter,
+    /// Geist.
+    Geist,
 }
 
 /// How large the interface text is. A few steps, so the layout stays tested.
@@ -127,6 +144,13 @@ as_text!(CodeFont {
     CodeFont::JetBrainsMono => "jetbrains-mono",
     CodeFont::GeistMono => "geist-mono"
 });
+as_text!(HeadingFont {
+    HeadingFont::SpaceGrotesk => "space-grotesk",
+    HeadingFont::CascadiaCode => "cascadia-code",
+    HeadingFont::Manrope => "manrope",
+    HeadingFont::Inter => "inter",
+    HeadingFont::Geist => "geist"
+});
 as_text!(FontSize {
     FontSize::Small => "small",
     FontSize::Medium => "medium",
@@ -155,8 +179,10 @@ pub struct Settings {
     pub theme: Theme,
     /// Typeface of the interface text.
     pub interface_font: InterfaceFont,
-    /// Typeface of code and headings.
+    /// Typeface of code and the terminal.
     pub code_font: CodeFont,
+    /// Typeface of headings.
+    pub heading_font: HeadingFont,
     /// Size of the interface text.
     pub font_size: FontSize,
     /// Colors of the contribution heatmap.
@@ -187,6 +213,7 @@ impl Default for Settings {
             theme: Theme::default(),
             interface_font: InterfaceFont::default(),
             code_font: CodeFont::default(),
+            heading_font: HeadingFont::default(),
             font_size: FontSize::default(),
             heatmap_palette: HeatmapPalette::default(),
             locale: None,
@@ -250,7 +277,8 @@ impl Storage {
                     "SELECT notifications, github_check, editor, theme, locale,
                             session_provider, session_model, session_permission_mode, onboarded,
                             session_effort, dictation_language,
-                            interface_font, code_font, font_size, heatmap_palette
+                            interface_font, code_font, font_size, heatmap_palette,
+                            heading_font
                      FROM settings",
                     [],
                     |row| {
@@ -273,6 +301,7 @@ impl Storage {
                             code_font: row.get(12)?,
                             font_size: row.get(13)?,
                             heatmap_palette: row.get(14)?,
+                            heading_font: row.get(15)?,
                         })
                     },
                 )
@@ -294,8 +323,9 @@ impl Storage {
                      (id, notifications, github_check, editor, theme, locale,
                       session_provider, session_model, session_permission_mode, onboarded,
                       session_effort, dictation_language,
-                      interface_font, code_font, font_size, heatmap_palette)
-                 VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                      interface_font, code_font, font_size, heatmap_palette,
+                      heading_font)
+                 VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
                 params![
                     settings.notifications,
                     settings.github_check,
@@ -311,7 +341,8 @@ impl Storage {
                     settings.interface_font,
                     settings.code_font,
                     settings.font_size,
-                    settings.heatmap_palette
+                    settings.heatmap_palette,
+                    settings.heading_font
                 ],
             )?;
             Ok(())
@@ -411,12 +442,14 @@ mod tests {
             (
                 look.interface_font,
                 look.code_font,
+                look.heading_font,
                 look.font_size,
                 look.heatmap_palette
             ),
             (
                 InterfaceFont::Manrope,
                 CodeFont::CascadiaCode,
+                HeadingFont::SpaceGrotesk,
                 FontSize::Medium,
                 HeatmapPalette::Green
             )
@@ -465,6 +498,7 @@ mod tests {
                 // Every choice differs from the default, so none is lost on the way.
                 interface_font: InterfaceFont::Geist,
                 code_font: CodeFont::JetBrainsMono,
+                heading_font: HeadingFont::Inter,
                 font_size: FontSize::ExtraLarge,
                 heatmap_palette: HeatmapPalette::Purple,
                 onboarded: true,

@@ -84,7 +84,7 @@ export function Toolbar({ projects }: { projects: Project[] }) {
             </TooltipTrigger>
             <TooltipContent side="bottom">{t("sidebar.addProject")}</TooltipContent>
           </Tooltip>
-          <DropdownMenuContent align="start">
+          <DropdownMenuContent align="start" className="min-w-[11.2rem]">
             <DropdownMenuItem onClick={() => void addProject()}>
               <FolderIcon />
               {t("projects.open")}

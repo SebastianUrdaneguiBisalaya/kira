@@ -16,6 +16,8 @@ use serde::Deserialize;
 use serde_json::Value;
 
 const SUMMARY_CHARS: usize = 200;
+/// The most of a tool's output that is kept, to show when the user opens the call.
+const OUTPUT_CHARS: usize = 8_000;
 
 /// Input of each tool waiting for approval, by request id. Approving means
 /// sending it back, so it is shared with whoever answers.
@@ -28,10 +30,13 @@ enum Line {
     StreamEvent {
         event: StreamEvent,
         parent_tool_use_id: Option<String>,
+        /// Only on the first piece of a reply: the messages it answers.
+        user_message_uuids: Option<Vec<String>>,
     },
     Assistant {
         message: Body,
         parent_tool_use_id: Option<String>,
+        user_message_uuids: Option<Vec<String>>,
     },
     User {
         message: Body,
@@ -89,6 +94,9 @@ struct Delta {
 #[derive(Deserialize)]
 struct Body {
     content: Content,
+    /// Present on the agent's messages: what that one request read and wrote.
+    #[serde(default)]
+    usage: Option<Tokens>,
 }
 
 #[derive(Deserialize)]
@@ -116,9 +124,43 @@ enum Block {
     ToolResult {
         tool_use_id: String,
         is_error: Option<bool>,
+        #[serde(default)]
+        content: Option<ResultContent>,
     },
     #[serde(other)]
     Other,
+}
+
+/// What a tool returned: a string, or blocks of which only the text is kept.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ResultContent {
+    Text(String),
+    Blocks(Vec<ResultBlock>),
+}
+
+#[derive(Deserialize)]
+struct ResultBlock {
+    text: Option<String>,
+}
+
+impl ResultContent {
+    /// The text, cut to [`OUTPUT_CHARS`] so a huge output never sits in memory or in the UI.
+    fn into_text(self) -> String {
+        let mut text = match self {
+            Self::Text(text) => text,
+            Self::Blocks(blocks) => blocks
+                .into_iter()
+                .filter_map(|block| block.text)
+                .collect::<Vec<_>>()
+                .join("\n"),
+        };
+        if let Some((end, _)) = text.char_indices().nth(OUTPUT_CHARS) {
+            text.truncate(end);
+            text.push('…');
+        }
+        text
+    }
 }
 
 #[derive(Deserialize)]
@@ -131,6 +173,10 @@ struct Outcome {
     api_error_status: Option<u16>,
     total_cost_usd: Option<f64>,
     usage: Option<Tokens>,
+    /// Every message the turn answered.
+    user_message_uuids: Option<Vec<String>>,
+    /// Messages of the user still waiting; each gets read in a turn that starts by itself.
+    queued_turn_count: Option<u64>,
     /// Per model; the keys are model names.
     #[serde(rename = "modelUsage", default)]
     model_usage: HashMap<String, ModelUsage>,
@@ -154,23 +200,46 @@ struct Tokens {
     cache_read_input_tokens: u64,
 }
 
+/// What every prompt's UUID starts with: a valid version 4 one, with the id in its last group.
+const PROMPT_UUID: &str = "00000000-0000-4000-8000-";
+
+/// The UUID the CLI knows a prompt by, which it echoes when the agent reads it. Made from the id,
+/// so telling them apart needs no table that grows with the session.
+pub(crate) fn prompt_uuid(id: i64) -> String {
+    format!("{PROMPT_UUID}{id:012x}")
+}
+
+/// The prompts the CLI says were read, if any is Kira's.
+fn prompts_read(uuids: Option<Vec<String>>) -> Option<AgentEvent> {
+    let ids: Vec<i64> = uuids?
+        .iter()
+        .filter_map(|uuid| i64::from_str_radix(uuid.strip_prefix(PROMPT_UUID)?, 16).ok())
+        .collect();
+    (!ids.is_empty()).then_some(AgentEvent::PromptsRead { ids })
+}
+
 /// State needed across the lines of one session.
 pub(crate) struct Parser {
     started: bool,
     /// Cost total already reported. The CLI reports a running total that, on a
-    /// resumed conversation, includes earlier runs: `None` until it is known.
-    cost_so_far: Option<f64>,
+    /// resumed conversation, includes earlier runs, so it starts from what Kira
+    /// recorded: the first turn then adds whatever the history is missing.
+    cost_so_far: f64,
     subagents: HashSet<String>,
     pending: PendingInputs,
+    /// The skill the agent loaded last. Its instructions arrive afterwards as
+    /// text of the user's role, and belong to that call.
+    skill_call: Option<ToolCallId>,
 }
 
 impl Parser {
-    pub(crate) fn new(resumed: bool) -> Self {
+    pub(crate) fn new(spent_usd: f64) -> Self {
         Self {
             started: false,
-            cost_so_far: (!resumed).then_some(0.0),
+            cost_so_far: spent_usd,
             subagents: HashSet::new(),
             pending: PendingInputs::default(),
+            skill_call: None,
         }
     }
 
@@ -189,15 +258,36 @@ impl Parser {
             Line::StreamEvent {
                 event,
                 parent_tool_use_id: None,
-            } => text_delta(event).into_iter().collect(),
+                user_message_uuids,
+            } => prompts_read(user_message_uuids)
+                .into_iter()
+                .chain(text_delta(event))
+                .collect(),
             Line::Assistant {
                 message,
                 parent_tool_use_id: None,
+                user_message_uuids,
+            } => {
+                let context = message.usage.as_ref().map(|tokens| {
+                    tokens
+                        .input_tokens
+                        .saturating_add(tokens.cache_creation_input_tokens)
+                        .saturating_add(tokens.cache_read_input_tokens)
+                });
+                let mut events = self.blocks(message, Role::Assistant);
+                if let Some(tokens) = context.filter(|tokens| *tokens > 0) {
+                    events.insert(0, AgentEvent::ContextSize { tokens });
+                }
+                // Before the reply, which answers them.
+                if let Some(read) = prompts_read(user_message_uuids) {
+                    events.insert(0, read);
+                }
+                events
             }
-            | Line::User {
+            Line::User {
                 message,
                 parent_tool_use_id: None,
-            } => blocks(message),
+            } => self.blocks(message, Role::User),
             Line::Result(outcome) => self.outcome(outcome),
             Line::ControlRequest {
                 request_id,
@@ -273,12 +363,19 @@ impl Parser {
     }
 
     fn outcome(&mut self, outcome: Outcome) -> Vec<AgentEvent> {
-        let mut events = Vec::with_capacity(2);
-        let cost_usd = match (self.cost_so_far, outcome.total_cost_usd) {
-            (Some(before), Some(total)) => Some((total - before).max(0.0)),
-            _ => None,
-        };
-        self.cost_so_far = outcome.total_cost_usd.or(self.cost_so_far);
+        let mut events = Vec::with_capacity(4);
+        self.skill_call = None;
+        events.extend(prompts_read(outcome.user_message_uuids));
+        let cost_usd = outcome.total_cost_usd.map(|total| {
+            // A total below what was recorded means the CLI started counting again: the total
+            // is then this turn's own.
+            if total >= self.cost_so_far {
+                total - self.cost_so_far
+            } else {
+                total
+            }
+        });
+        self.cost_so_far = outcome.total_cost_usd.unwrap_or(self.cost_so_far);
         if let Some(tokens) = outcome.usage {
             events.push(AgentEvent::Usage {
                 usage: Usage {
@@ -297,6 +394,9 @@ impl Parser {
                     .filter_map(|model| model.context_window)
                     .max(),
             });
+        }
+        if outcome.queued_turn_count.is_some_and(|waiting| waiting > 0) {
+            events.push(AgentEvent::TurnFollows);
         }
         events.push(if outcome.is_error || outcome.subtype != "success" {
             let message = if outcome.api_error_status == Some(401) {
@@ -336,40 +436,69 @@ fn text_delta(event: StreamEvent) -> Option<AgentEvent> {
     }
 }
 
-fn blocks(body: Body) -> Vec<AgentEvent> {
-    let Content::Blocks(blocks) = body.content else {
-        return Vec::new();
-    };
-    blocks
-        .into_iter()
-        .filter_map(|block| match block {
-            Block::Text { text } => Some(AgentEvent::Message {
-                message: Message {
-                    role: Role::Assistant,
-                    text,
-                },
-            }),
-            // Redacted reasoning arrives empty.
-            Block::Thinking { thinking } if !thinking.is_empty() => {
-                Some(AgentEvent::Reasoning { text: thinking })
+impl Parser {
+    /// The events of a message. Text of the user's role is context the CLI
+    /// adds for the agent, not conversation: a skill's instructions are kept
+    /// as the detail of the call that loaded them and the rest is dropped.
+    fn blocks(&mut self, body: Body, from: Role) -> Vec<AgentEvent> {
+        let Content::Blocks(blocks) = body.content else {
+            return Vec::new();
+        };
+        let mut events = Vec::with_capacity(blocks.len());
+        for block in blocks {
+            match block {
+                Block::Text { text } if from == Role::Assistant => {
+                    events.push(AgentEvent::Message {
+                        message: Message {
+                            role: Role::Assistant,
+                            text,
+                        },
+                    });
+                }
+                Block::Text { text } => {
+                    if let Some(id) = self.skill_call.take() {
+                        events.push(AgentEvent::ToolDetail { id, text });
+                    }
+                }
+                // Redacted reasoning arrives empty.
+                Block::Thinking { thinking } if !thinking.is_empty() => {
+                    events.push(AgentEvent::Reasoning { text: thinking });
+                }
+                Block::Thinking { .. } | Block::Other => {}
+                Block::ToolUse { id, name, input } => {
+                    let kind = crate::tools::classify(&name, &input);
+                    let id = ToolCallId::new(id);
+                    self.skill_call =
+                        matches!(kind, kira_core::ToolKind::Skill { .. }).then(|| id.clone());
+                    events.push(AgentEvent::ToolStarted {
+                        id,
+                        summary: summarize(&input),
+                        kind,
+                        name,
+                    });
+                }
+                Block::ToolResult {
+                    tool_use_id,
+                    is_error,
+                    content,
+                } => {
+                    let id = ToolCallId::new(tool_use_id);
+                    let text = content.map(ResultContent::into_text).unwrap_or_default();
+                    if !text.trim().is_empty() {
+                        events.push(AgentEvent::ToolDetail {
+                            id: id.clone(),
+                            text,
+                        });
+                    }
+                    events.push(AgentEvent::ToolFinished {
+                        id,
+                        success: !is_error.unwrap_or(false),
+                    });
+                }
             }
-            Block::Thinking { .. } => None,
-            Block::ToolUse { id, name, input } => Some(AgentEvent::ToolStarted {
-                id: ToolCallId::new(id),
-                summary: summarize(&input),
-                kind: crate::tools::classify(&name, &input),
-                name,
-            }),
-            Block::ToolResult {
-                tool_use_id,
-                is_error,
-            } => Some(AgentEvent::ToolFinished {
-                id: ToolCallId::new(tool_use_id),
-                success: !is_error.unwrap_or(false),
-            }),
-            Block::Other => None,
-        })
-        .collect()
+        }
+        events
+    }
 }
 
 /// First line of the most descriptive argument of a tool call.
@@ -405,7 +534,7 @@ mod tests {
 
     #[test]
     fn translates_a_whole_turn() {
-        let events = parse_all(&mut Parser::new(false), TURN);
+        let events = parse_all(&mut Parser::new(0.0), TURN);
 
         assert_eq!(
             events,
@@ -418,6 +547,10 @@ mod tests {
                     name: "Read".to_owned(),
                     kind: kira_core::ToolKind::Builtin,
                     summary: "/project/note.txt".to_owned(),
+                },
+                AgentEvent::ToolDetail {
+                    id: ToolCallId::new("toolu_1"),
+                    text: "kira".to_owned(),
                 },
                 AgentEvent::ToolFinished {
                     id: ToolCallId::new("toolu_1"),
@@ -478,9 +611,13 @@ mod tests {
                 .collect()
         };
 
-        assert_eq!(costs(&mut Parser::new(false)), [Some(0.5), Some(0.25)]);
-        // A resumed total includes earlier runs, so the first turn is unknown.
-        assert_eq!(costs(&mut Parser::new(true)), [None, Some(0.25)]);
+        assert_eq!(costs(&mut Parser::new(0.0)), [Some(0.5), Some(0.25)]);
+        // A resumed total includes earlier runs: what Kira had recorded is not counted again,
+        // and what it was missing is added to the first turn.
+        assert_eq!(costs(&mut Parser::new(0.25)), [Some(0.25), Some(0.25)]);
+        assert_eq!(costs(&mut Parser::new(0.0)), [Some(0.5), Some(0.25)]);
+        // A total below what was recorded means the count started again.
+        assert_eq!(costs(&mut Parser::new(2.0)), [Some(0.5), Some(0.25)]);
     }
 
     #[test]
@@ -488,7 +625,7 @@ mod tests {
         let line = r#"{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["boom"]}"#;
 
         assert_eq!(
-            Parser::new(false).parse(line.as_bytes()),
+            Parser::new(0.0).parse(line.as_bytes()),
             vec![AgentEvent::Failed {
                 message: "boom".to_owned()
             }]
@@ -497,7 +634,7 @@ mod tests {
 
     #[test]
     fn asks_for_permission_showing_the_whole_action() {
-        let mut parser = Parser::new(false);
+        let mut parser = Parser::new(0.0);
         let ask = r#"{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"echo hi\nrm -rf build"}}}"#;
 
         let events = parser.parse(ask.as_bytes());
@@ -527,8 +664,113 @@ mod tests {
     }
 
     #[test]
+    fn keeps_a_skills_instructions_out_of_the_conversation() {
+        let mut parser = Parser::new(0.0);
+        let events = parse_all(
+            &mut parser,
+            concat!(
+                r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_9","name":"Skill","input":{"skill":"github"}}]},"parent_tool_use_id":null}"#,
+                "\n",
+                r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_9"}]},"parent_tool_use_id":null}"#,
+                "\n",
+                r#"{"type":"user","message":{"content":[{"type":"text","text":"Base directory for this skill: /x"}]},"parent_tool_use_id":null}"#,
+                "\n",
+                // Text of the user's role with no skill behind it is context, not a message.
+                r#"{"type":"user","message":{"content":[{"type":"text","text":"<system-reminder>"}]},"parent_tool_use_id":null}"#,
+            ),
+        );
+
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, AgentEvent::Message { .. }))
+        );
+        assert!(events.contains(&AgentEvent::ToolDetail {
+            id: ToolCallId::new("toolu_9"),
+            text: "Base directory for this skill: /x".to_owned(),
+        }));
+        let details = events
+            .iter()
+            .filter(|event| matches!(event, AgentEvent::ToolDetail { .. }))
+            .count();
+        assert_eq!(details, 1);
+    }
+
+    #[test]
+    fn reports_the_context_of_each_request_not_the_turns_total() {
+        let request = |input, created, read| {
+            format!(
+                r#"{{"type":"assistant","message":{{"content":[{{"type":"text","text":"x"}}],"usage":{{"input_tokens":{input},"cache_creation_input_tokens":{created},"cache_read_input_tokens":{read},"output_tokens":5}}}},"parent_tool_use_id":null}}"#
+            )
+        };
+        let mut parser = Parser::new(0.0);
+        let sizes: Vec<u64> = parse_all(
+            &mut parser,
+            // Compaction makes the last request small again.
+            &format!(
+                "{}\n{}\n{}",
+                request(3, 100, 900_000),
+                request(3, 200, 950_000),
+                request(3, 50, 12_000)
+            ),
+        )
+        .into_iter()
+        .filter_map(|event| match event {
+            AgentEvent::ContextSize { tokens } => Some(tokens),
+            _ => None,
+        })
+        .collect();
+
+        assert_eq!(sizes, [900_103, 950_203, 12_053]);
+    }
+
+    #[test]
+    fn tells_which_messages_were_read_and_whether_a_turn_follows() {
+        let (first, second) = (prompt_uuid(41), prompt_uuid(42));
+        assert_eq!(first.len(), 36);
+        let mut parser = Parser::new(0.0);
+        let events = parse_all(
+            &mut parser,
+            &[
+                // The first piece of a reply, then one without the field.
+                format!(
+                    r#"{{"type":"stream_event","event":{{"type":"message_start"}},"parent_tool_use_id":null,"user_message_uuids":["{first}"]}}"#
+                ),
+                r#"{"type":"stream_event","event":{"delta":{"type":"text_delta","text":"a"}},"parent_tool_use_id":null}"#.to_owned(),
+                // Read between two tool calls. A UUID that is not Kira's is left out.
+                format!(
+                    r#"{{"type":"assistant","message":{{"content":[{{"type":"text","text":"b"}}]}},"parent_tool_use_id":null,"user_message_uuids":["{first}","{second}","9b2f3c1e-0000-4000-8000-000000000001"]}}"#
+                ),
+                r#"{"type":"result","subtype":"success","queued_turn_count":1}"#.to_owned(),
+                r#"{"type":"result","subtype":"success","queued_turn_count":0}"#.to_owned(),
+            ]
+            .join("\n"),
+        );
+
+        assert_eq!(
+            events,
+            vec![
+                AgentEvent::PromptsRead { ids: vec![41] },
+                AgentEvent::TextDelta {
+                    text: "a".to_owned()
+                },
+                AgentEvent::PromptsRead { ids: vec![41, 42] },
+                AgentEvent::Message {
+                    message: Message {
+                        role: Role::Assistant,
+                        text: "b".to_owned(),
+                    },
+                },
+                AgentEvent::TurnFollows,
+                AgentEvent::TurnCompleted,
+                AgentEvent::TurnCompleted,
+            ]
+        );
+    }
+
+    #[test]
     fn ignores_what_it_does_not_know() {
-        let mut parser = Parser::new(false);
+        let mut parser = Parser::new(0.0);
         for line in [
             "not json",
             "",

@@ -50,7 +50,7 @@ pub enum SessionState {
 }
 
 /// Everything a driver needs to open a session.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionConfig {
     /// Directory the agent works in: a project folder or a worktree.
@@ -61,4 +61,7 @@ pub struct SessionConfig {
     pub permission_mode: PermissionMode,
     /// How much it thinks. `None` leaves the provider's own default.
     pub effort: Option<Effort>,
+    /// What the session has cost so far, in US dollars, as Kira recorded it. A driver whose
+    /// provider keeps a running total across resumes uses it to tell what a turn added.
+    pub spent_usd: f64,
 }

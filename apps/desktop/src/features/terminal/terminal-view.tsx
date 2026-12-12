@@ -45,11 +45,14 @@ export function TerminalView({
   dir,
   visible,
   onTitle,
+  onExit,
 }: {
   dir: string;
   /** Hidden terminals keep running; they are only not measured. */
   visible: boolean;
   onTitle: (title: string) => void;
+  /** The shell ended, for instance with `exit`. */
+  onExit: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const fit = useRef<FitAddon | null>(null);
@@ -58,6 +61,10 @@ export function TerminalView({
   useEffect(() => {
     title.current = onTitle;
   }, [onTitle]);
+  const exited = useRef(onExit);
+  useEffect(() => {
+    exited.current = onExit;
+  }, [onExit]);
   const [failed, setFailed] = useState<string | null>(null);
 
   useEffect(() => {
@@ -83,7 +90,12 @@ export function TerminalView({
         dir,
         { rows: term.rows, cols: term.cols },
         (bytes) => term.write(bytes),
-        (code) => term.write(`\r\n[${code}]`),
+        // Closing a terminal from here also ends its shell: only an exit nobody asked for counts.
+        () => {
+          if (!closed) {
+            exited.current();
+          }
+        },
       )
       .then(
         (opened) => {

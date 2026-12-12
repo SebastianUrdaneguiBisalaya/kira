@@ -80,12 +80,30 @@ pub enum AgentEvent {
         /// One line describing what it is doing.
         summary: String,
     },
+    /// How many tokens the model read on its latest request: what the
+    /// conversation weighs now. A turn may make many requests, so this
+    /// differs from the turn's total input, and it drops when the provider
+    /// compacts the conversation.
+    ContextSize {
+        /// Tokens in the context.
+        tokens: u64,
+    },
     /// A tool finished.
     ToolFinished {
         /// The tool call that finished.
         id: ToolCallId,
         /// Whether it succeeded.
         success: bool,
+    },
+    /// Text of a tool call, such as what it printed or the instructions a
+    /// skill loaded. A later one replaces an earlier one. It is not part of
+    /// the conversation: it is shown only when the user asks, kept short by
+    /// the driver, and not stored in the history.
+    ToolDetail {
+        /// The tool call it belongs to.
+        id: ToolCallId,
+        /// The text, in Markdown.
+        text: String,
     },
     /// The agent is paused until the user answers.
     PermissionRequested {
@@ -115,7 +133,18 @@ pub enum AgentEvent {
         /// in use is this turn's input.
         context_window: Option<u64>,
     },
-    /// The agent finished its turn and waits for the next message.
+    /// The agent read these messages and is answering them. A message sent during a turn waits
+    /// until the agent takes it, in the same turn or in the next one. It may name messages
+    /// already reported.
+    PromptsRead {
+        /// The [`Prompt::id`](crate::Prompt::id) of each one.
+        ids: Vec<i64>,
+    },
+    /// Messages sent during the turn are still waiting, so another turn starts by itself when
+    /// this one ends. Sent right before the turn ends.
+    TurnFollows,
+    /// The agent finished its turn. It waits for the next message unless
+    /// [`TurnFollows`](Self::TurnFollows) came before.
     TurnCompleted,
     /// The turn failed.
     Failed {

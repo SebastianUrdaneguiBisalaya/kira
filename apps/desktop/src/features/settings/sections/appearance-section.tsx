@@ -3,7 +3,14 @@ import { useMemo } from "react";
 import { ChoiceSelect } from "#components/choice-select";
 import { localeNames, locales } from "@kira/i18n";
 import type { Locale } from "@kira/i18n";
-import type { CodeFont, FontSize, HeatmapPalette, InterfaceFont, Theme } from "@kira/ipc";
+import type {
+  CodeFont,
+  FontSize,
+  HeadingFont,
+  HeatmapPalette,
+  InterfaceFont,
+  Theme,
+} from "@kira/ipc";
 
 import { save, usePreferences, useText } from "../../preferences/store";
 import { SettingRow, SettingsSection } from "../setting-row";
@@ -19,6 +26,13 @@ const codeFonts: { value: CodeFont; label: string }[] = [
   { value: "jetBrainsMono", label: "JetBrains Mono" },
   { value: "geistMono", label: "Geist Mono" },
 ];
+const headingFonts: { value: HeadingFont; label: string }[] = [
+  { value: "spaceGrotesk", label: "Space Grotesk" },
+  { value: "cascadiaCode", label: "Cascadia Code" },
+  { value: "manrope", label: "Manrope" },
+  { value: "inter", label: "Inter" },
+  { value: "geist", label: "Geist" },
+];
 const fontSizes: FontSize[] = ["small", "medium", "large", "extraLarge"];
 const palettes: HeatmapPalette[] = ["green", "blue", "purple", "orange"];
 
@@ -30,6 +44,7 @@ export function AppearanceSection() {
 
   const interfaceFont = usePreferences((state) => state.saved?.interfaceFont ?? "manrope");
   const codeFont = usePreferences((state) => state.saved?.codeFont ?? "cascadiaCode");
+  const headingFont = usePreferences((state) => state.saved?.headingFont ?? "spaceGrotesk");
   const fontSize = usePreferences((state) => state.saved?.fontSize ?? "medium");
   const palette = usePreferences((state) => state.saved?.heatmapPalette ?? "green");
 
@@ -94,6 +109,17 @@ export function AppearanceSection() {
           value={codeFont}
           items={codeFonts}
           onChange={(value) => save({ codeFont: value })}
+        />
+      </SettingRow>
+      <SettingRow
+        title={t("settings.appearance.headingFont")}
+        description={t("settings.appearance.headingFont.hint")}
+      >
+        <ChoiceSelect
+          label={t("settings.appearance.headingFont")}
+          value={headingFont}
+          items={headingFonts}
+          onChange={(value) => save({ headingFont: value })}
         />
       </SettingRow>
       <SettingRow

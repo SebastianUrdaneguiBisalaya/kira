@@ -142,7 +142,11 @@ kind: ToolKind,
 /**
  * One line describing what it is doing.
  */
-summary: string, } | { "type": "toolFinished", 
+summary: string, } | { "type": "contextSize", 
+/**
+ * Tokens in the context.
+ */
+tokens: number, } | { "type": "toolFinished", 
 /**
  * The tool call that finished.
  */
@@ -150,7 +154,15 @@ id: ToolCallId,
 /**
  * Whether it succeeded.
  */
-success: boolean, } | { "type": "permissionRequested", 
+success: boolean, } | { "type": "toolDetail", 
+/**
+ * The tool call it belongs to.
+ */
+id: ToolCallId, 
+/**
+ * The text, in Markdown.
+ */
+text: string, } | { "type": "permissionRequested", 
 /**
  * What it wants to do.
  */
@@ -175,7 +187,11 @@ usage: Usage,
  * How many tokens the model can hold at once, when the provider says so. The context
  * in use is this turn's input.
  */
-contextWindow: number | null, } | { "type": "turnCompleted" } | { "type": "failed", 
+contextWindow: number | null, } | { "type": "promptsRead", 
+/**
+ * The [`Prompt::id`](crate::Prompt::id) of each one.
+ */
+ids: Array<number>, } | { "type": "turnFollows" } | { "type": "turnCompleted" } | { "type": "failed", 
 /**
  * Explanation for the user.
  */
@@ -287,6 +303,16 @@ cachedInputTokens: number,
  * Cost in US dollars. `None` means unknown, which is not the same as free.
  */
 costUsd: number | null, };
+
+export type ContextUse = { 
+/**
+ * Tokens the last turn read, which is what the conversation weighs.
+ */
+tokens: number, 
+/**
+ * Size of the window, if the provider reported it.
+ */
+window: number | null, };
 
 export type ToolKind = { "kind": "builtin" } | { "kind": "skill", 
 /**
@@ -487,6 +513,8 @@ export type InterfaceFont = "manrope" | "inter" | "geist";
 
 export type CodeFont = "cascadiaCode" | "jetBrainsMono" | "geistMono";
 
+export type HeadingFont = "spaceGrotesk" | "cascadiaCode" | "manrope" | "inter" | "geist";
+
 export type FontSize = "small" | "medium" | "large" | "extraLarge";
 
 export type HeatmapPalette = "green" | "blue" | "purple" | "orange";
@@ -514,9 +542,13 @@ theme: Theme,
  */
 interfaceFont: InterfaceFont, 
 /**
- * Typeface of code and headings.
+ * Typeface of code and the terminal.
  */
 codeFont: CodeFont, 
+/**
+ * Typeface of headings.
+ */
+headingFont: HeadingFont, 
 /**
  * Size of the interface text.
  */
@@ -824,28 +856,6 @@ openIssues: number,
  * Open pull requests.
  */
 openPullRequests: number, };
-
-export type CommitSummary = { 
-/**
- * Full commit id.
- */
-id: string, 
-/**
- * First line of the message.
- */
-title: string, 
-/**
- * GitHub user, or the name in the commit.
- */
-author: string | null, 
-/**
- * When, in RFC 3339.
- */
-date: string, 
-/**
- * Page on GitHub.
- */
-url: string, };
 
 export type Profile = { 
 /**

@@ -166,3 +166,20 @@ async fn deleted_points_lose_their_ref() {
 
     assert_eq!(temp.git(&["for-each-ref", "refs/kira"]), "");
 }
+
+#[tokio::test]
+async fn tells_whether_the_files_differ_from_a_snapshot() {
+    let temp = Temp::new();
+    let repository = temp.open().await;
+    let point = repository.save_restore_point("s1").await.expect("saves");
+    let snapshot = repository.snapshot_tree(&point).await.expect("tree");
+
+    // Nothing changed, so restoring would do nothing.
+    assert_eq!(repository.files_tree().await.expect("tree"), snapshot);
+
+    temp.write("a.txt", "changed\n");
+    assert_ne!(repository.files_tree().await.expect("tree"), snapshot);
+
+    temp.write("a.txt", "one\n");
+    assert_eq!(repository.files_tree().await.expect("tree"), snapshot);
+}

@@ -29,7 +29,7 @@ use tokio::{sync::broadcast, task::JoinSet};
 pub use error::{Error, Result};
 pub use update::{Change, RunningSubagent, SessionUpdate, Workspace};
 
-use crate::slot::{Connection, Slot};
+use crate::slot::{Connection, MAX_QUEUED, Slot};
 
 /// Updates a slow subscriber can fall behind by before it starts missing them.
 const UPDATE_BUFFER: usize = 1024;
@@ -125,6 +125,8 @@ impl SessionManager {
     }
 
     /// Sends a message, starting or resuming the agent if it is not running.
+    /// During a turn the message waits, in [`queued`](Self::queued), until the
+    /// agent reads it: [`AgentEvent::PromptsRead`] says when.
     /// In a git folder, the files are saved first so the turn can be undone.
     /// Returns the id the message was stored with, which ties it to its restore
     /// point and to what the turn used.
@@ -133,7 +135,8 @@ impl SessionManager {
     ///
     /// Fails if the session does not exist, its files cannot be saved, the
     /// agent cannot be started or reached, or the app is quitting.
-    pub async fn send(&self, id: &SessionId, prompt: Prompt) -> Result<i64> {
+    /// [`Error::Busy`] if too many messages are waiting.
+    pub async fn send(&self, id: &SessionId, mut prompt: Prompt) -> Result<i64> {
         let record = self.shared.storage.session(id.clone()).await?;
         if !prompt.images().is_empty() && !self.driver(&record.provider)?.capabilities().images {
             return Err(kira_core::Error::ImagesUnsupported.into());
@@ -145,8 +148,17 @@ impl SessionManager {
         // Held until the session counts as working, so a restore cannot start
         // in between.
         let _folder = folder.lock().await;
-        // Nothing is sent if the files cannot be saved.
-        let snapshot = self.save_files(&record).await?;
+        if slot.queued().len() >= MAX_QUEUED {
+            return Err(Error::Busy);
+        }
+        let snapshot = match self.save_files(&record).await {
+            Ok(snapshot) => snapshot,
+            // The agent may be writing the very files being read. The point saved before its
+            // turn still undoes everything.
+            Err(_) if slot.is_active() => None,
+            // Nothing is sent if the files cannot be saved.
+            Err(error) => return Err(error),
+        };
         let message = self
             .shared
             .storage
@@ -161,14 +173,32 @@ impl SessionManager {
         if let Some(snapshot) = snapshot {
             self.record_restore_point(id, message.id, snapshot).await?;
         }
-        slot.start_turn(message.id);
-        // Before sending, so that a fast reply cannot be overwritten by it.
-        self.shared.set_state(&slot, SessionState::Working).await?;
+        prompt.id = Some(message.id);
+        let waits = slot.accept(message.id);
+        if !waits {
+            // Before sending, so that a fast reply cannot be overwritten by it.
+            self.shared.set_state(&slot, SessionState::Working).await?;
+            let event = AgentEvent::PromptsRead {
+                ids: vec![message.id],
+            };
+            self.shared.publish(id, Change::Event { event });
+        }
         if let Err(error) = handle.send(&prompt).await {
-            self.shared.set_state(&slot, SessionState::Done).await?;
+            if waits {
+                slot.unqueue(message.id);
+            } else {
+                self.shared.set_state(&slot, SessionState::Done).await?;
+            }
             return Err(error.into());
         }
         Ok(message.id)
+    }
+
+    /// Messages sent during the turn that the agent has not read yet, oldest
+    /// first.
+    pub fn queued(&self, id: &SessionId) -> Vec<i64> {
+        let slot = self.shared.registry().slots.get(id).cloned();
+        slot.map(|slot| slot.queued()).unwrap_or_default()
     }
 
     /// Requests of a session waiting for the user, oldest first.
@@ -264,15 +294,22 @@ impl SessionManager {
     /// Stops a session's agent. The conversation is kept and the next message
     /// resumes it. Stopping an idle session does nothing.
     ///
+    /// Messages the agent had not read leave the history, since the
+    /// conversation goes on without them. Returns their ids, so the user can
+    /// get them back.
+    ///
     /// # Errors
     ///
     /// Fails if the agent cannot be terminated or the state cannot be saved.
-    pub async fn stop(&self, id: &SessionId) -> Result<()> {
-        let slot = self.shared.registry().slots.get(id).cloned();
-        match slot {
-            Some(slot) => stop_slot(&self.shared, &slot).await,
-            None => Ok(()),
+    pub async fn stop(&self, id: &SessionId) -> Result<Vec<i64>> {
+        let Some(slot) = self.shared.registry().slots.get(id).cloned() else {
+            return Ok(Vec::new());
+        };
+        let unread = stop_slot(&self.shared, &slot).await?;
+        if !unread.is_empty() {
+            self.withdraw(&slot, unread.clone()).await?;
         }
+        Ok(unread)
     }
 
     /// Stops a session and deletes its history. A session that works in a
@@ -366,7 +403,8 @@ impl SessionManager {
         let mut outcome = Ok(());
         while let Some(joined) = stopping.join_next().await {
             let stopped = joined.unwrap_or(Err(Error::Interrupted));
-            outcome = outcome.and(stopped);
+            // What was not read stays in the history: nobody is left to give it back to.
+            outcome = outcome.and(stopped.map(drop));
         }
         outcome
     }
@@ -411,6 +449,13 @@ impl SessionManager {
             model: record.model.clone(),
             permission_mode: record.permission_mode,
             effort: record.effort,
+            spent_usd: self
+                .shared
+                .storage
+                .session_usage(record.id.clone())
+                .await?
+                .cost_usd
+                .unwrap_or(0.0),
         };
         let session = match &record.resume_token {
             Some(token) => driver.resume(token.clone(), config).await?,
@@ -472,16 +517,18 @@ async fn own_worktree(project: &Path, working_dir: &Path) -> Result<Option<(Repo
     Ok(found.then_some((repository, folder)))
 }
 
-async fn stop_slot(shared: &Shared, slot: &Slot) -> Result<()> {
+/// Ends a session's agent. Returns the messages it never read.
+async fn stop_slot(shared: &Shared, slot: &Slot) -> Result<Vec<i64>> {
     let Some(open) = slot.connection.lock().await.take() else {
-        return Ok(());
+        return Ok(Vec::new());
     };
     // Makes the listener of this connection stop changing the session.
     slot.next_generation();
     let stopped = open.handle.stop().await;
-    slot.clear_activity();
+    let unread = slot.clear_activity();
     shared.set_state(slot, SessionState::Done).await?;
-    Ok(stopped?)
+    stopped?;
+    Ok(unread)
 }
 
 /// Sends an answer for a request already taken from the pending ones.

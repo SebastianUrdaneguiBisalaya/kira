@@ -37,7 +37,7 @@ pub use github::{
     Check, CheckResult, Comment, Filter, GitHub, Issue, IssueDetail, ItemState, Label, PullRequest,
     PullRequestDetail,
 };
-pub use github_account::{CommitSummary, GitHubAccount, RemoteRepository};
+pub use github_account::{GitHubAccount, RemoteRepository};
 pub use github_actions::{ItemKind, MergeMethod, NewPullRequest};
 pub use github_news::{FinishedChecks, News, Seen};
 pub use github_profile::{ContributionDay, Contributions, Profile};

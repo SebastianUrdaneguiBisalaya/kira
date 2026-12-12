@@ -69,7 +69,8 @@ export function NotificationsMenu() {
   }, []);
   const navigate = useNavigate();
   const items = useNotifications((state) => state.items);
-  const unread = useNotifications((state) => state.items.some((item) => !item.read));
+  const unreadCount = useNotifications((state) => state.items.filter((item) => !item.read).length);
+  const unread = unreadCount > 0;
   const markRead = useNotifications((state) => state.markRead);
   const markAllRead = useNotifications((state) => state.markAllRead);
 
@@ -110,10 +111,10 @@ export function NotificationsMenu() {
         >
           <BellIcon />
           {unread && (
-            <span
-              aria-hidden
-              className="absolute top-1 right-1 size-2 rounded-full bg-primary ring-2 ring-background"
-            />
+            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-2xs leading-none font-medium text-primary-foreground ring-2 ring-background">
+              <span aria-hidden>{unreadCount > 9 ? "9+" : unreadCount}</span>
+              <span className="sr-only">{t("notifications.unread", { count: unreadCount })}</span>
+            </span>
           )}
         </TooltipTrigger>
         <TooltipContent side="bottom">{t("menuBar.notifications")}</TooltipContent>

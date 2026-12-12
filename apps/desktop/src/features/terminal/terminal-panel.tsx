@@ -31,10 +31,19 @@ function Slot({
     (title: string) => retitle(session, tab.key, title),
     [retitle, session, tab.key],
   );
+  // A shell that ends takes its tab with it, and the panel when it was the last one.
+  const onExit = useCallback(() => {
+    const { closeTab, groups, setOpen } = useTerminals.getState();
+    closeTab(session, tab.key);
+    // Another session's terminal ending must not close the panel of the one on screen.
+    if (groups[session]?.tabs.length === 1 && useLive.getState().session?.id === session) {
+      setOpen(false);
+    }
+  }, [session, tab.key]);
   return (
     <div className="absolute inset-0 data-[visible=false]:hidden" data-visible={visible}>
       <Suspense fallback={null}>
-        <TerminalView dir={dir} visible={visible} onTitle={onTitle} />
+        <TerminalView dir={dir} visible={visible} onTitle={onTitle} onExit={onExit} />
       </Suspense>
     </div>
   );
@@ -95,7 +104,7 @@ export function TerminalPanel() {
       <div className="flex h-9 shrink-0 items-center gap-1 border-b px-2">
         {group && hasTabs && (
           <Tabs value={group.active} onValueChange={choose} className="min-w-0">
-            <TabsList className="max-w-full overflow-x-auto">
+            <TabsList className="max-w-full overflow-x-auto overflow-y-hidden">
               {group.tabs.map((tab) => (
                 <TabsTrigger key={tab.key} value={tab.key} className="max-w-40">
                   <span className="truncate">

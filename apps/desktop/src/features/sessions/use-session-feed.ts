@@ -49,6 +49,10 @@ async function handle(message: Feed) {
   } else if (message.type === "update" && message.update.change.kind === "state") {
     useChat.getState().setState(message.update.sessionId, message.update.change.state);
     useSessions.getState().touch();
+    if (message.update.change.state !== "working") {
+      // The turn may have changed files, so what can be restored changes too.
+      await useChat.getState().loadPoints(message.update.sessionId);
+    }
     await notify(message.update.sessionId, message.update.change.state);
   }
 }

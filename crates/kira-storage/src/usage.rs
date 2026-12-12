@@ -1,7 +1,8 @@
 //! Tokens and cost spent by each session.
 
 use kira_core::{SessionId, Usage};
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
+use serde::{Deserialize, Serialize};
 
 use crate::{Error, Result, Storage};
 
@@ -10,24 +11,44 @@ fn count(tokens: u64) -> i64 {
     i64::try_from(tokens).unwrap_or(i64::MAX)
 }
 
+/// How full the model's context was after a session's latest turn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextUse {
+    /// Tokens the last turn read, which is what the conversation weighs.
+    pub tokens: u64,
+    /// Size of the window, if the provider reported it.
+    pub window: Option<u64>,
+}
+
 impl Storage {
-    /// Saves what one turn spent, along with the model that ran it.
+    /// Saves what one turn spent, along with the model that ran it and the
+    /// size of its context window, when known.
     ///
     /// # Errors
     ///
     /// [`Error::NotFound`] if there is no such session.
-    pub async fn record_usage(&self, session: SessionId, usage: Usage) -> Result<()> {
+    pub async fn record_usage(
+        &self,
+        session: SessionId,
+        usage: Usage,
+        context_window: Option<u64>,
+        context_tokens: Option<u64>,
+    ) -> Result<()> {
         self.run(move |connection| {
             let saved = connection.execute(
                 "INSERT INTO usage
-                    (session_id, model, input_tokens, output_tokens, cached_input_tokens, cost_usd)
-                 SELECT id, model, ?2, ?3, ?4, ?5 FROM sessions WHERE id = ?1",
+                    (session_id, model, input_tokens, output_tokens, cached_input_tokens,
+                     cost_usd, context_window, context_tokens)
+                 SELECT id, model, ?2, ?3, ?4, ?5, ?6, ?7 FROM sessions WHERE id = ?1",
                 params![
                     session.as_str(),
                     count(usage.input_tokens),
                     count(usage.output_tokens),
                     count(usage.cached_input_tokens),
                     usage.cost_usd,
+                    context_window.map(count),
+                    context_tokens.map(count),
                 ],
             )?;
             match saved {
@@ -62,6 +83,34 @@ impl Storage {
                     cost_usd: row.get(3)?,
                 })
             })?)
+        })
+        .await
+    }
+}
+
+impl Storage {
+    /// How full the context was after the latest turn of a session; empty
+    /// for a session without turns, or whose last turn predates the record.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be read.
+    pub async fn session_context(&self, session: SessionId) -> Result<ContextUse> {
+        self.run(move |connection| {
+            let latest = connection
+                .query_row(
+                    "SELECT COALESCE(context_tokens, 0), context_window
+                     FROM usage WHERE session_id = ?1 ORDER BY id DESC LIMIT 1",
+                    [session.as_str()],
+                    |row| {
+                        Ok(ContextUse {
+                            tokens: row.get::<_, i64>(0)?.unsigned_abs(),
+                            window: row.get::<_, Option<i64>>(1)?.map(i64::unsigned_abs),
+                        })
+                    },
+                )
+                .optional()?;
+            Ok(latest.unwrap_or_default())
         })
         .await
     }
@@ -111,12 +160,12 @@ mod tests {
         let two = session(&storage, "/two").await;
         for usage in [turn(10, Some(0.5)), turn(1, None), turn(5, Some(0.25))] {
             storage
-                .record_usage(one.clone(), usage)
+                .record_usage(one.clone(), usage, None, None)
                 .await
                 .expect("saves");
         }
         storage
-            .record_usage(two.clone(), turn(100, None))
+            .record_usage(two.clone(), turn(100, None), None, None)
             .await
             .expect("saves");
 
@@ -141,7 +190,7 @@ mod tests {
         let storage = Storage::open_in_memory().await.expect("opens");
         let id = session(&storage, "/code").await;
         storage
-            .record_usage(id.clone(), turn(1, None))
+            .record_usage(id.clone(), turn(1, None), None, None)
             .await
             .expect("saves");
 
@@ -152,8 +201,50 @@ mod tests {
             Usage::default()
         );
         assert!(matches!(
-            storage.record_usage(id, turn(1, None)).await,
+            storage.record_usage(id, turn(1, None), None, None).await,
             Err(Error::NotFound)
         ));
+    }
+
+    #[tokio::test]
+    async fn remembers_how_full_the_context_was_after_the_last_turn() {
+        let storage = Storage::open_in_memory().await.expect("opens");
+        let id = session(&storage, "/ctx").await;
+        assert_eq!(
+            storage.session_context(id.clone()).await.expect("reads"),
+            ContextUse::default()
+        );
+
+        storage
+            .record_usage(id.clone(), turn(10, None), Some(200_000), Some(7))
+            .await
+            .expect("saves");
+        storage
+            .record_usage(id.clone(), turn(20, None), None, None)
+            .await
+            .expect("saves");
+
+        // The latest turn counts. One from before the context was kept is unknown, not its
+        // input: that adds up every request of the turn and would show a full window.
+        assert_eq!(
+            storage.session_context(id.clone()).await.expect("reads"),
+            ContextUse {
+                tokens: 0,
+                window: None
+            }
+        );
+
+        // A turn that knows its context uses it, not the sum of its requests.
+        storage
+            .record_usage(id.clone(), turn(500, None), Some(1_000), Some(42))
+            .await
+            .expect("saves");
+        assert_eq!(
+            storage.session_context(id).await.expect("reads"),
+            ContextUse {
+                tokens: 42,
+                window: Some(1_000)
+            }
+        );
     }
 }

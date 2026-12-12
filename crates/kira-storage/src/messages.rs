@@ -1,7 +1,7 @@
 //! Conversation history.
 
 use kira_core::{Message, Page, Role, SessionId, page_size};
-use rusqlite::{Row, params};
+use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use crate::{Error, Result, Storage};
@@ -65,6 +65,43 @@ impl Storage {
             )?;
             transaction.commit()?;
             Ok(stored)
+        })
+        .await
+    }
+
+    /// Deletes messages the agent never read, with their restore points.
+    /// Returns the snapshots nothing refers to anymore, to delete from git.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be written.
+    pub async fn delete_messages(&self, session: SessionId, ids: Vec<i64>) -> Result<Vec<String>> {
+        self.run(move |connection| {
+            let transaction = connection.transaction()?;
+            let mut unused = Vec::new();
+            for id in ids {
+                // Identical files saved twice share one snapshot, which stays while a point of
+                // another message uses it.
+                let commit: Option<String> = transaction
+                    .query_row(
+                        "SELECT commit_id FROM restore_points AS point
+                         WHERE session_id = ?1 AND message_id = ?2 AND NOT EXISTS (
+                            SELECT 1 FROM restore_points AS other
+                            WHERE other.session_id = ?1 AND other.commit_id = point.commit_id
+                              AND other.id <> point.id
+                         )",
+                        params![session.as_str(), id],
+                        |row| row.get(0),
+                    )
+                    .optional()?;
+                unused.extend(commit);
+                transaction.execute(
+                    "DELETE FROM messages WHERE session_id = ?1 AND id = ?2",
+                    params![session.as_str(), id],
+                )?;
+            }
+            transaction.commit()?;
+            Ok(unused)
         })
         .await
     }
