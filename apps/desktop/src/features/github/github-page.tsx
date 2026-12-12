@@ -321,6 +321,8 @@ export function GitHubPage() {
       replace
     />
   ) : (
-    <Note icon={<CircleDotIcon />} text={t("sidebar.empty.projects")} />
+    <div className="flex h-full flex-col">
+      <Note icon={<CircleDotIcon />} text={t("sidebar.empty.projects")} />
+    </div>
   );
 }
