@@ -5,7 +5,7 @@ import { useId, useMemo, useRef } from "react";
 import { appScale } from "#hooks/use-fit-scale";
 import { cn } from "@kira/ui/lib/utils";
 
-import { cropWindow, placeWindow, ringAround } from "./camera";
+import { cropWindow, edgeFade, placeWindow, ringAround } from "./camera";
 import { useSpotlight } from "./use-spotlight";
 import { WindowFrame } from "./window-frame";
 
@@ -14,9 +14,18 @@ const margin = 4;
 
 /**
  * The app window at the app's real size, framed on `parts`, with everything else dimmed. `parts`
- * are `data-part` names and have to be a stable array.
+ * are `data-part` names and have to be a stable array. It starts fully lit and dims once
+ * `focused`. On a wide screen its sides melt into the background.
  */
-export function AppSpotlight({ parts, label }: { parts: readonly string[]; label: string }) {
+export function AppSpotlight({
+  parts,
+  label,
+  focused,
+}: {
+  parts: readonly string[];
+  label: string;
+  focused: boolean;
+}) {
   const stage = useRef<HTMLElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const mask = useId();
@@ -29,12 +38,26 @@ export function AppSpotlight({ parts, label }: { parts: readonly string[]; label
   const crop = area && offset ? cropWindow(area, size, offset, appScale) : null;
   const rings = useMemo(() => holes.map((hole) => ringAround(hole, size, margin)), [holes, size]);
 
+  const fadeMask =
+    crop && offset
+      ? edgeFade(
+          crop.width,
+          rings.map((ring) => {
+            const left = offset.x - crop.left + ring.x * appScale;
+            return { left, right: left + ring.width * appScale };
+          }),
+        )
+      : undefined;
+
   return (
     <figure ref={stage} aria-label={label} className="relative m-0 size-full overflow-hidden">
       {area && (
         <div
-          className={cn("absolute overflow-hidden rounded-xl", crop && "ring-1 ring-white/10")}
-          style={crop ?? { inset: 0 }}
+          className={cn(
+            "absolute overflow-hidden rounded-xl min-[900px]:[mask-image:var(--fade)]",
+            crop && "ring-1 ring-white/10",
+          )}
+          style={{ ...(crop ?? { inset: 0 }), ["--fade" as string]: fadeMask }}
         >
           <WindowFrame
             variant={variant}
@@ -56,7 +79,16 @@ export function AppSpotlight({ parts, label }: { parts: readonly string[]; label
                   <rect key={parts[index]} {...ring} rx={12} fill="black" />
                 ))}
               </mask>
-              <rect width="100%" height="100%" fill="#000" opacity={0.62} mask={`url(#${mask})`} />
+              <rect
+                width="100%"
+                height="100%"
+                fill="#000"
+                mask={`url(#${mask})`}
+                className={cn(
+                  "motion-safe:transition-opacity motion-safe:delay-500 motion-safe:duration-700",
+                  focused ? "opacity-[0.62]" : "opacity-[0.62] motion-safe:opacity-0",
+                )}
+              />
               {rings.map((ring, index) => (
                 <rect
                   key={parts[index]}
@@ -64,7 +96,11 @@ export function AppSpotlight({ parts, label }: { parts: readonly string[]; label
                   rx={12}
                   fill="none"
                   strokeWidth={2}
-                  className="stroke-(--spot)"
+                  className={cn(
+                    "origin-center stroke-(--spot) [transform-box:fill-box]",
+                    "motion-safe:transition-[opacity,scale] motion-safe:delay-500 motion-safe:duration-700 motion-safe:ease-out",
+                    !focused && "motion-safe:scale-115 motion-safe:opacity-0",
+                  )}
                 />
               ))}
             </svg>

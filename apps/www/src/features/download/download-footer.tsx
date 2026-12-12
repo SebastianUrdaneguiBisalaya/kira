@@ -15,7 +15,7 @@ export function DownloadFooter() {
     >
       <GraniteCanvas layout={slabLayout} light={slabLight} className="absolute inset-0 size-full" />
       <div className="relative px-[max(5vw,1.25rem)]">
-        <h2 className="font-heading text-[clamp(2.125rem,4.4vw,4rem)] leading-[1.05] font-medium tracking-[-0.035em]">
+        <h2 className="font-heading text-[clamp(1.875rem,min(3.6vw,7vh),3.5rem)] leading-[1.08] font-medium tracking-[-0.035em]">
           Download
         </h2>
         <ul className="mt-11 border-b border-white/15">
@@ -25,17 +25,17 @@ export function DownloadFooter() {
                 href={releases}
                 target="_blank"
                 rel="noreferrer"
-                className="flex min-h-[clamp(4.75rem,11.5vh,7.375rem)] flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-white/15 py-3 transition-[padding,color] duration-250 hover:pl-6 hover:text-primary focus-visible:pl-6 focus-visible:text-primary motion-reduce:transition-none"
+                className="flex min-h-[clamp(3.75rem,8vh,4.75rem)] flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-white/15 py-3 transition-[padding,color] duration-250 hover:pl-6 hover:text-primary focus-visible:pl-6 focus-visible:text-primary motion-reduce:transition-none"
               >
-                <span className="font-heading text-[clamp(1.6875rem,4.3vw,3.875rem)] leading-none font-medium tracking-[-0.04em]">
+                <span className="font-heading text-[clamp(1.25rem,2vw,1.75rem)] leading-tight font-medium tracking-[-0.02em]">
                   {download.system}
                 </span>
-                <code className="font-mono text-[1.0625rem] text-[#c9c4be]">{download.file}</code>
+                <code className="font-mono text-sm text-[#c9c4be]">{download.file}</code>
               </a>
             </li>
           ))}
         </ul>
-        <div className="mt-[52px] flex flex-wrap justify-between gap-x-12 gap-y-[22px] text-[0.9375rem] text-[#dad5cf]">
+        <div className="mt-[52px] flex flex-wrap justify-between gap-x-12 gap-y-[22px] text-sm text-[#dad5cf]">
           <p className="max-w-[44em] text-pretty">
             Made by{" "}
             <a

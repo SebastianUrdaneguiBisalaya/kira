@@ -139,6 +139,8 @@ export function createGranite(
   compile();
   resize.observe(canvas);
   visibility.observe(canvas);
+  // A layout may follow the text, which moves once its font arrives.
+  void document.fonts.ready.then(request);
   canvas.addEventListener("webglcontextlost", onLost);
   canvas.addEventListener("webglcontextrestored", onRestored);
 

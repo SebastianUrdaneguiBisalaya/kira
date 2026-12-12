@@ -61,3 +61,14 @@ export function placeWindow(
     y: axis(stage.height, size.height, top, bottom, scale),
   };
 }
+
+/**
+ * A mask that fades both sides of the shown window into the background. Each fade stops before the
+ * rings, so what is pointed out stays solid. `rings` are relative to the shown window, `width` wide.
+ */
+export function edgeFade(width: number, rings: { left: number; right: number }[]) {
+  const reach = width * 0.35;
+  const from = Math.max(0, Math.min(reach, ...rings.map((ring) => ring.left)));
+  const to = Math.min(width, Math.max(width - reach, ...rings.map((ring) => ring.right)));
+  return `linear-gradient(to right, transparent, black ${from}px, black ${to}px, transparent)`;
+}
