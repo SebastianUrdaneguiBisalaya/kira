@@ -5,6 +5,8 @@ import type { Project, ProjectId } from "./bindings";
 /** The folders the user works in. */
 export const projects = {
   list: () => invoke<Project[]>("list_projects"),
+  /** Only those whose folder is still on disk. */
+  listAvailable: () => invoke<Project[]>("list_available_projects"),
   add: (path: string) => invoke<Project>("add_project", { path }),
   /** Creates a folder inside `parent`. */
   create: (parent: string, name: string, initGit: boolean) =>

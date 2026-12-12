@@ -1,4 +1,4 @@
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { Navigate, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { CircleDotIcon, GitPullRequestIcon, PlayIcon, PlusIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
@@ -176,7 +176,10 @@ function Content({ project, projects }: { project: Project; projects: Project[] 
   const [available, setAvailable] = useState<boolean | null>(null);
   // Grows when an issue is created, so the list of issues starts again and shows it.
   const [created, setCreated] = useState(0);
-  const target = useMemo((): GitHubTarget => ({ kind: "folder", path: project.path }), [project]);
+  const target = useMemo(
+    (): GitHubTarget => ({ kind: "folder", path: project.path }),
+    [project.path],
+  );
 
   useEffect(() => {
     let current = true;
@@ -281,15 +284,43 @@ function Content({ project, projects }: { project: Project; projects: Project[] 
 
 /** The GitHub page, for the project in the route. */
 export function GitHubPage() {
+  const t = useText();
   const { projectId } = route.useParams();
-  const [projects, setProjects] = useState<Project[] | null>(null);
+  const { kind } = route.useSearch();
+  // Read again for each project, so one deleted from disk meanwhile drops out.
+  const [listed, setListed] = useState<{ projectId: string; projects: Project[] } | null>(null);
 
   useEffect(() => {
-    projectsApi.list().then(setProjects, (error: unknown) => console.error(error));
-  }, []);
+    let current = true;
+    projectsApi.listAvailable().then(
+      (projects) => current && setListed({ projectId, projects }),
+      (error: unknown) => console.error(error),
+    );
+    return () => {
+      current = false;
+    };
+  }, [projectId]);
 
-  const project = projects?.find((item) => item.id === projectId);
-  return project && projects ? (
-    <Content key={project.id} project={project} projects={projects} />
-  ) : null;
+  if (!listed) {
+    return null;
+  }
+  const project = listed.projects.find((item) => item.id === projectId);
+  if (project) {
+    return <Content key={project.id} project={project} projects={listed.projects} />;
+  }
+  // The list is still the one of the project left behind.
+  if (listed.projectId !== projectId) {
+    return null;
+  }
+  const first = listed.projects[0];
+  return first ? (
+    <Navigate
+      to="/github/$projectId"
+      params={{ projectId: first.id }}
+      search={{ kind, number: undefined }}
+      replace
+    />
+  ) : (
+    <Note icon={<CircleDotIcon />} text={t("sidebar.empty.projects")} />
+  );
 }
