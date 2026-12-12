@@ -69,7 +69,12 @@ export function Hero({ children }: { children?: ReactNode }) {
           >
             Download the beta
           </a>
-          <a href={site.repository} className="underline underline-offset-4">
+          <a
+            href={site.repository}
+            target="_blank"
+            rel="noreferrer"
+            className="underline underline-offset-4"
+          >
             Read the source
           </a>
         </div>

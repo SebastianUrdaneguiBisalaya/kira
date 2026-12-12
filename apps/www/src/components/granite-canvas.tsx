@@ -5,13 +5,16 @@ import { useEffect, useRef } from "react";
 
 import { createGranite, type Granite, type GraniteLayout } from "#lib/granite/renderer";
 
-/** A granite slab whose light follows the pointer. `layout` must be stable across renders. */
+/** A granite slab whose light follows the pointer. `layout` and `light` must be stable across renders. */
 export function GraniteCanvas({
   layout,
+  light,
   graniteRef,
   className,
 }: {
   layout: GraniteLayout;
+  /** Where the light rests until the pointer moves it. */
+  light?: { x: number; y: number };
   /** Receives the renderer, for whoever animates it. */
   graniteRef?: RefObject<Granite | null>;
   className?: string;
@@ -20,7 +23,7 @@ export function GraniteCanvas({
 
   useEffect(() => {
     if (!canvas.current) return;
-    const renderer = createGranite(canvas.current, layout);
+    const renderer = createGranite(canvas.current, layout, light);
     if (!renderer) return;
     if (graniteRef) graniteRef.current = renderer;
 
@@ -35,7 +38,7 @@ export function GraniteCanvas({
       renderer.destroy();
       if (graniteRef) graniteRef.current = null;
     };
-  }, [layout, graniteRef]);
+  }, [layout, light, graniteRef]);
 
   return <canvas ref={canvas} aria-hidden="true" className={className} />;
 }
