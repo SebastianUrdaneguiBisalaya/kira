@@ -3,6 +3,7 @@ import { Suspense, lazy, useCallback, useMemo, useState } from "react";
 import type { FileChange, Selection } from "@kira/ipc";
 import { Button } from "@kira/ui/components/button";
 import { Checkbox } from "@kira/ui/components/checkbox";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@kira/ui/components/dialog";
 
 import { useText } from "../preferences/store";
 import { useLive } from "../sessions/live";
@@ -35,8 +36,9 @@ function selectionOf(changes: FileChange[], included: FileChange[]): Selection {
 }
 
 /**
- * The files that differ from the last commit, with their lines. One can be opened to see its diff;
- * the checked ones are what the commit below takes.
+ * The files that differ from the last commit, with their lines. One can be opened to see its diff
+ * in a dialog, which has the room the panel lacks; the checked ones are what the commit below
+ * takes.
  */
 export function ChangesSection() {
   const t = useText();
@@ -98,11 +100,8 @@ export function ChangesSection() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  aria-pressed={selected?.path === change.path}
-                  className="h-auto min-w-0 flex-1 justify-start gap-2 px-1.5 py-1 text-xs font-normal aria-pressed:bg-muted"
-                  onClick={() =>
-                    setSelectedPath(selected?.path === change.path ? null : change.path)
-                  }
+                  className="h-auto min-w-0 flex-1 justify-start gap-2 px-1.5 py-1 text-xs font-normal"
+                  onClick={() => setSelectedPath(change.path)}
                 >
                   <span
                     title={t(`panel.kind.${change.kind}`)}
@@ -122,13 +121,24 @@ export function ChangesSection() {
         </>
       )}
       {truncated && <p className="text-xs text-warning">{t("panel.changes.truncated")}</p>}
-      {selected && (
-        <Suspense
-          fallback={<p className="text-xs text-muted-foreground">{t("panel.diff.loading")}</p>}
-        >
-          <DiffView dir={session.workingDir} change={selected} />
-        </Suspense>
-      )}
+      <Dialog open={selected !== null} onOpenChange={(open) => !open && setSelectedPath(null)}>
+        <DialogContent className="flex h-[min(52rem,90vh)] flex-col gap-3 sm:max-w-6xl">
+          <DialogHeader>
+            <DialogTitle className="truncate font-mono text-sm">{selected?.path}</DialogTitle>
+          </DialogHeader>
+          <div className="min-h-0 flex-1 [scrollbar-gutter:stable] overflow-auto">
+            {selected && (
+              <Suspense
+                fallback={
+                  <p className="text-xs text-muted-foreground">{t("panel.diff.loading")}</p>
+                }
+              >
+                <DiffView dir={session.workingDir} change={selected} />
+              </Suspense>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
       {changes.length > 0 && (
         <CommitForm dir={session.workingDir} selection={selection} count={included.length} />
       )}
