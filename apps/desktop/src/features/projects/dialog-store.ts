@@ -8,7 +8,9 @@ export type ProjectDialog =
   | { kind: "create" }
   | { kind: "clone" }
   | { kind: "remove"; project: Project }
-  | { kind: "worktrees"; project: Project };
+  | { kind: "worktrees"; project: Project }
+  | { kind: "publish"; project: Project }
+  | { kind: "deleteRepository"; project: Project };
 
 interface DialogState {
   dialog: ProjectDialog | null;
