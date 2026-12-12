@@ -28,8 +28,8 @@ export function layoutGraph({ width, height, narrow }: Track): Graph {
   const left = narrow ? 28 : column * 1.4;
   const x = (index: number) => left + column * index;
   // Low enough for the highest branch to pass under the heading, which stays in place.
-  const main = height * 0.66;
-  const [first, second, third] = [height * 0.56, height * 0.47, height * 0.38];
+  const main = height * 0.69;
+  const [first, second, third] = [height * 0.59, height * 0.5, height * 0.41];
   const late = x(2) + column * 0.74;
 
   /** Leaves the main line at `from`, runs at `y` until `to`, and may merge back. */

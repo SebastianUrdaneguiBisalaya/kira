@@ -41,7 +41,7 @@ export function Workflow() {
                   key={step.title}
                   data-step=""
                   style={{ left: (graph.steps[index] ?? 0) - 7 }}
-                  className="absolute top-[72%] w-[calc(min(78vw,400px)-56px)] transition-opacity duration-[350ms]"
+                  className="absolute top-[75%] w-[calc(min(78vw,400px)-56px)] transition-opacity duration-[350ms]"
                 >
                   <h3 className="mb-2 font-heading text-xl leading-[1.05] font-medium tracking-[-0.02em] min-[821px]:text-[1.5625rem]">
                     {step.title}
