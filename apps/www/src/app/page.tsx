@@ -1,3 +1,5 @@
+import { AppWindow } from "#components/app-window/app-window";
+
 import { Hero } from "../features/hero/hero";
 import { CommandBar } from "../features/navigation/command-bar";
 
@@ -5,7 +7,14 @@ export default function Home() {
   return (
     <>
       <main>
-        <Hero />
+        <Hero>
+          <div
+            data-hero="window"
+            className="h-svh w-full px-2 py-3 motion-reduce:pb-[5.5rem] sm:px-4"
+          >
+            <AppWindow />
+          </div>
+        </Hero>
       </main>
       <CommandBar />
     </>

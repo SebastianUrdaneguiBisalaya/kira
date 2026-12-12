@@ -47,7 +47,8 @@ export function CommandBar() {
     if (event.key === "Escape") run(() => {});
   };
   return (
-    <header className="fixed bottom-4 left-1/2 z-50 w-[min(520px,calc(100%-24px))] -translate-x-1/2">
+    // Slides out of the way of the app window; focusing it with `/` brings it back.
+    <header className="fixed bottom-4 left-1/2 z-50 w-[min(520px,calc(100%-24px))] -translate-x-1/2 transition-[translate,opacity] duration-300 [html[data-showcase]_&:not(:focus-within)]:pointer-events-none [html[data-showcase]_&:not(:focus-within)]:translate-y-[150%] [html[data-showcase]_&:not(:focus-within)]:opacity-0">
       <Command
         label="Go to a section"
         onBlur={onBlur}

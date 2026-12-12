@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@kira/ui": "workspace:*",
+    "@ridemountainpig/svgl-react": "catalog:",
     "@usehotkeys/core": "catalog:",
     "@usehotkeys/react": "catalog:",
     "gsap": "catalog:",
