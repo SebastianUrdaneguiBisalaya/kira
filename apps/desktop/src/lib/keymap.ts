@@ -5,6 +5,7 @@ import type { Keymap } from "@usehotkeys/core";
 export const keymap = {
   toggleSidebar: "mod+b",
   togglePanel: "mod+alt+b",
+  toggleTerminal: "mod+j",
   openSettings: "mod+,",
   newSession: "mod+n",
   openPalette: "mod+k",
