@@ -17,6 +17,7 @@ import {
 import { useText } from "../preferences/store";
 import { useLive } from "../sessions/live";
 import { useSessions } from "../sessions/store";
+import { useTerminals } from "../terminal/store";
 import { useProjectDialog } from "./dialog-store";
 
 function RemoveBody({ project }: { project: Project }) {
@@ -32,6 +33,8 @@ function RemoveBody({ project }: { project: Project }) {
     try {
       await projects.remove(project.id);
       useSessions.getState().touch();
+      // The terminals of its sessions end with them.
+      useTerminals.getState().dropProject(project.id);
       // Its sessions are gone: leave the one that was open.
       if (useLive.getState().session?.projectId === project.id) {
         await navigate({ to: "/" });

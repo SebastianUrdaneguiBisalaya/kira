@@ -1,5 +1,11 @@
 import { useHotkeyAction } from "@usehotkeys/react";
-import { BellIcon, PanelLeftIcon, PanelRightIcon, SettingsIcon } from "lucide-react";
+import {
+  BellIcon,
+  PanelBottomIcon,
+  PanelLeftIcon,
+  PanelRightIcon,
+  SettingsIcon,
+} from "lucide-react";
 import { useCallback } from "react";
 import type { ReactNode } from "react";
 
@@ -8,6 +14,8 @@ import { IconButton } from "#components/icon-button";
 import logo from "../../../../public/kira.png";
 import { useText } from "../features/preferences/store";
 import { useLive } from "../features/sessions/live";
+import { useTerminals } from "../features/terminal/store";
+import { useToggleTerminal } from "../features/terminal/use-toggle-terminal";
 import { useLayout } from "./store";
 
 /** The bar shared by every page after onboarding. Only the title changes. */
@@ -25,9 +33,12 @@ export function MenuBar({ title }: { title: ReactNode }) {
     }
   }, [hasSession, togglePanel]);
   const setSettingsOpen = useLayout((state) => state.setSettingsOpen);
+  const terminalOpen = useTerminals((state) => state.open);
+  const onToggleTerminal = useToggleTerminal();
 
   useHotkeyAction("toggleSidebar", toggleSidebar, { label: t("menuBar.toggleSidebar") });
   useHotkeyAction("togglePanel", onTogglePanel, { label: t("menuBar.togglePanel") });
+  useHotkeyAction("toggleTerminal", onToggleTerminal, { label: t("menuBar.toggleTerminal") });
   useHotkeyAction("openSettings", () => setSettingsOpen(true), { label: t("menuBar.settings") });
 
   return (
@@ -57,6 +68,15 @@ export function MenuBar({ title }: { title: ReactNode }) {
           onClick={() => setSettingsOpen(true)}
         >
           <SettingsIcon />
+        </IconButton>
+        <IconButton
+          label={t("menuBar.toggleTerminal")}
+          action="toggleTerminal"
+          pressed={hasSession && terminalOpen}
+          disabled={!hasSession}
+          onClick={onToggleTerminal}
+        >
+          <PanelBottomIcon />
         </IconButton>
         <IconButton
           label={t("menuBar.togglePanel")}
