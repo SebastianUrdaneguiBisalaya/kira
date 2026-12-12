@@ -2,6 +2,7 @@ import { AppWindow } from "#components/app-window/app-window";
 
 import { Hero } from "../features/hero/hero";
 import { CommandBar } from "../features/navigation/command-bar";
+import { Workflow } from "../features/workflow/workflow";
 
 export default function Home() {
   return (
@@ -15,6 +16,7 @@ export default function Home() {
             <AppWindow />
           </div>
         </Hero>
+        <Workflow />
       </main>
       <CommandBar />
     </>

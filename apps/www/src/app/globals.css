@@ -10,6 +10,9 @@ html.dark {
   --primary: #eeb9a8;
   --primary-foreground: #2a1510;
   --muted-foreground: #a5a19c;
+  /* The second and third branches of the commit graph. */
+  --lane-second: #9fb7b2;
+  --lane-third: #a9abc4;
   --font-title: "Manrope Variable", ui-sans-serif, sans-serif;
 }
 
