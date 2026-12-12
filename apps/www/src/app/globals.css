@@ -1,27 +1,21 @@
-@import "tailwindcss";
+@import "@kira/ui/globals.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@source "..";
+
+/* The landing page is dark only, warmed by the pink of the granite. */
+html.dark {
+  --background: #0c0c0d;
+  --foreground: #f1efec;
+  --popover: #1b1b1c;
+  --primary: #eeb9a8;
+  --primary-foreground: #2a1510;
+  --muted-foreground: #a5a19c;
+  --font-title: "Manrope Variable", ui-sans-serif, sans-serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-manrope);
-  --font-heading: var(--font-space-grotesk);
-  --font-mono: var(--font-cascadia-code);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+/* The app's body text is small; a page to be read is not. */
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-manrope), ui-sans-serif, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  overflow-x: clip;
 }

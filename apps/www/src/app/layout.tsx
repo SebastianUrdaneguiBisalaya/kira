@@ -1,20 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import { Cascadia_Code, Manrope, Space_Grotesk } from "next/font/google";
 
 import { site } from "./site";
 
 import "./globals.css";
-
-// The same families as the desktop app: interface, headings and code.
-const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"] });
-const spaceGrotesk = Space_Grotesk({ variable: "--font-space-grotesk", subsets: ["latin"] });
-const cascadiaCode = Cascadia_Code({
-  variable: "--font-cascadia-code",
-  subsets: ["latin"],
-  // Next.js has no metrics for this family, so it cannot build the adjusted fallback.
-  adjustFontFallback: false,
-  fallback: ["ui-monospace", "monospace"],
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
@@ -47,20 +35,12 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 };
 
-export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
-  ],
-};
+export const viewport: Viewport = { themeColor: "#0a0a0a", colorScheme: "dark" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${manrope.variable} ${spaceGrotesk.variable} ${cascadiaCode.variable} h-full antialiased`}
-    >
-      <body className="flex min-h-full flex-col">{children}</body>
+    <html lang="en" className="dark">
+      <body className="antialiased">{children}</body>
     </html>
   );
 }
