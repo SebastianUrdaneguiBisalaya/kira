@@ -146,6 +146,7 @@ export const es: Messages = {
   "notifications.empty": "Nada nuevo.",
   "notifications.issue": "Nuevo issue",
   "notifications.markAllRead": "Marcar todo como leído",
+  "notifications.unread": "{count} sin leer",
   "notifications.pull": "Nuevo pull request",
   "onboarding.agents": "Agentes",
   "onboarding.agents.comingSoon": "Próximamente",
