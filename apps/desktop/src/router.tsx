@@ -32,7 +32,12 @@ const githubRoute = createRoute({
   path: "/github/$projectId",
   component: GitHubPage,
   validateSearch: (search: Record<string, unknown>) => ({
-    kind: search.kind === "pulls" ? ("pulls" as const) : ("issues" as const),
+    kind:
+      search.kind === "pulls"
+        ? ("pulls" as const)
+        : search.kind === "runs"
+          ? ("runs" as const)
+          : ("issues" as const),
     number: typeof search.number === "number" ? search.number : undefined,
   }),
 });
