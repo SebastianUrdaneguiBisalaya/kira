@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install dev web build check lint format format-check typecheck clippy test bindings ui-add clean
+.PHONY: help install dev web www build check lint format format-check typecheck clippy test bindings ui-add clean
 
 SHADCN := bunx --bun shadcn@4.24.1
 
@@ -12,6 +12,9 @@ install: ## Install JavaScript and Rust dependencies
 
 dev: ## Run the desktop app in development mode
 	bun run dev
+
+www: ## Run the website in development mode
+	bun run --cwd apps/www dev
 
 web: ## Run only the frontend in the browser
 	bun run --cwd apps/desktop dev

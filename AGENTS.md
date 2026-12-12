@@ -27,7 +27,7 @@ Priorities, in order: data safety (never lose or damage the user's code), perfor
 
 - Desktop: Tauri 2 (stable), React, TypeScript, Vite, Tailwind CSS, shadcn.
 - Business logic: Rust (edition 2024).
-- Landing (later): Next.js.
+- Landing: Next.js.
 - JS package manager: Bun.
 
 ## Structure
@@ -43,7 +43,7 @@ apps/
       hooks/        # hooks shared by several features
       lib/          # functions shared by several features
     src-tauri/      # Tauri shell: commands, state, wiring only
-  www/              # Next.js landing (later)
+  www/              # Next.js landing
 crates/             # Rust business logic, no Tauri dependency
   kira-core/        # shared types, errors, agent driver trait, pagination
   kira-claude/      # Claude driver
