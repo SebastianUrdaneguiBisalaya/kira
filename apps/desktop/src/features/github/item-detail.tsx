@@ -173,7 +173,7 @@ export function ItemDetail({
       )}
       {detail.body.trim() !== "" && (
         <div className="text-sm">
-          <Markdown text={detail.body} />
+          <Markdown text={detail.body} html />
         </div>
       )}
       {detail.comments.length > 0 && (
@@ -184,7 +184,7 @@ export function ItemDetail({
                 {comment.author ?? t("panel.pr.unknownAuthor")}
               </p>
               <div className="text-sm">
-                <Markdown text={comment.body} />
+                <Markdown text={comment.body} html />
               </div>
             </li>
           ))}

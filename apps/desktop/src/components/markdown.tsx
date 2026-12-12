@@ -1,6 +1,8 @@
 import { memo } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
+import rehypeRaw from "rehype-raw";
+import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 
 import { useHighlightedCode } from "#hooks/use-highlighted-code";
@@ -65,8 +67,26 @@ function Link({ href, children }: { href?: string; children?: ReactNode }) {
 }
 
 const components: ComponentProps<typeof ReactMarkdown>["components"] = {
-  // Block code arrives as `<pre><code class="language-x">`; the block is drawn from `code`.
-  pre: ({ children }) => <>{children}</>,
+  // Block code arrives as `<pre><code class="language-x">`; the block is drawn from `code`. A
+  // `<pre>` written in HTML may hold plain text, which keeps its own spacing.
+  pre: ({ node, children }) => {
+    const first = node?.children[0];
+    return first?.type === "element" && first.tagName === "code" ? (
+      <>{children}</>
+    ) : (
+      <pre className="my-2 rounded bg-muted p-2 font-mono text-code whitespace-pre-wrap">
+        {children}
+      </pre>
+    );
+  },
+  // The app loads nothing remote, so an image is its description.
+  img: ({ alt }) => (alt ? <span className="text-muted-foreground">{alt}</span> : null),
+  details: ({ children, open }) => (
+    <details open={open} className="my-2">
+      {children}
+    </details>
+  ),
+  summary: ({ children }) => <summary className="cursor-pointer font-medium">{children}</summary>,
   code: ({ className, children }) => {
     const language = /language-(\S+)/.exec(className ?? "")?.[1];
     const text = String(children);
@@ -102,12 +122,29 @@ const components: ComponentProps<typeof ReactMarkdown>["components"] = {
 };
 
 const plugins = [remarkGfm];
+// Sanitizing comes last and is not optional: other people write what is parsed.
+const htmlPlugins = [rehypeRaw, rehypeSanitize];
+const noPlugins: [] = [];
 
-/** Markdown from the agent. Memoized: a row only renders again when its own text changes. */
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+/**
+ * Markdown from the agent or from GitHub. `html` also renders the HTML written inside it, as
+ * GitHub and its bots do; the agent's text keeps it as text, where `Vec<String>` is not a tag.
+ * Memoized: a row only renders again when its own text changes.
+ */
+export const Markdown = memo(function Markdown({
+  text,
+  html = false,
+}: {
+  text: string;
+  html?: boolean;
+}) {
   return (
     <div className="min-w-0 leading-relaxed">
-      <ReactMarkdown remarkPlugins={plugins} components={components}>
+      <ReactMarkdown
+        remarkPlugins={plugins}
+        rehypePlugins={html ? htmlPlugins : noPlugins}
+        components={components}
+      >
         {text}
       </ReactMarkdown>
     </div>

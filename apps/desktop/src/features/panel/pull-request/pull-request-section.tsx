@@ -116,7 +116,7 @@ function Body({ dir, branch }: { dir: string; branch: string }) {
           )}
           {detail.body.trim() !== "" && (
             <div className="text-sm">
-              <Markdown text={detail.body} />
+              <Markdown text={detail.body} html />
             </div>
           )}
           {detail.comments.length > 0 && (
@@ -129,7 +129,7 @@ function Body({ dir, branch }: { dir: string; branch: string }) {
                   <p className="mb-1 text-xs font-medium">
                     {comment.author ?? t("panel.pr.unknownAuthor")}
                   </p>
-                  <Markdown text={comment.body} />
+                  <Markdown text={comment.body} html />
                 </li>
               ))}
             </ul>
