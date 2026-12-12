@@ -14,7 +14,7 @@ export const heroLayout: GraniteLayout = (width, height) => {
   // Read from the page, as the height of the words depends on how their lines break.
   const room = document.querySelector<HTMLElement>("#top h1")?.offsetTop ?? height * 0.43;
   return {
-    x: width * 0.6,
+    x: width / 2,
     y: room / 2,
     scale: Math.min(height * 0.35, room * 0.72) / 694,
     bevel: 7,
