@@ -20,6 +20,7 @@ export const en = {
   "chat.context.unknown": "The size of the window is not known yet.",
   "chat.context.used": "{used} of {total} tokens",
   "chat.dictate": "Dictate",
+  "chat.dictate.dismiss": "Dismiss",
   "chat.dictate.failed": "Dictation stopped because of an error. Try again.",
   "chat.dictate.microphone":
     "Kira cannot use the microphone. Allow it in the system's privacy settings and try again.",

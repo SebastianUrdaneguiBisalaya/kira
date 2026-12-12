@@ -14,6 +14,7 @@ import type { ClipboardEvent, KeyboardEvent } from "react";
 
 import { dialogs, sessions } from "@kira/ipc";
 import type { Effort, PermissionMode, ProjectId, SessionId, Workspace } from "@kira/ipc";
+import { Alert, AlertAction, AlertDescription } from "@kira/ui/components/alert";
 import { Button } from "@kira/ui/components/button";
 import {
   DropdownMenu,
@@ -470,19 +471,31 @@ export function Composer({ session }: { session: SessionId | null }) {
       </div>
       {failed && <p className="mt-1 text-destructive">{t("chat.send.failed")}</p>}
       {dictation.problem && (
-        <p role="alert" className="mt-1 text-destructive">
-          {t(`chat.dictate.${dictation.problem}`)}{" "}
-          {dictation.problem === "missingModel" && (
+        <Alert variant="destructive" className="mt-2">
+          <AlertDescription>
+            {t(`chat.dictate.${dictation.problem}`)}{" "}
+            {dictation.problem === "missingModel" && (
+              <Button
+                variant="link"
+                size="sm"
+                className="h-auto p-0"
+                onClick={() => setSettingsOpen(true, "dictation")}
+              >
+                {t("chat.dictate.settings")}
+              </Button>
+            )}
+          </AlertDescription>
+          <AlertAction>
             <Button
-              variant="link"
-              size="sm"
-              className="h-auto p-0"
-              onClick={() => setSettingsOpen(true, "dictation")}
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t("chat.dictate.dismiss")}
+              onClick={dictation.dismiss}
             >
-              {t("chat.dictate.settings")}
+              <XIcon />
             </Button>
-          )}
-        </p>
+          </AlertAction>
+        </Alert>
       )}
     </div>
   );

@@ -72,6 +72,9 @@ export function useDictation(onPhrase: (text: string) => void) {
     }
   }, []);
 
+  /** Hides the problem. */
+  const dismiss = useCallback(() => setProblem(null), []);
+
   const toggle = useCallback(() => void (active.current ? stop() : start()), [start, stop]);
-  return { listening, problem, toggle, stop };
+  return { listening, problem, toggle, stop, dismiss };
 }

@@ -21,6 +21,7 @@ export const es: Messages = {
   "chat.context.unknown": "Aún no se conoce el tamaño de la ventana.",
   "chat.context.used": "{used} de {total} tokens",
   "chat.dictate": "Dictar",
+  "chat.dictate.dismiss": "Cerrar",
   "chat.dictate.failed": "El dictado se detuvo por un error. Inténtalo de nuevo.",
   "chat.dictate.microphone":
     "Kira no puede usar el micrófono. Permítelo en los ajustes de privacidad del sistema e inténtalo de nuevo.",
