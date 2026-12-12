@@ -1,7 +1,14 @@
-import { FolderPlusIcon, SearchIcon } from "lucide-react";
+import { FolderPlusIcon, MessageSquareIcon, SearchIcon } from "lucide-react";
 
 import { ShortcutHint } from "#components/shortcut-hint";
 import { Button } from "@kira/ui/components/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@kira/ui/components/empty";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kira/ui/components/tooltip";
 
 import { usePalette } from "../palette/store";
@@ -53,15 +60,22 @@ export function Sidebar() {
       {!loaded ? (
         <SkeletonRows count={6} />
       ) : empty ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 text-center text-muted-foreground">
-          <p>{empty}</p>
+        <Empty className="p-2">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              {allProjects.length === 0 ? <FolderPlusIcon /> : <MessageSquareIcon />}
+            </EmptyMedia>
+            <EmptyTitle>{empty}</EmptyTitle>
+          </EmptyHeader>
           {allProjects.length === 0 && (
-            <Button variant="ghost" size="sm" onClick={() => void addProject()}>
-              <FolderPlusIcon />
-              {t("sidebar.addProject")}
-            </Button>
+            <EmptyContent>
+              <Button variant="outline" size="sm" onClick={() => void addProject()}>
+                <FolderPlusIcon />
+                {t("sidebar.addProject")}
+              </Button>
+            </EmptyContent>
           )}
-        </div>
+        </Empty>
       ) : (
         <SessionList
           projects={projects}
