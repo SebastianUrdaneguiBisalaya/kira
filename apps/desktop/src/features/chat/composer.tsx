@@ -4,11 +4,12 @@ import {
   FileIcon,
   ImageIcon,
   MicIcon,
+  MicOffIcon,
   PaperclipIcon,
   SquareIcon,
   XIcon,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { ClipboardEvent, KeyboardEvent } from "react";
 
 import { dialogs, sessions } from "@kira/ipc";
@@ -27,6 +28,8 @@ import {
   InputGroupTextarea,
 } from "@kira/ui/components/input-group";
 
+import { useLayout } from "../../layouts/store";
+import { useDictation } from "../dictation/use-dictation";
 import { usePreferences, useText } from "../preferences/store";
 import { useOpenSession } from "../sessions/navigation";
 import { useSidebar } from "../sidebar/store";
@@ -67,6 +70,7 @@ export function Composer({ session }: { session: SessionId | null }) {
   const projects = useProjectList();
 
   const [text, setText] = useState("");
+  const setSettingsOpen = useLayout((state) => state.setSettingsOpen);
   const [caret, setCaret] = useState(0);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [sending, setSending] = useState(false);
@@ -80,6 +84,13 @@ export function Composer({ session }: { session: SessionId | null }) {
   const [effortPick, setEffortPick] = useState<Effort | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
+  // Phrases are added to the end of the text, spaced from what is already there.
+  const appendPhrase = useCallback((phrase: string) => {
+    setText(
+      (previous) => (previous === "" || /\s$/.test(previous) ? previous : `${previous} `) + phrase,
+    );
+  }, []);
+  const dictation = useDictation(appendPhrase);
 
   // The project and the place of a new session.
   const project =
@@ -164,6 +175,10 @@ export function Composer({ session }: { session: SessionId | null }) {
           effort: effortPick,
         }
       : null;
+    // The message goes: what is still being said would land in the next one.
+    if (dictation.listening) {
+      void dictation.stop();
+    }
     setSending(true);
     setFailed(false);
     sendMessage(session, message, sent, session ? null : target, openSession).then(
@@ -400,15 +415,15 @@ export function Composer({ session }: { session: SessionId | null }) {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            {/* Dictation comes later: the button is drawn, dimmed, so its place is already there. */}
             <InputGroupButton
               size="icon-xs"
-              aria-label={t("chat.dictate")}
-              title={t("chat.dictate")}
-              disabled
-              className="opacity-50"
+              aria-label={dictation.listening ? t("chat.dictate.stop") : t("chat.dictate")}
+              aria-pressed={dictation.listening}
+              title={dictation.listening ? t("chat.dictate.stop") : t("chat.dictate")}
+              className={dictation.listening ? "animate-pulse text-destructive" : undefined}
+              onClick={dictation.toggle}
             >
-              <MicIcon />
+              {dictation.listening ? <MicOffIcon /> : <MicIcon />}
             </InputGroupButton>
             <span className="ml-auto flex items-center gap-1">
               {chat && <ContextMeter totals={chat.totals} />}
@@ -454,6 +469,21 @@ export function Composer({ session }: { session: SessionId | null }) {
         </InputGroup>
       </div>
       {failed && <p className="mt-1 text-destructive">{t("chat.send.failed")}</p>}
+      {dictation.problem && (
+        <p role="alert" className="mt-1 text-destructive">
+          {t(`chat.dictate.${dictation.problem}`)}{" "}
+          {dictation.problem === "missingModel" && (
+            <Button
+              variant="link"
+              size="sm"
+              className="h-auto p-0"
+              onClick={() => setSettingsOpen(true, "dictation")}
+            >
+              {t("chat.dictate.settings")}
+            </Button>
+          )}
+        </p>
+      )}
     </div>
   );
 }

@@ -10,7 +10,7 @@ import {
   SearchIcon,
   WrenchIcon,
 } from "lucide-react";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useCallback, useMemo, useState } from "react";
 import type { ComponentType } from "react";
 
 import type { MessageKey } from "@kira/i18n";
@@ -112,7 +112,10 @@ const sections: Section[] = [
 function Body() {
   const t = useText();
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(sections[0]?.id ?? "");
+  // The dialog exists only while open, so the section asked for is read once, when it opens.
+  const [active, setActive] = useState(
+    () => useLayout.getState().settingsSection ?? sections[0]?.id ?? "",
+  );
 
   const found = useMemo(() => {
     const searched = query.trim().toLocaleLowerCase();
@@ -186,9 +189,10 @@ export function SettingsDialog() {
   const t = useText();
   const open = useLayout((state) => state.settingsOpen);
   const setOpen = useLayout((state) => state.setSettingsOpen);
+  const onOpenChange = useCallback((next: boolean) => setOpen(next), [setOpen]);
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex h-[min(40rem,85vh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
         <DialogHeader className="border-b px-5 py-3.5">
           <DialogTitle>{t("settings.title")}</DialogTitle>
