@@ -16,9 +16,12 @@ export type WindowVariant = (typeof layouts)[number]["variant"];
 
 export type Fit = { variant: WindowVariant; width: number; height: number; scale: number };
 
+/** The app's "small" font size: every size in it is in `rem`, so the whole window follows it. */
+const appScale = 0.9;
+
 /**
- * Fits the app window in its box without changing its proportions. It is never magnified, so its
- * text is the app's real size: a larger box makes a larger window, and a box below the layout's
+ * Fits the app window in its box without changing its proportions. It is never drawn above
+ * `appScale`, so its text matches the app: a larger box makes a larger window, and a box below the layout's
  * smallest size scales it down. `null` until the box is measured.
  */
 export function useFitScale(box: RefObject<HTMLElement | null>): Fit | null {
@@ -34,7 +37,7 @@ export function useFitScale(box: RefObject<HTMLElement | null>): Fit | null {
       if (!layout || !clientHeight) return;
       const ratio = layout.width / layout.height;
       const fitted = Math.min(clientWidth, clientHeight * ratio);
-      const scale = Math.min(1, fitted / layout.width);
+      const scale = Math.min(appScale, fitted / layout.width);
       const width = fitted / scale;
       setFit({ variant: layout.variant, width, height: width / ratio, scale });
     });
