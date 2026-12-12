@@ -1,3 +1,4 @@
+import { ArrowDownIcon } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef } from "react";
 
 import type { ExtensionUse, SessionId } from "@kira/ipc";
@@ -142,7 +143,9 @@ export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
             ))}
           </MessageScrollerContent>
         </MessageScrollerViewport>
+        {/* Children replace the button's own icon, so the icon is drawn here. */}
         <MessageScrollerButton>
+          <ArrowDownIcon />
           <span className="sr-only">{t("chat.goToEnd")}</span>
         </MessageScrollerButton>
       </MessageScroller>
