@@ -19,7 +19,13 @@ export const en = {
   "chat.context.title": "Context window",
   "chat.context.unknown": "The size of the window is not known yet.",
   "chat.context.used": "{used} of {total} tokens",
-  "chat.dictate": "Dictate (coming soon)",
+  "chat.dictate": "Dictate",
+  "chat.dictate.failed": "Dictation stopped because of an error. Try again.",
+  "chat.dictate.microphone":
+    "Kira cannot use the microphone. Allow it in the system's privacy settings and try again.",
+  "chat.dictate.missingModel": "Dictation needs its model, which is not downloaded yet.",
+  "chat.dictate.settings": "Open settings",
+  "chat.dictate.stop": "Stop dictating",
   "chat.effort.default": "Default",
   "chat.effort.high": "High",
   "chat.effort.label": "Effort",
@@ -353,6 +359,19 @@ export const en = {
   "settings.dictation.language.hint":
     "The language you speak. Detecting it works per phrase and can fail on short ones.",
   "settings.dictation.language.spanish": "Spanish",
+  "settings.dictation.model": "Model",
+  "settings.dictation.model.cancel": "Cancel",
+  "settings.dictation.model.delete": "Delete",
+  "settings.dictation.model.delete.confirm": "Delete model",
+  "settings.dictation.model.delete.description":
+    "The model ({size} MB) is deleted from this computer. Dictation stops working until you download it again.",
+  "settings.dictation.model.delete.title": "Delete the dictation model",
+  "settings.dictation.model.download": "Download ({size} MB)",
+  "settings.dictation.model.downloading": "Downloading the model",
+  "settings.dictation.model.hint":
+    "Dictation is transcribed on this computer. The model is downloaded once and the audio is never stored or sent.",
+  "settings.dictation.model.installed":
+    "Ready. The audio is transcribed on this computer and is never stored or sent.",
   "settings.editor": "Editor",
   "settings.editor.hint": "Where projects and worktrees open.",
   "settings.github": "GitHub",

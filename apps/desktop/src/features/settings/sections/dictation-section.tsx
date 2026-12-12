@@ -5,10 +5,11 @@ import type { DictationLanguage } from "@kira/ipc";
 
 import { save, usePreferences, useText } from "../../preferences/store";
 import { SettingRow, SettingsSection } from "../setting-row";
+import { DictationModelRow } from "./dictation-model-row";
 
 const languages: DictationLanguage[] = ["english", "spanish", "auto"];
 
-/** The language dictation listens for. */
+/** The dictation model and the language it listens for. */
 export function DictationSection() {
   const t = useText();
   const language = usePreferences((state) => state.saved?.dictationLanguage ?? "english");
@@ -20,6 +21,7 @@ export function DictationSection() {
 
   return (
     <SettingsSection title={t("settings.dictation")}>
+      <DictationModelRow />
       <SettingRow
         title={t("settings.dictation.language")}
         description={t("settings.dictation.language.hint")}

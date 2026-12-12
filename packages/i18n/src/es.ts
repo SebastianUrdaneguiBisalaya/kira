@@ -20,7 +20,13 @@ export const es: Messages = {
   "chat.context.title": "Ventana de contexto",
   "chat.context.unknown": "Aún no se conoce el tamaño de la ventana.",
   "chat.context.used": "{used} de {total} tokens",
-  "chat.dictate": "Dictar (próximamente)",
+  "chat.dictate": "Dictar",
+  "chat.dictate.failed": "El dictado se detuvo por un error. Inténtalo de nuevo.",
+  "chat.dictate.microphone":
+    "Kira no puede usar el micrófono. Permítelo en los ajustes de privacidad del sistema e inténtalo de nuevo.",
+  "chat.dictate.missingModel": "El dictado necesita su modelo, que aún no está descargado.",
+  "chat.dictate.settings": "Abrir ajustes",
+  "chat.dictate.stop": "Dejar de dictar",
   "chat.effort.default": "Predeterminado",
   "chat.effort.high": "Alto",
   "chat.effort.label": "Esfuerzo",
@@ -355,6 +361,19 @@ export const es: Messages = {
   "settings.dictation.language.hint":
     "El idioma en que hablas. Detectarlo funciona por frase y puede fallar en las cortas.",
   "settings.dictation.language.spanish": "Español",
+  "settings.dictation.model": "Modelo",
+  "settings.dictation.model.cancel": "Cancelar",
+  "settings.dictation.model.delete": "Borrar",
+  "settings.dictation.model.delete.confirm": "Borrar modelo",
+  "settings.dictation.model.delete.description":
+    "El modelo ({size} MB) se borra de este equipo. El dictado deja de funcionar hasta que lo descargues de nuevo.",
+  "settings.dictation.model.delete.title": "Borrar el modelo de dictado",
+  "settings.dictation.model.download": "Descargar ({size} MB)",
+  "settings.dictation.model.downloading": "Descargando el modelo",
+  "settings.dictation.model.hint":
+    "El dictado se transcribe en este equipo. El modelo se descarga una vez y el audio nunca se guarda ni se envía.",
+  "settings.dictation.model.installed":
+    "Listo. El audio se transcribe en este equipo y nunca se guarda ni se envía.",
   "settings.editor": "Editor",
   "settings.editor.hint": "Donde se abren los proyectos y worktrees.",
   "settings.github": "GitHub",
