@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   CheckIcon,
   ClockIcon,
+  DownloadIcon,
   FolderIcon,
   FolderPlusIcon,
   GitPullRequestIcon,
@@ -17,6 +18,7 @@ import { Button } from "@kira/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -27,6 +29,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@kira/ui/components/too
 
 import { useText } from "../preferences/store";
 import { addProject } from "../projects/add-project";
+import { useProjectDialog } from "../projects/dialog-store";
 import { useStartNew } from "../sessions/navigation";
 import { useSidebar } from "./store";
 
@@ -49,6 +52,7 @@ export function Toolbar({ projects }: { projects: Project[] }) {
   const states = useSidebar((state) => state.states);
   const setProject = useSidebar((state) => state.setProject);
   const setStates = useSidebar((state) => state.setStates);
+  const showProjectDialog = useProjectDialog((state) => state.show);
   const navigate = useNavigate();
   // The project the list is narrowed to, or the first one.
   const githubProject = project ?? projects[0]?.id;
@@ -67,9 +71,36 @@ export function Toolbar({ projects }: { projects: Project[] }) {
       <IconButton label={t("sidebar.newSession")} action="newSession" onClick={startNew}>
         <PlusIcon />
       </IconButton>
-      <IconButton label={t("sidebar.addProject")} onClick={() => void addProject()}>
-        <FolderPlusIcon />
-      </IconButton>
+      <DropdownMenu>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <DropdownMenuTrigger
+                render={
+                  <Button variant="ghost" size="icon-sm" aria-label={t("sidebar.addProject")} />
+                }
+              />
+            }
+          >
+            <FolderPlusIcon />
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{t("sidebar.addProject")}</TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent align="start">
+          <DropdownMenuItem onClick={() => void addProject()}>
+            <FolderIcon />
+            {t("projects.open")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => showProjectDialog({ kind: "create" })}>
+            <FolderPlusIcon />
+            {t("projects.create")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => showProjectDialog({ kind: "clone" })}>
+            <DownloadIcon />
+            {t("projects.clone")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <IconButton
         label={t("sidebar.github")}
         disabled={githubProject === undefined}
