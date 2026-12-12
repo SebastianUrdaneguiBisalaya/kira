@@ -36,8 +36,11 @@ export function Composer() {
           </li>
         ))}
       </ul>
-      <div data-part="usage" className="mb-1.5 flex justify-end">
-        <div className="flex items-center gap-3 rounded-lg border bg-card px-2.5 py-1 text-2xs text-muted-foreground tabular-nums">
+      <div className="mb-1.5 flex justify-end">
+        <div
+          data-part="usage"
+          className="flex items-center gap-3 rounded-lg border bg-card px-2.5 py-1 text-2xs text-muted-foreground tabular-nums"
+        >
           <span className="flex items-center gap-1.5">
             <Progress value={38} className="w-16" aria-label="Context window" />
             38%
