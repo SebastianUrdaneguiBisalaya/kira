@@ -107,4 +107,5 @@ jobs:
           tauriScript: bun run tauri
           args: --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json
           releaseId: ${{ needs.draft.outputs.release_id }}
-          releaseAssetNamePattern: Kira_[version]_${{ matrix.label }}[ext]
+          # No version, so the landing links to the latest file of each system.
+          releaseAssetNamePattern: Kira_${{ matrix.label }}[ext]

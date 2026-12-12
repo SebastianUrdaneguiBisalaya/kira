@@ -52,11 +52,11 @@ Installers are distributed through [GitHub Releases](https://github.com/Sebastia
 
 | System | File |
 | --- | --- |
-| macOS, Apple Silicon | `Kira_<version>_macos-apple-silicon.dmg` |
-| macOS, Intel | `Kira_<version>_macos-intel.dmg` |
-| Windows | `Kira_<version>_windows-x64.exe` |
-| Linux | `Kira_<version>_linux-x64.AppImage` |
-| Debian and Ubuntu | `Kira_<version>_linux-x64.deb` |
+| macOS, Apple Silicon | `Kira_macos-apple-silicon.dmg` |
+| macOS, Intel | `Kira_macos-intel.dmg` |
+| Windows | `Kira_windows-x64.exe` |
+| Linux | `Kira_linux-x64.AppImage` |
+| Debian and Ubuntu | `Kira_linux-x64.deb` |
 
 ### Requirements
 
@@ -95,11 +95,11 @@ Run the `.exe`. On **Windows protected your PC**, click **More info**, then **Ru
 
 ```sh
 # AppImage
-chmod +x Kira_*_linux-x64.AppImage
-./Kira_*_linux-x64.AppImage
+chmod +x Kira_linux-x64.AppImage
+./Kira_linux-x64.AppImage
 
 # Debian and Ubuntu
-sudo apt install ./Kira_*_linux-x64.deb
+sudo apt install ./Kira_linux-x64.deb
 ```
 
 </details>

@@ -3,7 +3,7 @@
 import { GraniteCanvas } from "#components/granite-canvas";
 
 import { site } from "../../app/site";
-import { downloads, projectLinks, releases } from "./downloads";
+import { downloads, projectLinks } from "./downloads";
 import { slabLayout, slabLight } from "./slab-layout";
 
 /** The slab again, with the downloads cut across it, and who made this. */
@@ -22,15 +22,13 @@ export function DownloadFooter() {
           {downloads.map((download) => (
             <li key={download.system}>
               <a
-                href={releases}
-                target="_blank"
-                rel="noreferrer"
+                href={download.href}
                 className="flex min-h-[clamp(3.75rem,8vh,4.75rem)] flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-white/15 py-3 transition-[padding,color] duration-250 hover:pl-6 hover:text-primary focus-visible:pl-6 focus-visible:text-primary motion-reduce:transition-none"
               >
                 <span className="font-heading text-[clamp(1.25rem,2vw,1.75rem)] leading-tight font-medium tracking-[-0.02em]">
                   {download.system}
                 </span>
-                <code className="font-mono text-sm text-[#c9c4be]">{download.file}</code>
+                <code className="font-mono text-sm text-[#c9c4be]">{download.extension}</code>
               </a>
             </li>
           ))}
