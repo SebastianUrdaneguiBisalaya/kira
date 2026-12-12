@@ -273,11 +273,12 @@ export const es: Messages = {
   "projects.remove.title": "Quitar proyecto",
   "projects.worktree.remove.confirm": "Quitar",
   "projects.worktree.remove.description":
-    "Se borra la carpeta de {name}. Su rama y sus commits se conservan. Una sesión que trabaje en ella ya no podrá abrirla.",
+    "Se borra la carpeta de {name}. Su rama y sus commits se conservan.",
   "projects.worktree.remove.failed": "No se pudo quitar el worktree.",
   "projects.worktree.remove.title": "Quitar worktree",
   "projects.worktrees.empty": "Este proyecto no tiene otros worktrees.",
   "projects.worktrees.failed": "No se pudieron leer los worktrees.",
+  "projects.worktrees.inUse": "En uso por {titles}. Borra la sesión para quitar su worktree.",
   "projects.worktrees.main": "Carpeta principal",
   "projects.worktrees.remove": "Quitar {name}",
   "projects.worktrees.title": "Worktrees de {name}",

@@ -272,11 +272,12 @@ export const en = {
   "projects.remove.title": "Remove project",
   "projects.worktree.remove.confirm": "Remove",
   "projects.worktree.remove.description":
-    "The folder of {name} is deleted. Its branch and commits are kept. A session that works in it can no longer open it.",
+    "The folder of {name} is deleted. Its branch and commits are kept.",
   "projects.worktree.remove.failed": "The worktree could not be removed.",
   "projects.worktree.remove.title": "Remove worktree",
   "projects.worktrees.empty": "This project has no other worktrees.",
   "projects.worktrees.failed": "The worktrees could not be read.",
+  "projects.worktrees.inUse": "In use by {titles}. Delete the session to remove its worktree.",
   "projects.worktrees.main": "Main folder",
   "projects.worktrees.remove": "Remove {name}",
   "projects.worktrees.title": "Worktrees of {name}",

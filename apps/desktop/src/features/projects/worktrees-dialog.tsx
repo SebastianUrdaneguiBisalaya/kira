@@ -2,8 +2,8 @@ import { Trash2Icon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { IconButton } from "#components/icon-button";
-import { git } from "@kira/ipc";
-import type { Project, Worktree } from "@kira/ipc";
+import { git, sessions } from "@kira/ipc";
+import type { Project, SessionRecord, Worktree } from "@kira/ipc";
 import { Badge } from "@kira/ui/components/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@kira/ui/components/dialog";
 
@@ -11,18 +11,51 @@ import { useText } from "../preferences/store";
 import { useProjectDialog } from "./dialog-store";
 import { WorktreeRemoval, worktreeName } from "./worktree-removal";
 
+/** Sessions read per page while looking for the ones that work in a worktree. */
+const PAGE = 100;
+
+/** A folder compared without its trailing separator, which the two sources may differ on. */
+const folderKey = (path: string) => path.replace(/[\\/]+$/, "");
+
+/** The sessions of the project, by the folder they work in. */
+async function sessionsByFolder(project: Project) {
+  const byFolder: Record<string, SessionRecord[]> = {};
+  let after = null;
+  do {
+    // Each page needs the cursor of the one before, so they cannot run in parallel.
+    // oxlint-disable-next-line no-await-in-loop
+    const page = await sessions.list({ projectId: project.id, after, limit: PAGE });
+    for (const session of page.items) {
+      (byFolder[folderKey(session.workingDir)] ??= []).push(session);
+    }
+    after = page.next;
+  } while (after !== null);
+  return byFolder;
+}
+
 function WorktreesBody({ project }: { project: Project }) {
   const t = useText();
   const [trees, setTrees] = useState<Worktree[] | null>(null);
+  // Sessions work in their own worktree: it goes when they are deleted, not from here.
+  const [used, setUsed] = useState<Record<string, SessionRecord[]>>({});
   const [failed, setFailed] = useState(false);
   const [removing, setRemoving] = useState<Worktree | null>(null);
 
+  const read = useCallback(
+    async () => ({
+      found: await git.worktrees(project.path),
+      users: await sessionsByFolder(project),
+    }),
+    [project],
+  );
+
   useEffect(() => {
     let current = true;
-    git.worktrees(project.path).then(
-      (found) => {
+    read().then(
+      ({ found, users }) => {
         if (current) {
           setTrees(found);
+          setUsed(users);
         }
         return undefined;
       },
@@ -36,12 +69,20 @@ function WorktreesBody({ project }: { project: Project }) {
     return () => {
       current = false;
     };
-  }, [project.path]);
+  }, [read]);
 
+  const inUse = useCallback((tree: Worktree) => used[folderKey(tree.path)] ?? [], [used]);
   const stopRemoving = useCallback(() => setRemoving(null), []);
   const removed = useCallback(() => {
-    git.worktrees(project.path).then(setTrees, (error: unknown) => console.error(error));
-  }, [project.path]);
+    read().then(
+      ({ found, users }) => {
+        setTrees(found);
+        setUsed(users);
+        return undefined;
+      },
+      (error: unknown) => console.error(error),
+    );
+  }, [read]);
 
   return (
     <>
@@ -66,7 +107,16 @@ function WorktreesBody({ project }: { project: Project }) {
               </p>
               <p className="truncate text-2xs text-muted-foreground">{tree.path}</p>
             </div>
-            {!tree.main && (
+            {!tree.main && inUse(tree).length > 0 && (
+              <p className="max-w-40 shrink-0 text-2xs text-muted-foreground">
+                {t("projects.worktrees.inUse", {
+                  titles: inUse(tree)
+                    .map((s) => s.title)
+                    .join(", "),
+                })}
+              </p>
+            )}
+            {!tree.main && inUse(tree).length === 0 && (
               <IconButton
                 label={t("projects.worktrees.remove", { name: worktreeName(tree) })}
                 onClick={() => setRemoving(tree)}
