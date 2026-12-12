@@ -11,6 +11,7 @@ import { Button } from "@kira/ui/components/button";
 import { useText } from "../preferences/store";
 import { useOpenSession } from "../sessions/navigation";
 import { IssueDialog } from "./issue-dialog";
+import { ItemDetailSkeleton } from "./skeletons";
 import { startIssueSession } from "./start-session";
 import type { Kind } from "./use-github-list";
 
@@ -109,7 +110,9 @@ export function ItemDetail({
       <p role="alert" className="text-sm text-destructive">
         {failed}
       </p>
-    ) : null;
+    ) : (
+      <ItemDetailSkeleton />
+    );
   }
   const isOpen = detail.state === "open";
   return (

@@ -16,6 +16,7 @@ import { ItemDetail } from "./item-detail";
 import { ItemList } from "./item-list";
 import { RunDetailView } from "./run-detail";
 import { RunList } from "./run-list";
+import { ListSkeleton } from "./skeletons";
 import { useGithubList } from "./use-github-list";
 import type { Kind } from "./use-github-list";
 
@@ -65,7 +66,9 @@ function ItemsPane({
   return (
     <Split
       list={
-        loaded && items.length === 0 ? (
+        !loaded ? (
+          <ListSkeleton />
+        ) : items.length === 0 ? (
           <Note text={t("github.empty")} />
         ) : (
           <ItemList
@@ -116,7 +119,9 @@ function RunsPane({
   return (
     <Split
       list={
-        loaded && items.length === 0 ? (
+        !loaded ? (
+          <ListSkeleton />
+        ) : items.length === 0 ? (
           <Note text={t("github.empty")} />
         ) : (
           <RunList
