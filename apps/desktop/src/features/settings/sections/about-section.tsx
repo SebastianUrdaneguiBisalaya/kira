@@ -69,7 +69,7 @@ export function AboutSection() {
 
   return (
     <SettingsSection title={t("settings.about")}>
-      <div className="flex flex-col items-center gap-2 pb-5 text-center">
+      <div className="flex flex-col items-start gap-2 pb-5">
         {/* The logo is white: it is inverted in the light theme. */}
         <img src={logo} alt="" className="size-14 invert dark:invert-0" />
         <h4 className="font-heading text-lg font-semibold">Kira</h4>
