@@ -90,7 +90,12 @@ export function TerminalView({
         dir,
         { rows: term.rows, cols: term.cols },
         (bytes) => term.write(bytes),
-        () => exited.current(),
+        // Closing a terminal from here also ends its shell: only an exit nobody asked for counts.
+        () => {
+          if (!closed) {
+            exited.current();
+          }
+        },
       )
       .then(
         (opened) => {
