@@ -1,6 +1,12 @@
 import { useHotkeyAction } from "@usehotkeys/react";
-import { PanelBottomIcon, PanelLeftIcon, PanelRightIcon, SettingsIcon } from "lucide-react";
-import { useCallback } from "react";
+import {
+  CircleQuestionMarkIcon,
+  PanelBottomIcon,
+  PanelLeftIcon,
+  PanelRightIcon,
+  SettingsIcon,
+} from "lucide-react";
+import { useCallback, useState } from "react";
 import type { ReactNode } from "react";
 
 import { IconButton } from "#components/icon-button";
@@ -9,6 +15,7 @@ import logo from "../../../../public/kira.png";
 import { NotificationsMenu } from "../features/notifications/notifications-menu";
 import { useText } from "../features/preferences/store";
 import { useLive } from "../features/sessions/live";
+import { ShortcutsDialog } from "../features/shortcuts/shortcuts-dialog";
 import { useTerminals } from "../features/terminal/store";
 import { useToggleTerminal } from "../features/terminal/use-toggle-terminal";
 import { useLayout } from "./store";
@@ -28,6 +35,8 @@ export function MenuBar({ title }: { title: ReactNode }) {
     }
   }, [hasSession, togglePanel]);
   const setSettingsOpen = useLayout((state) => state.setSettingsOpen);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const onShowShortcuts = useCallback(() => setShortcutsOpen(true), []);
   const terminalOpen = useTerminals((state) => state.open);
   const onToggleTerminal = useToggleTerminal();
 
@@ -79,6 +88,10 @@ export function MenuBar({ title }: { title: ReactNode }) {
         >
           <PanelRightIcon />
         </IconButton>
+        <IconButton label={t("shortcuts.open")} onClick={onShowShortcuts}>
+          <CircleQuestionMarkIcon />
+        </IconButton>
+        <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       </div>
     </header>
   );
