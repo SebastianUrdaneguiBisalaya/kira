@@ -547,6 +547,8 @@ export type FontSize = "small" | "medium" | "large" | "extraLarge";
 
 export type HeatmapPalette = "green" | "blue" | "purple" | "orange";
 
+export type Tint = "neutral" | "rose" | "coral" | "sand" | "lime" | "green" | "teal" | "blue" | "indigo" | "lavender" | "plum";
+
 export type Settings = { 
 /**
  * Notify when a session finishes or needs approval, and about new issues
@@ -565,6 +567,14 @@ editor: string | null,
  * Colors of the interface.
  */
 theme: Theme, 
+/**
+ * Color that tints the interface.
+ */
+tint: Tint, 
+/**
+ * How much of that color it gets, as a percentage of the designed amount.
+ */
+tintStrength: number, 
 /**
  * Typeface of the interface text.
  */

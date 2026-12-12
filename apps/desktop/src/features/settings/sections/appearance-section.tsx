@@ -14,6 +14,8 @@ import type {
 
 import { save, usePreferences, useText } from "../../preferences/store";
 import { SettingRow, SettingsSection } from "../setting-row";
+import { TintPicker } from "../tint-picker";
+import { TintStrengthSlider } from "../tint-strength-slider";
 
 const themes: Theme[] = ["system", "dark", "light"];
 const interfaceFonts: { value: InterfaceFont; label: string }[] = [
@@ -36,7 +38,7 @@ const headingFonts: { value: HeadingFont; label: string }[] = [
 const fontSizes: FontSize[] = ["small", "medium", "large", "extraLarge"];
 const palettes: HeatmapPalette[] = ["green", "blue", "purple", "orange"];
 
-/** Theme, language, fonts, text size and heatmap colors. */
+/** Theme, color, language, fonts, text size and heatmap colors. */
 export function AppearanceSection() {
   const t = useText();
   const theme = usePreferences((state) => state.saved?.theme ?? state.theme);
@@ -80,6 +82,19 @@ export function AppearanceSection() {
           items={themeItems}
           onChange={(value) => save({ theme: value })}
         />
+      </SettingRow>
+      <div className="min-w-0 border-t">
+        <SettingRow
+          title={t("settings.appearance.tint")}
+          description={t("settings.appearance.tint.hint")}
+        />
+        <TintPicker />
+      </div>
+      <SettingRow
+        title={t("settings.appearance.tintStrength")}
+        description={t("settings.appearance.tintStrength.hint")}
+      >
+        <TintStrengthSlider />
       </SettingRow>
       <SettingRow title={t("language.label")} description={t("settings.appearance.language.hint")}>
         <ChoiceSelect

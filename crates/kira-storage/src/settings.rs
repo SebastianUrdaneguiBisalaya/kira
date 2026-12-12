@@ -109,6 +109,35 @@ pub enum HeatmapPalette {
     Orange,
 }
 
+/// The color that tints the interface, in both light and dark.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum Tint {
+    /// No tint: grays only.
+    #[default]
+    Neutral,
+    /// Rose.
+    Rose,
+    /// Coral.
+    Coral,
+    /// Sand.
+    Sand,
+    /// Lime.
+    Lime,
+    /// Green.
+    Green,
+    /// Teal.
+    Teal,
+    /// Blue.
+    Blue,
+    /// Indigo.
+    Indigo,
+    /// Lavender.
+    Lavender,
+    /// Plum.
+    Plum,
+}
+
 /// Stores a choice as a short readable word.
 macro_rules! as_text {
     ($type:ty { $($variant:path => $text:literal),+ }) => {
@@ -163,6 +192,19 @@ as_text!(HeatmapPalette {
     HeatmapPalette::Purple => "purple",
     HeatmapPalette::Orange => "orange"
 });
+as_text!(Tint {
+    Tint::Neutral => "neutral",
+    Tint::Rose => "rose",
+    Tint::Coral => "coral",
+    Tint::Sand => "sand",
+    Tint::Lime => "lime",
+    Tint::Green => "green",
+    Tint::Teal => "teal",
+    Tint::Blue => "blue",
+    Tint::Indigo => "indigo",
+    Tint::Lavender => "lavender",
+    Tint::Plum => "plum"
+});
 
 /// What the user can choose.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -177,6 +219,10 @@ pub struct Settings {
     pub editor: Option<String>,
     /// Colors of the interface.
     pub theme: Theme,
+    /// Color that tints the interface.
+    pub tint: Tint,
+    /// How much of that color it gets, as a percentage of the designed amount.
+    pub tint_strength: u8,
     /// Typeface of the interface text.
     pub interface_font: InterfaceFont,
     /// Typeface of code and the terminal.
@@ -211,6 +257,8 @@ impl Default for Settings {
             github_check: true,
             editor: None,
             theme: Theme::default(),
+            tint: Tint::default(),
+            tint_strength: 100,
             interface_font: InterfaceFont::default(),
             code_font: CodeFont::default(),
             heading_font: HeadingFont::default(),
@@ -278,7 +326,7 @@ impl Storage {
                             session_provider, session_model, session_permission_mode, onboarded,
                             session_effort, dictation_language,
                             interface_font, code_font, font_size, heatmap_palette,
-                            heading_font
+                            heading_font, tint, tint_strength
                      FROM settings",
                     [],
                     |row| {
@@ -302,6 +350,8 @@ impl Storage {
                             font_size: row.get(13)?,
                             heatmap_palette: row.get(14)?,
                             heading_font: row.get(15)?,
+                            tint: row.get(16)?,
+                            tint_strength: row.get(17)?,
                         })
                     },
                 )
@@ -324,8 +374,9 @@ impl Storage {
                       session_provider, session_model, session_permission_mode, onboarded,
                       session_effort, dictation_language,
                       interface_font, code_font, font_size, heatmap_palette,
-                      heading_font)
-                 VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                      heading_font, tint, tint_strength)
+                 VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
+                         ?17, ?18)",
                 params![
                     settings.notifications,
                     settings.github_check,
@@ -342,7 +393,9 @@ impl Storage {
                     settings.code_font,
                     settings.font_size,
                     settings.heatmap_palette,
-                    settings.heading_font
+                    settings.heading_font,
+                    settings.tint,
+                    settings.tint_strength
                 ],
             )?;
             Ok(())
@@ -455,6 +508,8 @@ mod tests {
             )
         );
 
+        assert_eq!((look.tint, look.tint_strength), (Tint::Neutral, 100));
+
         for (editor, theme, locale, model, mode, effort, language) in [
             (
                 "zed",
@@ -501,6 +556,8 @@ mod tests {
                 heading_font: HeadingFont::Inter,
                 font_size: FontSize::ExtraLarge,
                 heatmap_palette: HeatmapPalette::Purple,
+                tint: Tint::Lavender,
+                tint_strength: 160,
                 onboarded: true,
             };
             storage.save_settings(chosen.clone()).await.expect("saves");

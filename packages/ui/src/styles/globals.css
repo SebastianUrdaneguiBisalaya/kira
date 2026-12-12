@@ -76,6 +76,11 @@
   --font-title: "Space Grotesk Variable", ui-sans-serif, sans-serif;
   --font-scale: 1;
   --heat: var(--success);
+  --tint-k: 1;
+}
+
+:root,
+[data-tint="neutral"] {
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -112,7 +117,8 @@
   --sidebar-ring: oklch(0.708 0 0);
 }
 
-.dark {
+.dark,
+.dark [data-tint="neutral"] {
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
@@ -198,6 +204,96 @@ html.dark[data-heatmap="purple"] {
 }
 html.dark[data-heatmap="orange"] {
   --heat: oklch(0.75 0.16 55);
+}
+
+/* The chosen color. It tints the theme tokens of any element that carries `data-tint`, so the
+   settings previews paint themselves with the same values as the app. Each color keeps the same
+   lightness and only changes the hue, so contrast is the same in all of them. Neutral is the
+   untinted theme above. The app sets `--tint-k`, the chosen intensity, on `html`. State colors are never tinted. */
+[data-tint="rose"] {
+  --tint-hue: 355;
+}
+[data-tint="coral"] {
+  --tint-hue: 35;
+}
+[data-tint="sand"] {
+  --tint-hue: 80;
+}
+[data-tint="lime"] {
+  --tint-hue: 120;
+}
+[data-tint="green"] {
+  --tint-hue: 155;
+}
+[data-tint="teal"] {
+  --tint-hue: 195;
+}
+[data-tint="blue"] {
+  --tint-hue: 250;
+}
+[data-tint="indigo"] {
+  --tint-hue: 275;
+}
+[data-tint="lavender"] {
+  --tint-hue: 305;
+}
+[data-tint="plum"] {
+  --tint-hue: 330;
+}
+[data-tint]:not([data-tint="neutral"]) {
+  --background: oklch(0.983 calc(0.008 * var(--tint-k)) var(--tint-hue));
+  --foreground: oklch(0.22 calc(0.025 * var(--tint-k)) var(--tint-hue));
+  --card: oklch(0.996 calc(0.003 * var(--tint-k)) var(--tint-hue));
+  --card-foreground: oklch(0.22 calc(0.025 * var(--tint-k)) var(--tint-hue));
+  --popover: oklch(0.996 calc(0.003 * var(--tint-k)) var(--tint-hue));
+  --popover-foreground: oklch(0.22 calc(0.025 * var(--tint-k)) var(--tint-hue));
+  --primary: oklch(0.45 calc(0.1 * var(--tint-k)) var(--tint-hue));
+  --primary-foreground: oklch(0.985 calc(0.008 * var(--tint-k)) var(--tint-hue));
+  --secondary: oklch(0.95 calc(0.022 * var(--tint-k)) var(--tint-hue));
+  --secondary-foreground: oklch(0.22 calc(0.025 * var(--tint-k)) var(--tint-hue));
+  --muted: oklch(0.95 calc(0.022 * var(--tint-k)) var(--tint-hue));
+  --muted-foreground: oklch(0.49 calc(0.035 * var(--tint-k)) var(--tint-hue));
+  --accent: oklch(0.95 calc(0.022 * var(--tint-k)) var(--tint-hue));
+  --accent-foreground: oklch(0.22 calc(0.025 * var(--tint-k)) var(--tint-hue));
+  --border: oklch(0.895 calc(0.03 * var(--tint-k)) var(--tint-hue));
+  --input: oklch(0.895 calc(0.03 * var(--tint-k)) var(--tint-hue));
+  --ring: oklch(0.49 calc(0.035 * var(--tint-k)) var(--tint-hue));
+  --sidebar: oklch(0.938 calc(0.034 * var(--tint-k)) var(--tint-hue));
+  --sidebar-foreground: oklch(0.22 calc(0.025 * var(--tint-k)) var(--tint-hue));
+  --sidebar-primary: oklch(0.45 calc(0.1 * var(--tint-k)) var(--tint-hue));
+  --sidebar-primary-foreground: oklch(0.985 calc(0.008 * var(--tint-k)) var(--tint-hue));
+  --sidebar-accent: oklch(0.89 calc(0.052 * var(--tint-k)) var(--tint-hue));
+  --sidebar-accent-foreground: oklch(0.22 calc(0.025 * var(--tint-k)) var(--tint-hue));
+  --sidebar-border: oklch(0.895 calc(0.03 * var(--tint-k)) var(--tint-hue));
+  --sidebar-ring: oklch(0.49 calc(0.035 * var(--tint-k)) var(--tint-hue));
+}
+.dark[data-tint]:not([data-tint="neutral"]),
+.dark [data-tint]:not([data-tint="neutral"]) {
+  --background: oklch(0.17 calc(0.018 * var(--tint-k)) var(--tint-hue));
+  --foreground: oklch(0.97 calc(0.008 * var(--tint-k)) var(--tint-hue));
+  --card: oklch(0.215 calc(0.024 * var(--tint-k)) var(--tint-hue));
+  --card-foreground: oklch(0.97 calc(0.008 * var(--tint-k)) var(--tint-hue));
+  --popover: oklch(0.215 calc(0.024 * var(--tint-k)) var(--tint-hue));
+  --popover-foreground: oklch(0.97 calc(0.008 * var(--tint-k)) var(--tint-hue));
+  --primary: oklch(0.85 calc(0.08 * var(--tint-k)) var(--tint-hue));
+  --primary-foreground: oklch(0.22 calc(0.04 * var(--tint-k)) var(--tint-hue));
+  --secondary: oklch(0.27 calc(0.032 * var(--tint-k)) var(--tint-hue));
+  --secondary-foreground: oklch(0.97 calc(0.008 * var(--tint-k)) var(--tint-hue));
+  --muted: oklch(0.27 calc(0.032 * var(--tint-k)) var(--tint-hue));
+  --muted-foreground: oklch(0.73 calc(0.028 * var(--tint-k)) var(--tint-hue));
+  --accent: oklch(0.27 calc(0.032 * var(--tint-k)) var(--tint-hue));
+  --accent-foreground: oklch(0.97 calc(0.008 * var(--tint-k)) var(--tint-hue));
+  --border: oklch(0.85 calc(0.05 * var(--tint-k)) var(--tint-hue) / 14%);
+  --input: oklch(0.85 calc(0.05 * var(--tint-k)) var(--tint-hue) / 14%);
+  --ring: oklch(0.73 calc(0.028 * var(--tint-k)) var(--tint-hue));
+  --sidebar: oklch(0.22 calc(0.034 * var(--tint-k)) var(--tint-hue));
+  --sidebar-foreground: oklch(0.97 calc(0.008 * var(--tint-k)) var(--tint-hue));
+  --sidebar-primary: oklch(0.85 calc(0.08 * var(--tint-k)) var(--tint-hue));
+  --sidebar-primary-foreground: oklch(0.22 calc(0.04 * var(--tint-k)) var(--tint-hue));
+  --sidebar-accent: oklch(0.29 calc(0.048 * var(--tint-k)) var(--tint-hue));
+  --sidebar-accent-foreground: oklch(0.97 calc(0.008 * var(--tint-k)) var(--tint-hue));
+  --sidebar-border: oklch(0.85 calc(0.05 * var(--tint-k)) var(--tint-hue) / 14%);
+  --sidebar-ring: oklch(0.73 calc(0.028 * var(--tint-k)) var(--tint-hue));
 }
 
 @layer base {

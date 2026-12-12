@@ -68,6 +68,7 @@ fn generate() -> String {
         kira_storage::HeadingFont,
         kira_storage::FontSize,
         kira_storage::HeatmapPalette,
+        kira_storage::Tint,
         kira_storage::Settings,
         kira_system::Editor,
         kira_system::AgentCli,
