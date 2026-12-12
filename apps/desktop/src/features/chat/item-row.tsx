@@ -46,6 +46,21 @@ function ReasoningBlock({ item }: { item: Reasoning }) {
   );
 }
 
+/** Shown while the agent works and nothing else on screen says so, such as before its first word. */
+export function PendingRow() {
+  const t = useText();
+  return (
+    <Trace>
+      <TraceLine status="running">
+        <TraceIcon>
+          <BrainIcon />
+        </TraceIcon>
+        <TraceTitle>{t("chat.reasoning.thinking")}</TraceTitle>
+      </TraceLine>
+    </Trace>
+  );
+}
+
 /** One tool call: what it is and what it touches, shimmering while it runs. */
 function ToolLine({ item }: { item: Tool }) {
   const t = useText();
