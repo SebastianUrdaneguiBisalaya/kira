@@ -7,7 +7,7 @@ export const site = {
   repository: "https://github.com/SebastianUrdaneguiBisalaya/kira",
   author: {
     name: "Sebastian Urdanegui Bisalaya",
-    url: "https://github.com/SebastianUrdaneguiBisalaya",
+    url: "https://sebastianurdanegui.com",
   },
   // Set `NEXT_PUBLIC_SITE_URL` to the public address. Vercel's own is used when it is not.
   url:

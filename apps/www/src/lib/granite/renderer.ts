@@ -12,7 +12,15 @@ const UNIFORMS = ["R", "F", "U", "L", "S", "Z", "C", "E", "G"] as const;
 export type GraniteLayout = (
   width: number,
   height: number,
-) => { x: number; y: number; scale: number; bevel: number; brightness: number };
+) => {
+  x: number;
+  y: number;
+  scale: number;
+  bevel: number;
+  brightness: number;
+  /** Highest device pixel ratio to draw at; lower is cheaper on a large canvas. */
+  maxRatio?: number;
+};
 
 /** What scrolling changes: how close the view is, how open the mark is and how centred. */
 export type GraniteView = { zoom: number; cut: number; pan: number };
@@ -28,20 +36,26 @@ export type Granite = {
 const onLost = (event: Event) => event.preventDefault();
 
 /**
- * Draws the slab on `canvas`, only when something changes. Returns `null` without WebGL.
+ * Draws the slab on `canvas`, only when something changes and only while it is near the screen.
+ * `start` is where the light rests, from 0 to 1 on each axis. Returns `null` without WebGL.
  */
-export function createGranite(canvas: HTMLCanvasElement, layout: GraniteLayout): Granite | null {
+export function createGranite(
+  canvas: HTMLCanvasElement,
+  layout: GraniteLayout,
+  start = { x: 0.69, y: 0.12 },
+): Granite | null {
   // The last frame is kept: otherwise the browser may drop it off screen and show black on return.
   const gl = canvas.getContext("webgl", { antialias: false, preserveDrawingBuffer: true });
   if (!gl) return null;
 
   let uniforms: Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null> | null = null;
   const view: GraniteView = { zoom: 1, cut: 0, pan: 0 };
-  const light = { x: 0.69, y: 0.12, targetX: 0.69, targetY: 0.12 };
+  const light = { ...start, targetX: start.x, targetY: start.y };
   let width = 0;
   let height = 0;
   let ratio = 1;
   let frame = 0;
+  let near = true;
 
   const compile = () => {
     const program = gl.createProgram();
@@ -95,23 +109,28 @@ export function createGranite(canvas: HTMLCanvasElement, layout: GraniteLayout):
     canvas.dataset.painted = "";
     if (Math.abs(light.targetX - light.x) + Math.abs(light.targetY - light.y) > 0.002) request();
   };
+  // A slab far from the screen is not redrawn as the pointer moves.
   const request = () => {
-    frame ||= requestAnimationFrame(draw);
+    if (near) frame ||= requestAnimationFrame(draw);
   };
 
   const resize = new ResizeObserver(() => {
     width = canvas.clientWidth;
     height = canvas.clientHeight;
-    ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+    ratio = Math.min(window.devicePixelRatio || 1, layout(width, height).maxRatio ?? 1.5);
     canvas.width = width * ratio;
     canvas.height = height * ratio;
     // Resizing clears the canvas, so it is redrawn in the same frame.
     draw();
   });
-  // Coming back on screen always repaints.
-  const visibility = new IntersectionObserver(([entry]) => {
-    if (entry?.isIntersecting) request();
-  });
+  // Coming near the screen repaints, a screen ahead, so it is ready on arrival.
+  const visibility = new IntersectionObserver(
+    ([entry]) => {
+      near = entry?.isIntersecting ?? true;
+      request();
+    },
+    { rootMargin: "100%" },
+  );
   const onRestored = () => {
     compile();
     request();
@@ -130,8 +149,12 @@ export function createGranite(canvas: HTMLCanvasElement, layout: GraniteLayout):
     },
     setLight(clientX, clientY) {
       const box = canvas.getBoundingClientRect();
-      light.targetX = (clientX - box.left) / box.width;
-      light.targetY = (clientY - box.top) / box.height;
+      const x = (clientX - box.left) / box.width;
+      const y = (clientY - box.top) / box.height;
+      // A pointer elsewhere on the page would leave the light off the slab, and the slab black.
+      if (x < 0 || x > 1 || y < 0 || y > 1) return;
+      light.targetX = x;
+      light.targetY = y;
       request();
     },
     destroy() {
