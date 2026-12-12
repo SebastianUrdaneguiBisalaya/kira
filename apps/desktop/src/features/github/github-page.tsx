@@ -1,8 +1,10 @@
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 
 import { ChoiceSelect } from "#components/choice-select";
+import { usePagedList } from "#hooks/use-paged-list";
 import { github, projects as projectsApi } from "@kira/ipc";
 import type { Filter, GitHubTarget, Project } from "@kira/ipc";
 import { Button } from "@kira/ui/components/button";
@@ -12,15 +14,137 @@ import { useText } from "../preferences/store";
 import { IssueDialog } from "./issue-dialog";
 import { ItemDetail } from "./item-detail";
 import { ItemList } from "./item-list";
+import { RunDetailView } from "./run-detail";
+import { RunList } from "./run-list";
 import { useGithubList } from "./use-github-list";
 import type { Kind } from "./use-github-list";
 
 const route = getRouteApi("/home/github/$projectId");
 
 const filters: Filter[] = ["open", "closed", "all"];
-const kinds: Kind[] = ["issues", "pulls"];
+const kinds: Kind[] = ["issues", "pulls", "runs"];
 
-/** Issues and pull requests of one project: the list on the left, the open item on the right. */
+/** Runs per page. */
+const RUNS_PAGE = 30;
+
+/** A list on the left and the open item on the right. */
+function Split({ list, detail }: { list: ReactNode; detail: ReactNode }) {
+  return (
+    <div className="flex min-h-0 flex-1">
+      <div className="flex w-80 shrink-0 flex-col border-r">{list}</div>
+      <div className="min-w-0 flex-1 [scrollbar-gutter:stable] overflow-auto p-4">{detail}</div>
+    </div>
+  );
+}
+
+/** What a pane shows while nothing is open, or when its list is empty. */
+function Note({ text }: { text: string }) {
+  return <p className="p-4 text-sm text-muted-foreground">{text}</p>;
+}
+
+/** Where a pane sends the user: another item, or another list. */
+type Go = (to: { projectId?: string; kind?: Kind; number?: number }) => void;
+
+/** The issues or the pull requests of the project, by state. */
+function ItemsPane({
+  project,
+  kind,
+  filter,
+  number,
+  go,
+}: {
+  project: Project;
+  kind: "issues" | "pulls";
+  filter: Filter;
+  number: number | undefined;
+  go: Go;
+}) {
+  const t = useText();
+  const { items, loaded, hasMore, loadMore, reload } = useGithubList(project.path, kind, filter);
+  const select = useCallback((next: number) => go({ number: next }), [go]);
+  return (
+    <Split
+      list={
+        loaded && items.length === 0 ? (
+          <Note text={t("github.empty")} />
+        ) : (
+          <ItemList
+            items={items}
+            selected={number}
+            hasMore={hasMore}
+            loadMore={loadMore}
+            onSelect={select}
+          />
+        )
+      }
+      detail={
+        number === undefined ? (
+          <p className="text-sm text-muted-foreground">{t("github.select")}</p>
+        ) : (
+          <ItemDetail
+            key={`${project.id}:${kind}:${number}`}
+            dir={project.path}
+            projectId={project.id}
+            kind={kind}
+            number={number}
+            onChanged={reload}
+          />
+        )
+      }
+    />
+  );
+}
+
+/** The workflow runs of the project. */
+function RunsPane({
+  project,
+  number,
+  go,
+}: {
+  project: Project;
+  number: number | undefined;
+  go: Go;
+}) {
+  const t = useText();
+  const target = useMemo((): GitHubTarget => ({ kind: "folder", path: project.path }), [project]);
+  const fetchPage = useCallback(
+    (after: number | null) => github.runs(target, after, RUNS_PAGE),
+    [target],
+  );
+  const { items, loaded, hasMore, loadMore, reload } = usePagedList(fetchPage);
+  const select = useCallback((next: number) => go({ number: next }), [go]);
+  return (
+    <Split
+      list={
+        loaded && items.length === 0 ? (
+          <Note text={t("github.empty")} />
+        ) : (
+          <RunList
+            items={items}
+            selected={number}
+            hasMore={hasMore}
+            loadMore={loadMore}
+            onSelect={select}
+          />
+        )
+      }
+      detail={
+        number === undefined ? (
+          <p className="text-sm text-muted-foreground">{t("github.run.select")}</p>
+        ) : (
+          <RunDetailView
+            key={`${project.id}:${number}`}
+            dir={project.path}
+            id={number}
+            onChanged={reload}
+          />
+        )
+      }
+    />
+  );
+}
+
+/** Issues, pull requests and workflow runs of one project. */
 function Content({ project, projects }: { project: Project; projects: Project[] }) {
   const t = useText();
   const navigate = useNavigate();
@@ -28,8 +152,9 @@ function Content({ project, projects }: { project: Project; projects: Project[] 
   const [filter, setFilter] = useState<Filter>("open");
   const [writing, setWriting] = useState(false);
   const [available, setAvailable] = useState<boolean | null>(null);
+  // Grows when an issue is created, so the list of issues starts again and shows it.
+  const [created, setCreated] = useState(0);
   const target = useMemo((): GitHubTarget => ({ kind: "folder", path: project.path }), [project]);
-  const { items, loaded, hasMore, loadMore, reload } = useGithubList(project.path, kind, filter);
 
   useEffect(() => {
     let current = true;
@@ -42,8 +167,8 @@ function Content({ project, projects }: { project: Project; projects: Project[] 
     };
   }, [target]);
 
-  const go = useCallback(
-    (to: { projectId?: string; kind?: Kind; number?: number }) =>
+  const go = useCallback<Go>(
+    (to) =>
       void navigate({
         to: "/github/$projectId",
         params: { projectId: to.projectId ?? project.id },
@@ -51,13 +176,12 @@ function Content({ project, projects }: { project: Project; projects: Project[] 
       }),
     [navigate, project.id, kind],
   );
-  const select = useCallback((next: number) => go({ number: next }), [go]);
-  const created = useCallback(
+  const issueCreated = useCallback(
     (next: number) => {
-      reload();
+      setCreated((count) => count + 1);
       go({ kind: "issues", number: next });
     },
-    [reload, go],
+    [go],
   );
   const closeWriter = useCallback(() => setWriting(false), []);
 
@@ -95,12 +219,14 @@ function Content({ project, projects }: { project: Project; projects: Project[] 
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <ChoiceSelect
-          label={t("github.filter")}
-          value={filter}
-          items={filterItems}
-          onChange={setFilter}
-        />
+        {kind !== "runs" && (
+          <ChoiceSelect
+            label={t("github.filter")}
+            value={filter}
+            items={filterItems}
+            onChange={setFilter}
+          />
+        )}
         <Button size="sm" className="ml-auto" onClick={() => setWriting(true)}>
           <PlusIcon />
           {t("github.issue.new")}
@@ -108,43 +234,24 @@ function Content({ project, projects }: { project: Project; projects: Project[] 
       </header>
       {available === false ? (
         <p className="p-6 text-sm text-muted-foreground">{t("github.unavailable")}</p>
+      ) : kind === "runs" ? (
+        <RunsPane key={project.id} project={project} number={number} go={go} />
       ) : (
-        <div className="flex min-h-0 flex-1">
-          <div className="flex w-80 shrink-0 flex-col border-r">
-            {loaded && items.length === 0 ? (
-              <p className="p-4 text-sm text-muted-foreground">{t("github.empty")}</p>
-            ) : (
-              <ItemList
-                items={items}
-                selected={number}
-                hasMore={hasMore}
-                loadMore={loadMore}
-                onSelect={select}
-              />
-            )}
-          </div>
-          <div className="min-w-0 flex-1 [scrollbar-gutter:stable] overflow-auto p-4">
-            {number === undefined ? (
-              <p className="text-sm text-muted-foreground">{t("github.select")}</p>
-            ) : (
-              <ItemDetail
-                key={`${project.id}:${kind}:${number}`}
-                dir={project.path}
-                projectId={project.id}
-                kind={kind}
-                number={number}
-                onChanged={reload}
-              />
-            )}
-          </div>
-        </div>
+        <ItemsPane
+          key={`${kind}:${created}`}
+          project={project}
+          kind={kind}
+          filter={filter}
+          number={number}
+          go={go}
+        />
       )}
       <IssueDialog
         open={writing}
         target={target}
         editing={null}
         onClose={closeWriter}
-        onDone={created}
+        onDone={issueCreated}
       />
     </div>
   );
