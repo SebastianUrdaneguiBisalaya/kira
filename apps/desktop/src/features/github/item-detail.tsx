@@ -1,4 +1,4 @@
-import { PencilIcon, PlayIcon } from "lucide-react";
+import { CircleXIcon, PencilIcon, PlayIcon, RotateCcwIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { CommentForm } from "#components/comment-form";
@@ -8,6 +8,7 @@ import type { GitHubTarget, IssueDetail, ProjectId, PullRequestDetail } from "@k
 import { Badge } from "@kira/ui/components/badge";
 import { Button } from "@kira/ui/components/button";
 
+import { MergeDialog } from "../panel/pull-request/merge-dialog";
 import { useText } from "../preferences/store";
 import { useOpenSession } from "../sessions/navigation";
 import { IssueDialog } from "./issue-dialog";
@@ -149,13 +150,18 @@ export function ItemDetail({
             {t("github.edit")}
           </Button>
         )}
+        {kind === "pulls" && isOpen && "isDraft" in detail && !detail.isDraft && (
+          <MergeDialog target={target} pullRequest={detail} onDone={reload} />
+        )}
         {isOpen && (
           <Button variant="outline" size="sm" disabled={busy} onClick={() => change("close")}>
+            <CircleXIcon />
             {t("panel.pr.close")}
           </Button>
         )}
         {detail.state === "closed" && (
           <Button variant="outline" size="sm" disabled={busy} onClick={() => change("reopen")}>
+            <RotateCcwIcon />
             {t("panel.pr.reopen")}
           </Button>
         )}

@@ -143,7 +143,7 @@ export function RunDetailView({
             {t("github.run.rerunAll")}
           </Button>
         )}
-        {detail.state === "failed" && (
+        {(detail.state === "failed" || detail.state === "cancelled") && (
           <Button variant="outline" size="sm" disabled={busy} onClick={() => rerun("failed")}>
             <RotateCcwIcon />
             {t("github.run.rerunFailed")}

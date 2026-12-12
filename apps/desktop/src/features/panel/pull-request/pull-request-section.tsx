@@ -1,4 +1,4 @@
-import { CheckIcon, CircleDashedIcon, XIcon } from "lucide-react";
+import { CheckIcon, CircleDashedIcon, CircleXIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 
 import { CommentForm } from "#components/comment-form";
@@ -151,6 +151,7 @@ function Body({ dir, branch }: { dir: string; branch: string }) {
                 disabled={busy}
                 onClick={() => void change("close")}
               >
+                <CircleXIcon />
                 {t("panel.pr.close")}
               </Button>
             )}
@@ -161,6 +162,7 @@ function Body({ dir, branch }: { dir: string; branch: string }) {
                 disabled={busy}
                 onClick={() => void change("reopen")}
               >
+                <RotateCcwIcon />
                 {t("panel.pr.reopen")}
               </Button>
             )}
