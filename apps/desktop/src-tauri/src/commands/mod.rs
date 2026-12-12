@@ -51,6 +51,7 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         voice::start_dictation,
         voice::stop_dictation,
         projects::list_projects,
+        projects::list_available_projects,
         projects::add_project,
         projects::create_project,
         projects::remove_project,

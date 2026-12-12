@@ -26,7 +26,8 @@ export function Sidebar() {
   const t = useText();
   const setPaletteOpen = usePalette((state) => state.setOpen);
   const filtered = useSidebar((state) => state.project !== null || state.states.length > 0);
-  const { projects, allProjects, counts, items, loaded, hasMore, loadMore } = useSidebarData();
+  const { projects, allProjects, availableProjects, counts, items, loaded, hasMore, loadMore } =
+    useSidebarData();
 
   let empty: string | null = null;
   if (allProjects.length === 0) {
@@ -37,7 +38,7 @@ export function Sidebar() {
 
   return (
     <div className="flex h-full flex-col gap-2 p-2 text-xs">
-      <Toolbar projects={allProjects} />
+      <Toolbar projects={availableProjects} />
       <Tooltip>
         <TooltipTrigger
           render={

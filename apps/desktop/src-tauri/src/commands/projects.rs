@@ -29,6 +29,21 @@ pub(super) async fn list_projects(state: State<'_, AppState>) -> CommandResult<V
     Ok(state.storage.projects().await?)
 }
 
+/// The projects whose folder is still there. The others are only hidden: their history is kept, and
+/// they come back with their folder, such as one on a drive that was unplugged.
+#[tauri::command]
+pub(super) async fn list_available_projects(
+    state: State<'_, AppState>,
+) -> CommandResult<Vec<Project>> {
+    let mut projects = state.storage.projects().await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        projects.retain(|project| project.path.is_dir());
+        projects
+    })
+    .await
+    .map_err(|error| CommandError::other(error.to_string()))
+}
+
 #[tauri::command]
 pub(super) async fn add_project(
     state: State<'_, AppState>,
