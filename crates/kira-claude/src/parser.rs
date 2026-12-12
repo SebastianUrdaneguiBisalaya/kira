@@ -10,7 +10,7 @@ use std::{
 
 use kira_core::{
     AgentEvent, Message, PermissionId, PermissionRequest, ResumeToken, Role, Subagent, SubagentId,
-    ToolCallId, Usage,
+    ToolCallId, Usage, UsageLimit,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -50,8 +50,51 @@ enum Line {
     ControlCancelRequest {
         request_id: String,
     },
+    RateLimitEvent {
+        rate_limit_info: RateLimitInfo,
+    },
     #[serde(other)]
     Other,
+}
+
+/// Only a subscription reports windows; without them there is nothing to show.
+#[derive(Deserialize)]
+struct RateLimitInfo {
+    #[serde(default, rename = "unifiedWindows")]
+    windows: Option<Windows>,
+}
+
+#[derive(Deserialize)]
+struct Windows {
+    five_hour: Option<Window>,
+    seven_day: Option<Window>,
+}
+
+#[derive(Deserialize)]
+struct Window {
+    /// Share of the window used, from 0 to 1.
+    utilization: f64,
+    /// Seconds since the Unix epoch.
+    #[serde(rename = "resetsAt")]
+    resets_at: Option<i64>,
+}
+
+fn limits(info: RateLimitInfo) -> Option<AgentEvent> {
+    let windows = info.windows?;
+    let limits: Vec<UsageLimit> = [
+        (5 * 60, windows.five_hour),
+        (7 * 24 * 60, windows.seven_day),
+    ]
+    .into_iter()
+    .filter_map(|(window_minutes, window)| {
+        window.map(|window| UsageLimit {
+            window_minutes,
+            used_percent: window.utilization * 100.0,
+            resets_at: window.resets_at.map(|seconds| seconds.saturating_mul(1000)),
+        })
+    })
+    .collect();
+    (!limits.is_empty()).then_some(AgentEvent::Limits { limits })
 }
 
 #[derive(Deserialize)]
@@ -289,6 +332,9 @@ impl Parser {
                 parent_tool_use_id: None,
             } => self.blocks(message, Role::User),
             Line::Result(outcome) => self.outcome(outcome),
+            Line::RateLimitEvent { rate_limit_info } => {
+                limits(rate_limit_info).into_iter().collect()
+            }
             Line::ControlRequest {
                 request_id,
                 request:
@@ -530,6 +576,25 @@ mod tests {
             .lines()
             .flat_map(|line| parser.parse(line.as_bytes()))
             .collect()
+    }
+
+    #[test]
+    fn reads_the_usage_limits_of_the_account() {
+        let line = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","unifiedWindows":{"five_hour":{"utilization":0.25,"resetsAt":100},"seven_day":{"utilization":0.5}}}}"#;
+
+        let events = Parser::new(0.0).parse(line.as_bytes());
+
+        let limit = |window_minutes, used_percent, resets_at| UsageLimit {
+            window_minutes,
+            used_percent,
+            resets_at,
+        };
+        assert_eq!(
+            events,
+            [AgentEvent::Limits {
+                limits: vec![limit(300, 25.0, Some(100_000)), limit(10_080, 50.0, None)],
+            }]
+        );
     }
 
     #[test]

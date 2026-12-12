@@ -292,6 +292,9 @@ function reduce(chat: Chat, event: AgentEvent, now: number): Chat {
     }
     case "contextSize":
       return { ...chat, totals: { ...chat.totals, context: event.tokens } };
+    case "limits":
+      // They belong to the account, not to this chat: see the limits store.
+      return chat;
     case "turnCompleted":
       return {
         ...chat,

@@ -443,6 +443,12 @@ async fn apply(shared: &Shared, slot: &Slot, event: &AgentEvent) -> Result<()> {
                 .record_usage(slot.id.clone(), *usage, *context_window, slot.context())
                 .await?;
         }
+        AgentEvent::Limits { limits } => {
+            shared
+                .storage
+                .save_usage_limits(slot.id.clone(), limits.clone())
+                .await?;
+        }
         AgentEvent::SubagentStarted { subagent } => {
             slot.activity()
                 .subagents

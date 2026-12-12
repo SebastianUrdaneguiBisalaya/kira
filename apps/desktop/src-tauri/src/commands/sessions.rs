@@ -10,8 +10,8 @@ use kira_core::{
 use kira_git::{Removal, Repository};
 use kira_sessions::{RunningSubagent, Workspace};
 use kira_storage::{
-    ContextUse, NewSession, ProjectId, ProjectSessions, RestorePoint, SessionChoice, SessionCursor,
-    SessionFilter, SessionRecord, StoredMessage, TurnExtensions,
+    ContextUse, NewSession, ProjectId, ProjectSessions, ProviderLimits, RestorePoint,
+    SessionChoice, SessionCursor, SessionFilter, SessionRecord, StoredMessage, TurnExtensions,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -371,6 +371,12 @@ pub(super) async fn session_extensions(
     message_ids: Vec<i64>,
 ) -> CommandResult<Vec<TurnExtensions>> {
     Ok(state.storage.extensions(id, message_ids).await?)
+}
+
+/// The latest usage limits of each provider's account.
+#[tauri::command]
+pub(super) async fn usage_limits(state: State<'_, AppState>) -> CommandResult<Vec<ProviderLimits>> {
+    Ok(state.storage.usage_limits().await?)
 }
 
 #[tauri::command]

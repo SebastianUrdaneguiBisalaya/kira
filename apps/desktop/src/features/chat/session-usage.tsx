@@ -5,9 +5,10 @@ import { useText } from "../preferences/store";
 import type { Totals } from "./store";
 
 const number = new Intl.NumberFormat();
+const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
 
-/** How full the model's window is, as a thin bar; the tokens and the cost show on hover. */
-export function ContextMeter({ totals }: { totals: Totals }) {
+/** What the session spent and how full the model's window is; the exact counts show on hover. */
+export function SessionUsage({ totals }: { totals: Totals }) {
   const t = useText();
   const percent =
     totals.window && totals.window > 0
@@ -20,14 +21,24 @@ export function ContextMeter({ totals }: { totals: Totals }) {
           <button
             type="button"
             aria-label={t("chat.context.title")}
-            className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-2xs text-muted-foreground tabular-nums outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="flex items-center gap-3 rounded-lg border bg-card px-2.5 py-1 text-2xs text-muted-foreground tabular-nums outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
           />
         }
       >
-        <Progress value={percent ?? 0} className="w-10" aria-label={t("chat.context.title")} />
-        {percent !== null && <span>{percent}%</span>}
+        <span className="flex items-center gap-1.5">
+          <Progress value={percent ?? 0} className="w-16" aria-label={t("chat.context.title")} />
+          {percent !== null && <span>{percent}%</span>}
+        </span>
+        <span>
+          {t("chat.usage", {
+            input: compact.format(totals.input + totals.cached),
+            output: compact.format(totals.output),
+          })}
+        </span>
+        {/* The provider reports a cost or it does not; without one it is left out. */}
+        {totals.cost !== null && <span>${totals.cost.toFixed(2)}</span>}
       </HoverCardTrigger>
-      <HoverCardContent side="top" className="w-60 text-xs">
+      <HoverCardContent side="top" align="end" className="w-60 text-xs">
         <p className="mb-2 font-medium">{t("chat.context.title")}</p>
         {totals.window ? (
           <p className="mb-2 text-muted-foreground">

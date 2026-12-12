@@ -26,7 +26,7 @@ pub use command::SlashCommand;
 pub use dictation::DictationLanguage;
 pub use driver::{AgentDriver, AgentSession, DriverFuture, EVENT_BUFFER, SessionHandle};
 pub use error::{Error, Result};
-pub use event::{AgentEvent, Message, Role, Subagent};
+pub use event::{AgentEvent, Message, Role, Subagent, UsageLimit};
 pub use id::{ModelId, PermissionId, ProviderId, ResumeToken, SessionId, SubagentId, ToolCallId};
 pub use model::{Capabilities, Model};
 pub use page::{MAX_PAGE, Page, page_size};

@@ -5,6 +5,7 @@ import type { Feed, SessionId, SessionState } from "@kira/ipc";
 
 import { enqueueEvent } from "../chat/feed";
 import { useChat } from "../chat/store";
+import { loadLimits } from "../limits/store";
 import { useNotifications } from "../notifications/store";
 import { text } from "../preferences/store";
 import { useSessions } from "./store";
@@ -44,6 +45,10 @@ async function handle(message: Feed) {
     useSessions.getState().touch();
   } else if (message.type === "update" && message.update.change.kind === "event") {
     enqueueEvent(message.update.sessionId, message.update.change.event);
+    // Already saved: the backend stores an event before publishing it.
+    if (message.update.change.event.type === "limits") {
+      await loadLimits();
+    }
   } else if (message.type === "update" && message.update.change.kind === "extensions") {
     useChat.getState().setExtensions(message.update.sessionId, message.update.change.extensions);
   } else if (message.type === "update" && message.update.change.kind === "state") {
