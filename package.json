@@ -9,6 +9,9 @@
     ],
     "catalog": {
       "@base-ui/react": "1.9.0",
+      "@tailwindcss/turbopack": "4.3.5",
+      "@types/node": "20.19.43",
+      "next": "16.5.1",
       "@fontsource-variable/cascadia-code": "5.3.1",
       "@fontsource-variable/manrope": "5.3.2",
       "@fontsource-variable/space-grotesk": "5.3.1",

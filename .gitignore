@@ -7,3 +7,10 @@ apps/desktop/src-tauri/gen
 .env.*
 .vscode
 ui-reference
+
+# Next.js
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+.vercel
