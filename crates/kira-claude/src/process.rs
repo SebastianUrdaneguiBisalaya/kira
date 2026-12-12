@@ -117,11 +117,16 @@ impl SessionHandle for Handle {
             let text = (!prompt.text.is_empty() || prompt.images().is_empty())
                 .then(|| json!({ "type": "text", "text": prompt.text }));
             let content: Vec<_> = text.into_iter().chain(images).collect();
-            self.write(json!({
+            let mut message = json!({
                 "type": "user",
                 "message": { "role": "user", "content": content },
-            }))
-            .await
+                // The CLI counts only these among the messages waiting for a turn.
+                "origin": { "kind": "human" },
+            });
+            if let Some(id) = prompt.id {
+                message["uuid"] = parser::prompt_uuid(id).into();
+            }
+            self.write(message).await
         })
     }
 

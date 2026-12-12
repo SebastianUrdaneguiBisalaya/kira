@@ -187,7 +187,11 @@ usage: Usage,
  * How many tokens the model can hold at once, when the provider says so. The context
  * in use is this turn's input.
  */
-contextWindow: number | null, } | { "type": "turnCompleted" } | { "type": "failed", 
+contextWindow: number | null, } | { "type": "promptsRead", 
+/**
+ * The [`Prompt::id`](crate::Prompt::id) of each one.
+ */
+ids: Array<number>, } | { "type": "turnFollows" } | { "type": "turnCompleted" } | { "type": "failed", 
 /**
  * Explanation for the user.
  */

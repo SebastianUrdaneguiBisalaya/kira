@@ -76,6 +76,7 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         sessions::restore_points,
         sessions::restore_session,
         sessions::stop_session,
+        sessions::queued_messages,
         sessions::pending_permissions,
         sessions::respond_permission,
         sessions::running_subagents,

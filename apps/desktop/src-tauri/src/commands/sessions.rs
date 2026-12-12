@@ -457,9 +457,22 @@ pub(super) async fn restore_session(
     state.cancellable(state.sessions.restore(&id, point)).await
 }
 
+/// Stops the agent and returns the messages it had not read, which leave the history.
 #[tauri::command]
-pub(super) async fn stop_session(state: State<'_, AppState>, id: SessionId) -> CommandResult<()> {
+pub(super) async fn stop_session(
+    state: State<'_, AppState>,
+    id: SessionId,
+) -> CommandResult<Vec<i64>> {
     Ok(state.sessions.stop(&id).await?)
+}
+
+/// Messages waiting for the agent to read them.
+#[tauri::command]
+pub(super) async fn queued_messages(
+    state: State<'_, AppState>,
+    id: SessionId,
+) -> CommandResult<Vec<i64>> {
+    Ok(state.sessions.queued(&id))
 }
 
 #[tauri::command]

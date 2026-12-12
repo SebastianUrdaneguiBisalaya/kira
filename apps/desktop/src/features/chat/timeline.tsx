@@ -141,6 +141,14 @@ export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
                 <ApprovalCard session={id} request={request} subagents={chat.subagents} />
               </MessageScrollerItem>
             ))}
+            {chat.queued.map((item) => (
+              <MessageScrollerItem key={item.key} messageId={item.key}>
+                <div className="opacity-60">
+                  <ItemRow item={item} />
+                </div>
+                <p className="mt-1 text-right text-xs text-muted-foreground">{t("chat.queued")}</p>
+              </MessageScrollerItem>
+            ))}
           </MessageScrollerContent>
         </MessageScrollerViewport>
         {/* Children replace the button's own icon, so the icon is drawn here. */}

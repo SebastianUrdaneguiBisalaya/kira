@@ -7,7 +7,7 @@ use kira_core::SessionId;
 use kira_git::Repository;
 use kira_storage::{RestorePoint, SessionRecord};
 
-use crate::{Error, Result, SessionManager};
+use crate::{Error, Result, SessionManager, slot::Slot};
 
 impl SessionManager {
     /// Where a session can go back to, newest first. `None` if its folder is
@@ -107,6 +107,23 @@ impl SessionManager {
             .add_restore_point(id.clone(), Some(message), commit)
             .await?;
         forget(&repository, id, &unused).await;
+        Ok(())
+    }
+
+    /// Deletes messages the agent never read, and the snapshots saved before
+    /// them.
+    pub(crate) async fn withdraw(&self, slot: &Slot, messages: Vec<i64>) -> Result<()> {
+        let unused = self
+            .shared
+            .storage
+            .delete_messages(slot.id.clone(), messages)
+            .await?;
+        if unused.is_empty() {
+            return Ok(());
+        }
+        if let Some(repository) = repository(&slot.working_dir).await? {
+            forget(&repository, &slot.id, &unused).await;
+        }
         Ok(())
     }
 

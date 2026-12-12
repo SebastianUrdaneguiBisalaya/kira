@@ -24,7 +24,7 @@ const slug = (text: string) =>
 const titleOf = (text: string) => text.trim().split("\n")[0]?.slice(0, 60) || "…";
 
 /**
- * Sends a message. Without an open session the first message creates one, in the project folder or
+ * Sends a message. While the agent works it waits until the agent reads it. Without an open session the first message creates one, in the project folder or
  * in a new worktree, and opens it with `open`.
  *
  * # Errors
@@ -59,15 +59,30 @@ export async function sendMessage(
     open(id);
   }
   const chat = useChat.getState();
-  chat.addUser(id, text, images.length);
-  chat.setState(id, "working");
+  const { key, waits } = chat.addUser(id, text, images.length);
+  if (!waits) {
+    chat.setState(id, "working");
+  }
   try {
-    const messageId = await sessions.send(id, text, images);
-    chat.attachMessage(id, messageId);
-    // A point was saved before this message.
-    await chat.loadPoints(id);
+    chat.attachMessage(id, key, await sessions.send(id, text, images));
   } catch (error) {
-    chat.setState(id, "done");
+    if (waits) {
+      // The turn in progress goes on without it.
+      chat.dropQueued(id, key);
+    } else {
+      chat.setState(id, "done");
+    }
     throw error;
   }
+}
+
+/**
+ * Stops the agent. Resolves to the text of the messages it had not read, for the user to keep.
+ *
+ * # Errors
+ *
+ * Rejects if the agent cannot be stopped.
+ */
+export async function stopSession(id: SessionId) {
+  return useChat.getState().withdraw(id, await sessions.stop(id));
 }

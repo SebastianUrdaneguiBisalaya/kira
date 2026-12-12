@@ -133,7 +133,18 @@ pub enum AgentEvent {
         /// in use is this turn's input.
         context_window: Option<u64>,
     },
-    /// The agent finished its turn and waits for the next message.
+    /// The agent read these messages and is answering them. A message sent during a turn waits
+    /// until the agent takes it, in the same turn or in the next one. It may name messages
+    /// already reported.
+    PromptsRead {
+        /// The [`Prompt::id`](crate::Prompt::id) of each one.
+        ids: Vec<i64>,
+    },
+    /// Messages sent during the turn are still waiting, so another turn starts by itself when
+    /// this one ends. Sent right before the turn ends.
+    TurnFollows,
+    /// The agent finished its turn. It waits for the next message unless
+    /// [`TurnFollows`](Self::TurnFollows) came before.
     TurnCompleted,
     /// The turn failed.
     Failed {

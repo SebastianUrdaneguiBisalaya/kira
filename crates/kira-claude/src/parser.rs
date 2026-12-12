@@ -30,10 +30,13 @@ enum Line {
     StreamEvent {
         event: StreamEvent,
         parent_tool_use_id: Option<String>,
+        /// Only on the first piece of a reply: the messages it answers.
+        user_message_uuids: Option<Vec<String>>,
     },
     Assistant {
         message: Body,
         parent_tool_use_id: Option<String>,
+        user_message_uuids: Option<Vec<String>>,
     },
     User {
         message: Body,
@@ -170,6 +173,10 @@ struct Outcome {
     api_error_status: Option<u16>,
     total_cost_usd: Option<f64>,
     usage: Option<Tokens>,
+    /// Every message the turn answered.
+    user_message_uuids: Option<Vec<String>>,
+    /// Messages of the user still waiting; each gets read in a turn that starts by itself.
+    queued_turn_count: Option<u64>,
     /// Per model; the keys are model names.
     #[serde(rename = "modelUsage", default)]
     model_usage: HashMap<String, ModelUsage>,
@@ -191,6 +198,24 @@ struct Tokens {
     cache_creation_input_tokens: u64,
     #[serde(default)]
     cache_read_input_tokens: u64,
+}
+
+/// What every prompt's UUID starts with: a valid version 4 one, with the id in its last group.
+const PROMPT_UUID: &str = "00000000-0000-4000-8000-";
+
+/// The UUID the CLI knows a prompt by, which it echoes when the agent reads it. Made from the id,
+/// so telling them apart needs no table that grows with the session.
+pub(crate) fn prompt_uuid(id: i64) -> String {
+    format!("{PROMPT_UUID}{id:012x}")
+}
+
+/// The prompts the CLI says were read, if any is Kira's.
+fn prompts_read(uuids: Option<Vec<String>>) -> Option<AgentEvent> {
+    let ids: Vec<i64> = uuids?
+        .iter()
+        .filter_map(|uuid| i64::from_str_radix(uuid.strip_prefix(PROMPT_UUID)?, 16).ok())
+        .collect();
+    (!ids.is_empty()).then_some(AgentEvent::PromptsRead { ids })
 }
 
 /// State needed across the lines of one session.
@@ -233,10 +258,15 @@ impl Parser {
             Line::StreamEvent {
                 event,
                 parent_tool_use_id: None,
-            } => text_delta(event).into_iter().collect(),
+                user_message_uuids,
+            } => prompts_read(user_message_uuids)
+                .into_iter()
+                .chain(text_delta(event))
+                .collect(),
             Line::Assistant {
                 message,
                 parent_tool_use_id: None,
+                user_message_uuids,
             } => {
                 let context = message.usage.as_ref().map(|tokens| {
                     tokens
@@ -247,6 +277,10 @@ impl Parser {
                 let mut events = self.blocks(message, Role::Assistant);
                 if let Some(tokens) = context.filter(|tokens| *tokens > 0) {
                     events.insert(0, AgentEvent::ContextSize { tokens });
+                }
+                // Before the reply, which answers them.
+                if let Some(read) = prompts_read(user_message_uuids) {
+                    events.insert(0, read);
                 }
                 events
             }
@@ -329,8 +363,9 @@ impl Parser {
     }
 
     fn outcome(&mut self, outcome: Outcome) -> Vec<AgentEvent> {
-        let mut events = Vec::with_capacity(2);
+        let mut events = Vec::with_capacity(4);
         self.skill_call = None;
+        events.extend(prompts_read(outcome.user_message_uuids));
         let cost_usd = outcome.total_cost_usd.map(|total| {
             // A total below what was recorded means the CLI started counting again: the total
             // is then this turn's own.
@@ -359,6 +394,9 @@ impl Parser {
                     .filter_map(|model| model.context_window)
                     .max(),
             });
+        }
+        if outcome.queued_turn_count.is_some_and(|waiting| waiting > 0) {
+            events.push(AgentEvent::TurnFollows);
         }
         events.push(if outcome.is_error || outcome.subtype != "success" {
             let message = if outcome.api_error_status == Some(401) {
@@ -684,6 +722,50 @@ mod tests {
         .collect();
 
         assert_eq!(sizes, [900_103, 950_203, 12_053]);
+    }
+
+    #[test]
+    fn tells_which_messages_were_read_and_whether_a_turn_follows() {
+        let (first, second) = (prompt_uuid(41), prompt_uuid(42));
+        assert_eq!(first.len(), 36);
+        let mut parser = Parser::new(0.0);
+        let events = parse_all(
+            &mut parser,
+            &[
+                // The first piece of a reply, then one without the field.
+                format!(
+                    r#"{{"type":"stream_event","event":{{"type":"message_start"}},"parent_tool_use_id":null,"user_message_uuids":["{first}"]}}"#
+                ),
+                r#"{"type":"stream_event","event":{"delta":{"type":"text_delta","text":"a"}},"parent_tool_use_id":null}"#.to_owned(),
+                // Read between two tool calls. A UUID that is not Kira's is left out.
+                format!(
+                    r#"{{"type":"assistant","message":{{"content":[{{"type":"text","text":"b"}}]}},"parent_tool_use_id":null,"user_message_uuids":["{first}","{second}","9b2f3c1e-0000-4000-8000-000000000001"]}}"#
+                ),
+                r#"{"type":"result","subtype":"success","queued_turn_count":1}"#.to_owned(),
+                r#"{"type":"result","subtype":"success","queued_turn_count":0}"#.to_owned(),
+            ]
+            .join("\n"),
+        );
+
+        assert_eq!(
+            events,
+            vec![
+                AgentEvent::PromptsRead { ids: vec![41] },
+                AgentEvent::TextDelta {
+                    text: "a".to_owned()
+                },
+                AgentEvent::PromptsRead { ids: vec![41, 42] },
+                AgentEvent::Message {
+                    message: Message {
+                        role: Role::Assistant,
+                        text: "b".to_owned(),
+                    },
+                },
+                AgentEvent::TurnFollows,
+                AgentEvent::TurnCompleted,
+                AgentEvent::TurnCompleted,
+            ]
+        );
     }
 
     #[test]

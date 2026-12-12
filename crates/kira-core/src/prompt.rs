@@ -10,6 +10,9 @@ pub const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
 /// A user message.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Prompt {
+    /// Identifies the message in [`AgentEvent::PromptsRead`](crate::AgentEvent::PromptsRead);
+    /// `None` if nobody needs to know when the agent reads it.
+    pub id: Option<i64>,
     /// The text.
     pub text: String,
     /// Attached images, at most [`MAX_IMAGES`].
@@ -27,6 +30,7 @@ impl Prompt {
             return Err(Error::TooManyImages);
         }
         Ok(Self {
+            id: None,
             text: text.into(),
             images,
         })
@@ -41,6 +45,7 @@ impl Prompt {
 impl From<String> for Prompt {
     fn from(text: String) -> Self {
         Self {
+            id: None,
             text,
             images: Vec::new(),
         }

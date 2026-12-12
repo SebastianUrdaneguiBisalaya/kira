@@ -36,6 +36,9 @@ export type Item =
     }
   | { kind: "failure"; key: string; message: string };
 
+/** A message of the user, in the timeline or waiting for the agent. */
+export type UserItem = Extract<Item, { kind: "user" }>;
+
 /** Tokens and cost of a session, and how much of the model's window the last turn filled. */
 export interface Totals {
   input: number;
@@ -51,6 +54,10 @@ export interface Totals {
 
 export interface Chat {
   items: Item[];
+  /** Messages sent during the turn that the agent has not read yet, oldest first. */
+  queued: UserItem[];
+  /** Messages read before their send answered with their id. Empty when no send is in progress. */
+  early: number[];
   /** Cursor of the older page, `null` when the whole history is loaded. */
   older: number | null;
   loadingOlder: boolean;
@@ -73,6 +80,26 @@ const KEPT = 4;
 
 let counter = 0;
 const nextKey = () => `item-${++counter}`;
+
+/** Moves to the timeline the waiting messages the agent read. */
+function markRead(chat: Chat, ids: number[], now: number): Chat {
+  const isRead = (item: UserItem) => item.messageId !== null && ids.includes(item.messageId);
+  const sending = chat.queued.some((item) => item.messageId === null);
+  const read = chat.queued.filter(isRead);
+  if (read.length === 0 && !sending) {
+    return chat;
+  }
+  return {
+    ...chat,
+    items: read.length > 0 ? [...closeReasoning(chat.items, now), ...read] : chat.items,
+    queued: chat.queued.filter((item) => !isRead(item)),
+    early: sending ? [...chat.early, ...ids] : [],
+  };
+}
+
+/** The ids of the messages waiting, without those still being sent. */
+const waitingIds = (chat: Chat) =>
+  chat.queued.flatMap((item) => (item.messageId === null ? [] : [item.messageId]));
 
 const fromStored = ({ id, message }: StoredMessage): Item =>
   message.role === "user"
@@ -284,6 +311,9 @@ function reduce(chat: Chat, event: AgentEvent, now: number): Chat {
         ],
         permissions: [],
       };
+    case "promptsRead":
+      return markRead(chat, event.ids, now);
+    case "turnFollows":
     case "started":
       return chat;
   }
@@ -298,10 +328,17 @@ interface ChatState {
   /** Applies what the agent did. Ignored for sessions that were never opened. */
   apply: (id: SessionId, event: AgentEvent) => void;
   setState: (id: SessionId, state: SessionState) => void;
-  /** Shows the message the user just sent. */
-  addUser: (id: SessionId, text: string, images: number) => void;
-  /** Ties the message just sent to the id the history gave it. */
-  attachMessage: (id: SessionId, messageId: number) => void;
+  /**
+   * Shows the message being sent: in the timeline, or waiting if the agent is in a turn. Returns
+   * its key and whether it waits.
+   */
+  addUser: (id: SessionId, text: string, images: number) => { key: string; waits: boolean };
+  /** Ties a message to the id the history gave it. */
+  attachMessage: (id: SessionId, key: string, messageId: number) => void;
+  /** Removes a waiting message that could not be sent. */
+  dropQueued: (id: SessionId, key: string) => void;
+  /** Takes out the messages the agent never read, and returns their text. */
+  withdraw: (id: SessionId, messageIds: number[]) => string;
   /** Records what a turn used. */
   setExtensions: (id: SessionId, turn: TurnExtensions) => void;
   /** Reads the restore points again. */
@@ -326,22 +363,29 @@ export const useChat = create<ChatState>()((set, get) => {
       if (get().chats[id]) {
         return;
       }
-      const [page, record, usage, context, permissions, running, points] = await Promise.all([
-        sessions.messages(id, null, PAGE),
-        sessions.get(id),
-        sessions.usage(id),
-        sessions.context(id),
-        sessions.pendingPermissions(id),
-        sessions.subagents(id),
-        sessions.restorePoints(id),
-      ]);
+      const [page, record, usage, context, permissions, running, points, queued] =
+        await Promise.all([
+          sessions.messages(id, null, PAGE),
+          sessions.get(id),
+          sessions.usage(id),
+          sessions.context(id),
+          sessions.pendingPermissions(id),
+          sessions.subagents(id),
+          sessions.restorePoints(id),
+          sessions.queued(id),
+        ]);
       const extensions = await turnExtensions(id, page.items);
       // Another call may have opened it while this one was reading.
       if (get().chats[id]) {
         return;
       }
+      const items = page.items.map(fromStored);
+      const waits = (item: Item): item is UserItem =>
+        item.kind === "user" && item.messageId !== null && queued.includes(item.messageId);
       const chat: Chat = {
-        items: page.items.map(fromStored),
+        items: items.filter((item) => !waits(item)),
+        queued: items.filter(waits),
+        early: [],
         older: page.next,
         loadingOlder: false,
         state: record.state,
@@ -381,28 +425,62 @@ export const useChat = create<ChatState>()((set, get) => {
 
     apply: (id, event) => update(id, (chat) => reduce(chat, event, Date.now())),
 
-    setState: (id, state) => update(id, (chat) => ({ ...chat, state })),
-
-    addUser: (id, text, images) =>
+    setState: (id, state) =>
       update(id, (chat) => ({
-        ...chat,
-        items: [...chat.items, { kind: "user", key: nextKey(), text, images, messageId: null }],
+        // Once the agent is done nothing waits for it.
+        ...(state === "done" ? markRead(chat, waitingIds(chat), Date.now()) : chat),
+        state,
       })),
 
-    attachMessage: (id, messageId) =>
+    addUser: (id, text, images) => {
+      const key = nextKey();
+      const waits = (get().chats[id]?.state ?? "done") !== "done";
+      const item: UserItem = { kind: "user", key, text, images, messageId: null };
+      update(id, (chat) =>
+        waits
+          ? { ...chat, queued: [...chat.queued, item] }
+          : { ...chat, items: [...chat.items, item] },
+      );
+      return { key, waits };
+    },
+
+    attachMessage: (id, key, messageId) =>
       update(id, (chat) => {
-        // The message just sent is the last one of the user without an id.
-        const index = chat.items
-          .map((item) => item.kind === "user" && item.messageId === null)
-          .lastIndexOf(true);
-        const item = chat.items[index];
-        if (item?.kind !== "user") {
-          return chat;
+        const attach = <T extends Item>(item: T): T =>
+          item.key === key && item.kind === "user" ? { ...item, messageId } : item;
+        if (!chat.queued.some((item) => item.key === key)) {
+          return { ...chat, items: chat.items.map(attach) };
         }
-        const items = [...chat.items];
-        items[index] = { ...item, messageId };
-        return { ...chat, items };
+        const attached = { ...chat, queued: chat.queued.map(attach) };
+        // The agent may have read it, or finished, before the send answered.
+        const read = chat.state === "done" || chat.early.includes(messageId);
+        return read
+          ? markRead(attached, [messageId], Date.now())
+          : {
+              ...attached,
+              early: attached.queued.some((item) => item.messageId === null) ? chat.early : [],
+            };
       }),
+
+    dropQueued: (id, key) =>
+      update(id, (chat) => ({ ...chat, queued: chat.queued.filter((item) => item.key !== key) })),
+
+    withdraw: (id, messageIds) => {
+      const chat = get().chats[id];
+      if (!chat || messageIds.length === 0) {
+        return "";
+      }
+      // The session is done by now, so they may have moved to the timeline.
+      const isUnread = (item: Item): item is UserItem =>
+        item.kind === "user" && item.messageId !== null && messageIds.includes(item.messageId);
+      const unread = [...chat.items.filter(isUnread), ...chat.queued.filter(isUnread)];
+      update(id, (current) => ({
+        ...current,
+        items: current.items.filter((item) => !isUnread(item)),
+        queued: current.queued.filter((item) => !isUnread(item)),
+      }));
+      return unread.map((item) => item.text).join("\n\n");
+    },
 
     setExtensions: (id, turn) =>
       update(id, (chat) => ({

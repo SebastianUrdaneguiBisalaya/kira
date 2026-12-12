@@ -30,7 +30,8 @@ pub struct AgentSession {
 /// Dropping the handle must terminate the agent's process tree, so that no
 /// process outlives Kira.
 pub trait SessionHandle: Send + Sync {
-    /// Sends a user message, starting a new turn.
+    /// Sends a user message. Between turns it starts one; during a turn it
+    /// waits until the agent can read it, without interrupting it.
     ///
     /// # Errors
     ///

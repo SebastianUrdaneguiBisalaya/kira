@@ -82,14 +82,20 @@ export const sessions = {
   context: (id: SessionId) => invoke<ContextUse>("session_context", { id }),
   /** Uploads an image and returns the id to send it with. */
   attachImage: (bytes: Uint8Array) => invoke<number>("attach_image", bytes),
-  /** Resolves to the id the message was stored with. */
+  /**
+   * Resolves to the id the message was stored with. During a turn the message waits until the
+   * agent reads it, which a `promptsRead` event tells.
+   */
   send: (id: SessionId, text: string, images: number[] = []) =>
     invoke<number>("send_message", { id, text, images }),
   /** Where the session can go back to, newest first. `null` without git: no undo. */
   restorePoints: (id: SessionId) => invoke<RestorePoint[] | null>("restore_points", { id }),
   /** Replaces the session's files. Ask the user to confirm first. */
   restore: (id: SessionId, point: number) => invoke<void>("restore_session", { id, point }),
-  stop: (id: SessionId) => invoke<void>("stop_session", { id }),
+  /** Resolves to the messages the agent had not read, which leave the history. */
+  stop: (id: SessionId) => invoke<number[]>("stop_session", { id }),
+  /** Messages sent during the turn that the agent has not read yet, oldest first. */
+  queued: (id: SessionId) => invoke<number[]>("queued_messages", { id }),
   pendingPermissions: (id: SessionId) => invoke<PermissionRequest[]>("pending_permissions", { id }),
   respondPermission: (id: SessionId, request: PermissionId, decision: PermissionDecision) =>
     invoke<void>("respond_permission", { id, request, decision }),

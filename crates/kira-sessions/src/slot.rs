@@ -47,6 +47,47 @@ pub(crate) struct Activity {
     permissions: Vec<(PermissionRequest, Instant)>,
     /// The turn in progress, if Kira sent its message.
     turn: Option<TurnExtensions>,
+    /// Messages sent during a turn that the agent has not read yet, oldest first. At most
+    /// [`MAX_QUEUED`].
+    queued: Vec<i64>,
+    /// The agent said it starts another turn by itself when this one ends.
+    turn_follows: bool,
+}
+
+/// Messages that can wait for the agent at once.
+pub(crate) const MAX_QUEUED: usize = 32;
+
+/// How a turn ended.
+struct TurnEnd {
+    /// What it used, if anything.
+    uses: Option<TurnExtensions>,
+    /// Messages that were waiting and that no turn is known to follow for.
+    left: Vec<i64>,
+    /// Another turn starts by itself.
+    follows: bool,
+}
+
+impl Activity {
+    /// Starts counting what the turn of `message_id` uses. Returns what the one before it used.
+    fn begin_turn(&mut self, message_id: i64) -> Option<TurnExtensions> {
+        let ended = self.finish_turn();
+        self.turn = Some(TurnExtensions {
+            message_id,
+            uses: Vec::new(),
+        });
+        ended
+    }
+
+    /// What the finished turn used, if it used anything.
+    fn finish_turn(&mut self) -> Option<TurnExtensions> {
+        let mut turn = self.turn.take()?;
+        if turn.uses.is_empty() {
+            return None;
+        }
+        // Stable, so ties keep the order they were first used in.
+        turn.uses.sort_by_key(|used| std::cmp::Reverse(used.count));
+        Some(turn)
+    }
 }
 
 impl Slot {
@@ -61,6 +102,8 @@ impl Slot {
                 subagents: Vec::new(),
                 permissions: Vec::new(),
                 turn: None,
+                queued: Vec::new(),
+                turn_follows: false,
             }),
             always_allowed: Mutex::new(HashSet::new()),
             generation: AtomicU64::new(0),
@@ -100,20 +143,68 @@ impl Slot {
         connection.as_ref().map(|open| Arc::clone(&open.handle))
     }
 
-    /// Forgets everything that belonged to a connection that ended.
-    pub(crate) fn clear_activity(&self) {
+    /// Forgets everything that belonged to a connection that ended. Returns
+    /// the messages the agent never read.
+    pub(crate) fn clear_activity(&self) -> Vec<i64> {
         let mut activity = self.activity();
         activity.subagents.clear();
         activity.permissions.clear();
         activity.turn = None;
+        activity.turn_follows = false;
+        std::mem::take(&mut activity.queued)
     }
 
-    /// Starts counting what the turn of `message_id` uses.
-    pub(crate) fn start_turn(&self, message_id: i64) {
-        self.activity().turn = Some(TurnExtensions {
-            message_id,
-            uses: Vec::new(),
-        });
+    /// Takes in a message about to be sent. Between turns it starts one, and
+    /// the session counts as working from here on; during a turn it waits.
+    /// Returns whether it waits.
+    pub(crate) fn accept(&self, message_id: i64) -> bool {
+        let mut activity = self.activity();
+        if activity.state == SessionState::Done {
+            activity.state = SessionState::Working;
+            activity.begin_turn(message_id);
+            return false;
+        }
+        activity.queued.push(message_id);
+        true
+    }
+
+    /// Forgets a waiting message that could not be sent.
+    pub(crate) fn unqueue(&self, message_id: i64) {
+        self.activity().queued.retain(|id| *id != message_id);
+    }
+
+    /// Messages the agent has not read yet, oldest first.
+    pub(crate) fn queued(&self) -> Vec<i64> {
+        self.activity().queued.clone()
+    }
+
+    /// The agent read these messages. What it does from now on belongs to the
+    /// latest of them; returns what it had used for the one before.
+    fn read(&self, ids: &[i64]) -> Option<TurnExtensions> {
+        let mut activity = self.activity();
+        let waiting = activity.queued.len();
+        activity.queued.retain(|id| !ids.contains(id));
+        // The agent repeats the messages of the turn in progress.
+        if activity.queued.len() == waiting && activity.turn.is_some() {
+            return None;
+        }
+        activity.begin_turn(*ids.iter().max()?)
+    }
+
+    /// Ends the turn in progress.
+    fn end_turn(&self) -> TurnEnd {
+        let mut activity = self.activity();
+        activity.permissions.clear();
+        let follows = std::mem::take(&mut activity.turn_follows);
+        TurnEnd {
+            uses: activity.finish_turn(),
+            left: if follows {
+                Vec::new()
+            } else {
+                std::mem::take(&mut activity.queued)
+            },
+            follows,
+        }
     }
 
     /// Counts a skill or MCP tool used by the current turn.
@@ -133,17 +224,6 @@ impl Slot {
                 count: 1,
             });
         }
-    }
-
-    /// What the finished turn used, if it used anything.
-    fn finish_turn(&self) -> Option<TurnExtensions> {
-        let mut turn = self.activity().turn.take()?;
-        if turn.uses.is_empty() {
-            return None;
-        }
-        // Stable, so ties keep the order they were first used in.
-        turn.uses.sort_by_key(|used| std::cmp::Reverse(used.count));
-        Some(turn)
     }
 
     pub(crate) fn pending_permissions(&self) -> Vec<PermissionRequest> {
@@ -306,7 +386,39 @@ async fn answered_by_rule(slot: &Slot, event: &AgentEvent) -> bool {
         .is_ok()
 }
 
+/// Records and announces what a turn used, if it used anything.
+async fn save_uses(shared: &Shared, slot: &Slot, turn: Option<TurnExtensions>) -> Result<()> {
+    let Some(turn) = turn else {
+        return Ok(());
+    };
+    // Announced even if saving fails: the turn did use them.
+    let saved = shared
+        .storage
+        .save_extensions(slot.id.clone(), turn.message_id, turn.uses.clone())
+        .await;
+    shared.publish(&slot.id, Change::Extensions { extensions: turn });
+    Ok(saved?)
+}
+
+/// Whether the agent does this only while it works on a turn.
+fn is_work(event: &AgentEvent) -> bool {
+    matches!(
+        event,
+        AgentEvent::PromptsRead { .. }
+            | AgentEvent::TextDelta { .. }
+            | AgentEvent::ReasoningDelta { .. }
+            | AgentEvent::Reasoning { .. }
+            | AgentEvent::Message { .. }
+            | AgentEvent::ToolStarted { .. }
+    )
+}
+
 async fn apply(shared: &Shared, slot: &Slot, event: &AgentEvent) -> Result<()> {
+    // A turn can start by itself: a message can reach the agent just as it ends a turn, too late
+    // to be counted as waiting.
+    if is_work(event) && !slot.is_active() {
+        shared.set_state(slot, SessionState::Working).await?;
+    }
     match event {
         AgentEvent::Started {
             resume_token: Some(token),
@@ -354,19 +466,23 @@ async fn apply(shared: &Shared, slot: &Slot, event: &AgentEvent) -> Result<()> {
             }
         }
         AgentEvent::ContextSize { tokens } => slot.set_context(*tokens),
+        AgentEvent::PromptsRead { ids } => save_uses(shared, slot, slot.read(ids)).await?,
+        AgentEvent::TurnFollows => slot.activity().turn_follows = true,
         AgentEvent::ToolStarted { kind, .. } => slot.count_use(kind),
         AgentEvent::TurnCompleted | AgentEvent::Failed { .. } => {
-            slot.activity().permissions.clear();
-            if let Some(turn) = slot.finish_turn() {
-                // Announced even if saving fails: the turn did use them.
-                let saved = shared
-                    .storage
-                    .save_extensions(slot.id.clone(), turn.message_id, turn.uses.clone())
-                    .await;
-                shared.publish(&slot.id, Change::Extensions { extensions: turn });
-                saved?;
+            let end = slot.end_turn();
+            if !end.left.is_empty() {
+                // The agent has nothing waiting, so it took them or dropped them.
+                let event = AgentEvent::PromptsRead { ids: end.left };
+                shared.publish(&slot.id, Change::Event { event });
             }
-            shared.set_state(slot, SessionState::Done).await?;
+            let saved = save_uses(shared, slot, end.uses).await;
+            if !end.follows {
+                shared.set_state(slot, SessionState::Done).await?;
+            } else if slot.activity().state != SessionState::Working {
+                shared.set_state(slot, SessionState::Working).await?;
+            }
+            saved?;
         }
         _ => {}
     }
