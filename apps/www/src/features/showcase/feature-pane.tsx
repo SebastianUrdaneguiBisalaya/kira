@@ -37,8 +37,11 @@ export function FeaturePane({ pane, reversed }: { pane: Pane; reversed: boolean 
           {pane.text}
         </p>
       </div>
-      <div className="min-h-[26rem] flex-1 min-[900px]:min-h-0">
-        <AppSpotlight parts={pane.parts} label={pane.label} focused={seen} />
+      {/* Stacked, the box has no definite height, so the app is stretched over it instead. */}
+      <div className="relative min-h-[26rem] flex-1 min-[900px]:min-h-0">
+        <div className="absolute inset-0">
+          <AppSpotlight parts={pane.parts} label={pane.label} focused={seen} />
+        </div>
       </div>
     </article>
   );
