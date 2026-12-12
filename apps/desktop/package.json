@@ -24,6 +24,8 @@
     "@tanstack/react-virtual": "catalog:",
     "@usehotkeys/core": "catalog:",
     "@usehotkeys/react": "catalog:",
+    "@xterm/addon-fit": "catalog:",
+    "@xterm/xterm": "catalog:",
     "react": "catalog:",
     "react-diff-view": "catalog:",
     "react-dom": "catalog:",
