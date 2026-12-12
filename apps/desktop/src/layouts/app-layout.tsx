@@ -12,6 +12,7 @@ import { useMemo } from "react";
 
 import { useOnMount } from "#hooks/use-on-mount";
 
+import { useGithubWatch } from "../features/notifications/use-github-watch";
 import { CommandPalette } from "../features/palette/command-palette";
 import { usePalette } from "../features/palette/store";
 import { usePaletteCommands } from "../features/palette/use-palette-commands";
@@ -117,6 +118,7 @@ export function AppLayout({
   usePaletteCommands(commands);
   useSessionCommands();
   useLiveSession();
+  useGithubWatch();
 
   return (
     <div className="flex h-screen flex-col">

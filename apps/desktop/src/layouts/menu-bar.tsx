@@ -1,17 +1,12 @@
 import { useHotkeyAction } from "@usehotkeys/react";
-import {
-  BellIcon,
-  PanelBottomIcon,
-  PanelLeftIcon,
-  PanelRightIcon,
-  SettingsIcon,
-} from "lucide-react";
+import { PanelBottomIcon, PanelLeftIcon, PanelRightIcon, SettingsIcon } from "lucide-react";
 import { useCallback } from "react";
 import type { ReactNode } from "react";
 
 import { IconButton } from "#components/icon-button";
 
 import logo from "../../../../public/kira.png";
+import { NotificationsMenu } from "../features/notifications/notifications-menu";
 import { useText } from "../features/preferences/store";
 import { useLive } from "../features/sessions/live";
 import { useTerminals } from "../features/terminal/store";
@@ -58,10 +53,7 @@ export function MenuBar({ title }: { title: ReactNode }) {
       </div>
       <h1 className="flex min-w-0 justify-center truncate text-sm font-medium">{title}</h1>
       <div className="flex items-center justify-end gap-1">
-        {/* No action yet: the notifications list comes later. */}
-        <IconButton label={t("menuBar.notifications")} onClick={() => undefined}>
-          <BellIcon />
-        </IconButton>
+        <NotificationsMenu />
         <IconButton
           label={t("menuBar.settings")}
           action="openSettings"

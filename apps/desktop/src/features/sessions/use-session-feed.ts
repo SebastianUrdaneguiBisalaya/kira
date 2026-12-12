@@ -5,15 +5,20 @@ import type { Feed, SessionId, SessionState } from "@kira/ipc";
 
 import { enqueueEvent } from "../chat/feed";
 import { useChat } from "../chat/store";
+import { useNotifications } from "../notifications/store";
 import { text } from "../preferences/store";
 import { useSessions } from "./store";
 
 /** Tells the user, who is looking elsewhere, that a session needs them. */
 async function notify(id: SessionId, state: SessionState) {
-  if (state === "working" || document.hasFocus() || !(await settings.get()).notifications) {
+  if (state === "working") {
     return;
   }
   const { title } = await sessions.get(id);
+  useNotifications.getState().add(title, { kind: "session", sessionId: id, state });
+  if (document.hasFocus() || !(await settings.get()).notifications) {
+    return;
+  }
   notifications.show(
     title,
     text(state === "waiting" ? "notification.waiting" : "notification.finished"),
