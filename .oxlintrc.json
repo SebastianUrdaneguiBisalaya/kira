@@ -60,6 +60,7 @@
       ],
       "rules": {
         "eqeqeq": "off",
+        "no-underscore-dangle": "off",
         "jsx-a11y/prefer-tag-over-role": "off",
         "jsx-a11y/label-has-associated-control": "off",
         "jsx-a11y/click-events-have-key-events": "off",

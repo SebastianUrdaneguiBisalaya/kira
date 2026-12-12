@@ -46,7 +46,12 @@ const sections: Section[] = [
     id: "appearance",
     group: 0,
     title: "settings.appearance",
-    terms: ["theme.label", "language.label"],
+    terms: [
+      "theme.label",
+      "settings.appearance.tint",
+      "settings.appearance.tintStrength",
+      "language.label",
+    ],
     icon: PaletteIcon,
     Content: AppearanceSection,
   },

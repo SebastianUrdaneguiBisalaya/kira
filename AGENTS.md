@@ -147,7 +147,7 @@ Do not create empty crates or packages ahead of use.
 - Scroll natively (`overflow-auto` with `[scrollbar-gutter:stable]`), not with an overlay scrollbar such as `ScrollArea`: the system scrollbar floats on macOS and keeps its own width on Windows and Linux, so it never covers content.
 - Lazy-load heavy views (terminal, diff). Justify each new dependency by its size.
 - Keyboard-accessible.
-- Two themes, light and dark. Style with theme tokens, never hardcoded colors.
+- Two themes, light and dark, each tinted by the color the user chooses (`data-tint`). Style with theme tokens, never hardcoded colors.
 - The UI is available in English and Spanish. No hardcoded user-facing strings.
 - Everyday commands have a target in the `Makefile`; add one when you add a command.
 - Fonts: Cascadia Code for headings and code, Manrope for everything else. Bundled, never remote.

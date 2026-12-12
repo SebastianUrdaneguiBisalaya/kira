@@ -134,11 +134,14 @@ export function TerminalView({
       }
     });
     observer.observe(element);
-    // The theme changes when the user switches between light and dark.
+    // The theme changes with light and dark, and with the chosen color.
     const theme = new MutationObserver(() => {
       term.options.theme = themeFromPage();
     });
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    theme.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class", "data-tint", "style"],
+    });
 
     return () => {
       closed = true;

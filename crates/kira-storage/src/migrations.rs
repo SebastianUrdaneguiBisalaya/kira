@@ -118,6 +118,9 @@ const MIGRATIONS: &[&str] = &[
         resets_at INTEGER,
         PRIMARY KEY (provider, window_minutes)
     );",
+    // 16: the color that tints the interface, and how strong it is.
+    "ALTER TABLE settings ADD COLUMN tint TEXT NOT NULL DEFAULT 'neutral';
+    ALTER TABLE settings ADD COLUMN tint_strength INTEGER NOT NULL DEFAULT 100;",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.
@@ -202,6 +205,13 @@ mod tests {
                 "space-grotesk".into()
             )
         );
+
+        let tint: (String, u8) = connection
+            .query_row("SELECT tint, tint_strength FROM settings", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .expect("reads");
+        assert_eq!(tint, ("neutral".into(), 100));
     }
 
     #[test]

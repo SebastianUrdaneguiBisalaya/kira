@@ -7,6 +7,8 @@ import type { Locale, MessageKey } from "@kira/i18n";
 import { appWindow, settings } from "@kira/ipc";
 import type { MenuLabels, Settings, Theme } from "@kira/ipc";
 
+import { paintTintStrength } from "./paint-tint-strength";
+
 interface Preferences {
   theme: Theme;
   locale: Locale;
@@ -51,7 +53,7 @@ function paint(theme: Theme) {
   root.style.colorScheme = resolved;
 }
 
-/** Sets the fonts, the text size and the heatmap palette; the theme tokens follow the attributes. */
+/** Sets the color, the fonts, the text size and the heatmap palette; the theme tokens follow the attributes. */
 function paintLook(saved: Settings) {
   const { dataset } = document.documentElement;
   dataset.interfaceFont = saved.interfaceFont;
@@ -59,6 +61,8 @@ function paintLook(saved: Settings) {
   dataset.headingFont = saved.headingFont;
   dataset.fontSize = saved.fontSize;
   dataset.heatmap = saved.heatmapPalette;
+  dataset.tint = saved.tint;
+  paintTintStrength(saved.tintStrength);
 }
 
 /** Makes the page, the window and the menu match. */
