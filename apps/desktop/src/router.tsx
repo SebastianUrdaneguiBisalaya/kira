@@ -8,6 +8,7 @@ import {
 
 import { App } from "./app";
 import { ChatPage } from "./features/chat/chat-page";
+import { GitHubPage } from "./features/github/github-page";
 import { HomePage } from "./pages/home-page";
 
 const root = createRootRoute({ component: App });
@@ -25,8 +26,19 @@ const session = createRoute({
   component: ChatPage,
 });
 
+/** Issues and pull requests of one project; the open item and the list are in the search. */
+const githubRoute = createRoute({
+  getParentRoute: () => home,
+  path: "/github/$projectId",
+  component: GitHubPage,
+  validateSearch: (search: Record<string, unknown>) => ({
+    kind: search.kind === "pulls" ? ("pulls" as const) : ("issues" as const),
+    number: typeof search.number === "number" ? search.number : undefined,
+  }),
+});
+
 export const router = createRouter({
-  routeTree: root.addChildren([home.addChildren([index, session])]),
+  routeTree: root.addChildren([home.addChildren([index, session, githubRoute])]),
   // The app is served from files: a hash keeps every route on `index.html`.
   history: createHashHistory(),
   defaultPreload: false,

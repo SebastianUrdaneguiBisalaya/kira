@@ -1,6 +1,7 @@
 import { CheckIcon, CircleDashedIcon, XIcon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 
+import { CommentForm } from "#components/comment-form";
 import { Markdown } from "#components/markdown";
 import { github } from "@kira/ipc";
 import type { Check, GitHubTarget } from "@kira/ipc";
@@ -10,7 +11,6 @@ import { Button } from "@kira/ui/components/button";
 import { useText } from "../../preferences/store";
 import { useLive } from "../../sessions/live";
 import { PanelSection } from "../section";
-import { CommentForm } from "./comment-form";
 import { CreateForm } from "./create-form";
 import { MergeDialog } from "./merge-dialog";
 import { usePullRequest } from "./use-pull-request";
@@ -117,7 +117,7 @@ function Body({ dir, branch }: { dir: string; branch: string }) {
           ))}
         </ul>
       )}
-      <CommentForm target={target} number={detail.number} onDone={reload} />
+      <CommentForm target={target} kind="pullRequest" number={detail.number} onDone={reload} />
       {failed && (
         <p role="alert" className="text-xs text-destructive">
           {t("panel.pr.failed")}
