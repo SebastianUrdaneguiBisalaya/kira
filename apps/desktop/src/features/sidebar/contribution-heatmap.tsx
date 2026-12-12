@@ -1,6 +1,7 @@
 import { memo, useMemo } from "react";
 
 import type { Contributions } from "@kira/ipc";
+import { Skeleton } from "@kira/ui/components/skeleton";
 
 import { useText } from "../preferences/store";
 
@@ -47,3 +48,13 @@ export const ContributionHeatmap = memo(function ContributionHeatmap({
     </div>
   );
 });
+
+/** What the heatmap looks like while the year is read: the same text line and grid, as blocks. */
+export function ContributionSkeleton() {
+  return (
+    <div className="flex flex-col gap-1" aria-hidden="true">
+      <Skeleton className="h-4 w-48" />
+      <Skeleton className="aspect-[53/7] w-full" />
+    </div>
+  );
+}

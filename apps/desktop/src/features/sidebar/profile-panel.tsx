@@ -5,7 +5,7 @@ import type { Contributions, Profile, Project } from "@kira/ipc";
 import { Avatar, AvatarFallback, AvatarImage } from "@kira/ui/components/avatar";
 
 import { useLive } from "../sessions/live";
-import { ContributionHeatmap } from "./contribution-heatmap";
+import { ContributionHeatmap, ContributionSkeleton } from "./contribution-heatmap";
 import { RecentCommits } from "./recent-commits";
 import { useSidebar } from "./store";
 
@@ -17,6 +17,7 @@ export function ProfilePanel({ profile, picture }: { profile: Profile; picture: 
   const filter = useSidebar((state) => state.project);
   const open = useLive((state) => state.project?.id ?? null);
   const [contributions, setContributions] = useState<Contributions | null>(null);
+  const [failed, setFailed] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
   const name = profile.name ?? profile.login;
 
@@ -29,7 +30,12 @@ export function ProfilePanel({ profile, picture }: { profile: Profile; picture: 
         }
         return undefined;
       },
-      (error: unknown) => console.error(error),
+      (error: unknown) => {
+        console.error(error);
+        if (current) {
+          setFailed(true);
+        }
+      },
     );
     projectsApi.list().then(
       (found) => {
@@ -61,7 +67,11 @@ export function ProfilePanel({ profile, picture }: { profile: Profile; picture: 
         </div>
       </div>
       {profile.bio && <p className="text-xs">{profile.bio}</p>}
-      {contributions && <ContributionHeatmap contributions={contributions} />}
+      {contributions ? (
+        <ContributionHeatmap contributions={contributions} />
+      ) : (
+        !failed && <ContributionSkeleton />
+      )}
       {project && <RecentCommits key={project.id} dir={project.path} />}
     </div>
   );
