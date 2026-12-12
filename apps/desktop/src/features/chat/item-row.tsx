@@ -84,13 +84,19 @@ function ToolLine({ item }: { item: Tool }) {
       <TraceDescription className="min-w-0 truncate">{item.summary}</TraceDescription>
     </TraceLine>
   );
-  // What the tool loaded, a skill's instructions, stays closed until the user opens it.
+  // What the call printed, or a skill's instructions, stays closed until the user opens it.
   if (item.detail !== null) {
     return (
       <TraceCollapsible>
         <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
-          <Markdown text={item.detail} />
+          {item.markdown ? (
+            <Markdown text={item.detail} />
+          ) : (
+            <pre className="max-h-64 [scrollbar-gutter:stable] overflow-auto rounded-md bg-muted/50 p-2 font-mono text-xs whitespace-pre-wrap">
+              {item.detail}
+            </pre>
+          )}
         </TraceCollapsibleContent>
       </TraceCollapsible>
     );

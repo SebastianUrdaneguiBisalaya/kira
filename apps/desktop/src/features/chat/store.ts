@@ -29,8 +29,10 @@ export type Item =
       name: string;
       summary: string;
       status: "running" | "done" | "failed";
-      /** What the tool loaded for the agent, such as a skill's instructions; shown on request. */
+      /** What the call printed, or a skill's instructions; shown when the user opens it. */
       detail: string | null;
+      /** The detail is Markdown (a skill's instructions), not plain output. */
+      markdown: boolean;
     }
   | { kind: "failure"; key: string; message: string };
 
@@ -125,6 +127,7 @@ const withStatus = (tool: Tool, status: Tool["status"]): Item => ({
   summary: tool.summary,
   status,
   detail: tool.detail,
+  markdown: tool.markdown,
 });
 
 /** Ends the reasoning block in progress, if any: the agent moved on to something else. */
@@ -208,6 +211,7 @@ function reduce(chat: Chat, event: AgentEvent, now: number): Chat {
         summary: event.summary,
         status: "running",
         detail: null,
+        markdown: event.kind.kind === "skill",
       };
       return { ...chat, items: [...closeReasoning(chat.items, now), tool] };
     }

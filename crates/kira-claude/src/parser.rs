@@ -16,6 +16,8 @@ use serde::Deserialize;
 use serde_json::Value;
 
 const SUMMARY_CHARS: usize = 200;
+/// The most of a tool's output that is kept, to show when the user opens the call.
+const OUTPUT_CHARS: usize = 8_000;
 
 /// Input of each tool waiting for approval, by request id. Approving means
 /// sending it back, so it is shared with whoever answers.
@@ -116,9 +118,43 @@ enum Block {
     ToolResult {
         tool_use_id: String,
         is_error: Option<bool>,
+        #[serde(default)]
+        content: Option<ResultContent>,
     },
     #[serde(other)]
     Other,
+}
+
+/// What a tool returned: a string, or blocks of which only the text is kept.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ResultContent {
+    Text(String),
+    Blocks(Vec<ResultBlock>),
+}
+
+#[derive(Deserialize)]
+struct ResultBlock {
+    text: Option<String>,
+}
+
+impl ResultContent {
+    /// The text, cut to [`OUTPUT_CHARS`] so a huge output never sits in memory or in the UI.
+    fn into_text(self) -> String {
+        let mut text = match self {
+            Self::Text(text) => text,
+            Self::Blocks(blocks) => blocks
+                .into_iter()
+                .filter_map(|block| block.text)
+                .collect::<Vec<_>>()
+                .join("\n"),
+        };
+        if let Some((end, _)) = text.char_indices().nth(OUTPUT_CHARS) {
+            text.truncate(end);
+            text.push('…');
+        }
+        text
+    }
 }
 
 #[derive(Deserialize)]
@@ -385,10 +421,21 @@ impl Parser {
                 Block::ToolResult {
                     tool_use_id,
                     is_error,
-                } => events.push(AgentEvent::ToolFinished {
-                    id: ToolCallId::new(tool_use_id),
-                    success: !is_error.unwrap_or(false),
-                }),
+                    content,
+                } => {
+                    let id = ToolCallId::new(tool_use_id);
+                    let text = content.map(ResultContent::into_text).unwrap_or_default();
+                    if !text.trim().is_empty() {
+                        events.push(AgentEvent::ToolDetail {
+                            id: id.clone(),
+                            text,
+                        });
+                    }
+                    events.push(AgentEvent::ToolFinished {
+                        id,
+                        success: !is_error.unwrap_or(false),
+                    });
+                }
             }
         }
         events
@@ -441,6 +488,10 @@ mod tests {
                     name: "Read".to_owned(),
                     kind: kira_core::ToolKind::Builtin,
                     summary: "/project/note.txt".to_owned(),
+                },
+                AgentEvent::ToolDetail {
+                    id: ToolCallId::new("toolu_1"),
+                    text: "kira".to_owned(),
                 },
                 AgentEvent::ToolFinished {
                     id: ToolCallId::new("toolu_1"),
