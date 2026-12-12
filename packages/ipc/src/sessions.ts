@@ -24,6 +24,7 @@ import type {
   SessionFilter,
   SessionId,
   ProjectSessions,
+  ProviderLimits,
   SessionRecord,
   SessionState,
   SubagentId,
@@ -78,6 +79,8 @@ export const sessions = {
   extensions: (id: SessionId, messageIds: number[]) =>
     invoke<TurnExtensions[]>("session_extensions", { id, messageIds }),
   usage: (id: SessionId) => invoke<Usage>("session_usage", { id }),
+  /** The latest usage limits of each provider's account. */
+  limits: () => invoke<ProviderLimits[]>("usage_limits"),
   /** How full the context was after the latest turn. */
   context: (id: SessionId) => invoke<ContextUse>("session_context", { id }),
   /** Uploads an image and returns the id to send it with. */

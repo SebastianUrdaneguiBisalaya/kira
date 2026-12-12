@@ -35,6 +35,19 @@ pub struct Subagent {
     pub name: String,
 }
 
+/// One usage limit of the account, as the provider reports it: how much of a rolling window is
+/// spent. Which windows exist, if any, depends on the provider and the plan.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageLimit {
+    /// Length of the window in minutes.
+    pub window_minutes: u32,
+    /// How much of it is used, from 0 to 100.
+    pub used_percent: f64,
+    /// When the window starts over, in milliseconds since the Unix epoch.
+    pub resets_at: Option<i64>,
+}
+
 /// Something that happened in a session, in the order it happened.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(
@@ -132,6 +145,12 @@ pub enum AgentEvent {
         /// How many tokens the model can hold at once, when the provider says so. The context
         /// in use is this turn's input.
         context_window: Option<u64>,
+    },
+    /// The account's usage limits as they are now. They belong to the account, not to the
+    /// session that reported them.
+    Limits {
+        /// Every window the provider reported.
+        limits: Vec<UsageLimit>,
     },
     /// The agent read these messages and is answering them. A message sent during a turn waits
     /// until the agent takes it, in the same turn or in the next one. It may name messages

@@ -109,6 +109,15 @@ const MIGRATIONS: &[&str] = &[
     // 14: the context a turn ended with, which is not its total input: a turn makes many
     // requests. Older turns have none, and fall back to their input.
     "ALTER TABLE usage ADD COLUMN context_tokens INTEGER;",
+    // 15: the latest usage limits each provider reported, shown before the next turn reports
+    // them again. They belong to the account, so no session owns them.
+    "CREATE TABLE usage_limits (
+        provider TEXT NOT NULL,
+        window_minutes INTEGER NOT NULL,
+        used_percent REAL NOT NULL,
+        resets_at INTEGER,
+        PRIMARY KEY (provider, window_minutes)
+    );",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.

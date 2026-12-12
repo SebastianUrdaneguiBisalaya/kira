@@ -34,10 +34,10 @@ import { useDictation } from "../dictation/use-dictation";
 import { usePreferences, useText } from "../preferences/store";
 import { useOpenSession } from "../sessions/navigation";
 import { useSidebar } from "../sidebar/store";
-import { ContextMeter } from "./context-meter";
 import { ModelMenu } from "./model-menu";
 import type { ModelChoice } from "./model-menu";
 import { sendMessage, stopSession } from "./send";
+import { SessionUsage } from "./session-usage";
 import { useChat } from "./store";
 import { SubagentBar } from "./subagent-bar";
 import { Suggestions } from "./suggestions";
@@ -352,6 +352,11 @@ export function Composer({ session }: { session: SessionId | null }) {
             onPick={pick}
           />
         )}
+        {chat && (
+          <div className="mb-1.5 flex justify-end">
+            <SessionUsage totals={chat.totals} />
+          </div>
+        )}
         <InputGroup className="rounded-xl">
           {attachments.length > 0 && (
             <InputGroupAddon align="block-start" className="flex-wrap">
@@ -434,7 +439,6 @@ export function Composer({ session }: { session: SessionId | null }) {
               {dictation.listening ? <MicOffIcon /> : <MicIcon />}
             </InputGroupButton>
             <span className="ml-auto flex items-center gap-1">
-              {chat && <ContextMeter totals={chat.totals} />}
               {providers && capabilities && (
                 <ModelMenu
                   choice={choice}

@@ -7,6 +7,7 @@
 
 mod error;
 mod extensions;
+mod limits;
 mod messages;
 mod migrations;
 mod projects;
@@ -25,6 +26,7 @@ use rusqlite::Connection;
 
 pub use error::{Error, Result};
 pub use extensions::{MAX_EXTENSIONS, TurnExtensions};
+pub use limits::ProviderLimits;
 pub use messages::StoredMessage;
 pub use projects::{Project, ProjectId};
 pub use restore_points::{MAX_RESTORE_POINTS, RestorePoint};

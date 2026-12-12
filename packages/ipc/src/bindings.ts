@@ -187,7 +187,11 @@ usage: Usage,
  * How many tokens the model can hold at once, when the provider says so. The context
  * in use is this turn's input.
  */
-contextWindow: number | null, } | { "type": "promptsRead", 
+contextWindow: number | null, } | { "type": "limits", 
+/**
+ * Every window the provider reported.
+ */
+limits: Array<UsageLimit>, } | { "type": "promptsRead", 
 /**
  * The [`Prompt::id`](crate::Prompt::id) of each one.
  */
@@ -304,6 +308,20 @@ cachedInputTokens: number,
  */
 costUsd: number | null, };
 
+export type UsageLimit = { 
+/**
+ * Length of the window in minutes.
+ */
+windowMinutes: number, 
+/**
+ * How much of it is used, from 0 to 100.
+ */
+usedPercent: number, 
+/**
+ * When the window starts over, in milliseconds since the Unix epoch.
+ */
+resetsAt: number | null, };
+
 export type ContextUse = { 
 /**
  * Tokens the last turn read, which is what the conversation weighs.
@@ -313,6 +331,16 @@ tokens: number,
  * Size of the window, if the provider reported it.
  */
 window: number | null, };
+
+export type ProviderLimits = { 
+/**
+ * The provider.
+ */
+provider: ProviderId, 
+/**
+ * Its windows, shortest first.
+ */
+limits: Array<UsageLimit>, };
 
 export type ToolKind = { "kind": "builtin" } | { "kind": "skill", 
 /**
