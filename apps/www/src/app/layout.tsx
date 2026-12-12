@@ -8,7 +8,13 @@ import "./globals.css";
 // The same families as the desktop app: interface, headings and code.
 const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"] });
 const spaceGrotesk = Space_Grotesk({ variable: "--font-space-grotesk", subsets: ["latin"] });
-const cascadiaCode = Cascadia_Code({ variable: "--font-cascadia-code", subsets: ["latin"] });
+const cascadiaCode = Cascadia_Code({
+  variable: "--font-cascadia-code",
+  subsets: ["latin"],
+  // Next.js has no metrics for this family, so it cannot build the adjusted fallback.
+  adjustFontFallback: false,
+  fallback: ["ui-monospace", "monospace"],
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
