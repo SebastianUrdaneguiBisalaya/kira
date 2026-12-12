@@ -257,8 +257,6 @@ export const en = {
   "permissionMode.acceptEdits": "Auto-accept edits",
   "permissionMode.ask": "Ask",
   "permissionMode.plan": "Plan",
-  "profile.commits": "Recent commits",
-  "profile.commits.empty": "No commits to show for this project.",
   "profile.contributions": "{count} contributions in the last year",
   "profile.day": "{count} contributions on {date}",
   "profile.open": "Open the profile of {name}",

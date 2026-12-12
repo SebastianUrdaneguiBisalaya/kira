@@ -857,28 +857,6 @@ openIssues: number,
  */
 openPullRequests: number, };
 
-export type CommitSummary = { 
-/**
- * Full commit id.
- */
-id: string, 
-/**
- * First line of the message.
- */
-title: string, 
-/**
- * GitHub user, or the name in the commit.
- */
-author: string | null, 
-/**
- * When, in RFC 3339.
- */
-date: string, 
-/**
- * Page on GitHub.
- */
-url: string, };
-
 export type Profile = { 
 /**
  * Their account name.

@@ -121,55 +121,9 @@ impl From<RawRepository> for RemoteRepository {
     }
 }
 
-/// A commit as listed.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
-#[serde(rename_all = "camelCase", from = "RawCommit")]
-pub struct CommitSummary {
-    /// Full commit id.
-    pub id: String,
-    /// First line of the message.
-    pub title: String,
-    /// GitHub user, or the name in the commit.
-    pub author: Option<String>,
-    /// When, in RFC 3339.
-    pub date: String,
-    /// Page on GitHub.
-    pub url: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RawCommit {
-    oid: String,
-    message_headline: String,
-    committed_date: String,
-    url: String,
-    author: Option<Author>,
-}
-
-#[derive(Deserialize)]
-struct Author {
-    name: Option<String>,
-    user: Option<Login>,
-}
-
 #[derive(Deserialize)]
 struct Login {
     login: String,
-}
-
-impl From<RawCommit> for CommitSummary {
-    fn from(raw: RawCommit) -> Self {
-        Self {
-            id: raw.oid,
-            title: raw.message_headline,
-            author: raw
-                .author
-                .and_then(|author| author.user.map(|user| user.login).or(author.name)),
-            date: raw.committed_date,
-            url: raw.url,
-        }
-    }
 }
 
 /// One page of a GraphQL list.
@@ -352,56 +306,6 @@ impl GitHubAccount {
 }
 
 impl GitHub {
-    /// Commits of the default branch, newest first. `after` is the cursor of
-    /// the previous page.
-    ///
-    /// # Errors
-    ///
-    /// Fails if the repository cannot be read.
-    pub async fn commits(
-        &self,
-        after: Option<&str>,
-        limit: u32,
-    ) -> Result<Page<CommitSummary, String>> {
-        #[derive(Deserialize)]
-        struct Data {
-            repository: Found,
-        }
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Found {
-            default_branch_ref: Option<Branch>,
-        }
-        #[derive(Deserialize)]
-        struct Branch {
-            target: Target,
-        }
-        #[derive(Deserialize)]
-        struct Target {
-            history: Connection<CommitSummary>,
-        }
-        let full_name = self.full_name().await?;
-        let (owner, name) = full_name
-            .split_once('/')
-            .ok_or_else(|| Error::InvalidName(full_name.clone()))?;
-        let query = "query($owner: String!, $name: String!, $first: Int!, $after: String) { \
-                     repository(owner: $owner, name: $name) { defaultBranchRef { target { \
-                     ... on Commit { history(first: $first, after: $after) { nodes { oid \
-                     messageHeadline committedDate url author { name user { login } } } \
-                     pageInfo { hasNextPage endCursor } } } } } } }";
-        let variables = [("owner", owner), ("name", name)];
-        let first = page_size(limit).min(MAX_PER_PAGE);
-        let data: Data = self.graphql(query, &variables, Some(first), after).await?;
-        Ok(match data.repository.default_branch_ref {
-            Some(branch) => branch.target.history.into(),
-            // No commits yet.
-            None => Page {
-                items: Vec::new(),
-                next: None,
-            },
-        })
-    }
-
     /// Runs a query with the given text variables, and `$first` and `$after`
     /// when given.
     pub(crate) async fn graphql<T: DeserializeOwned>(

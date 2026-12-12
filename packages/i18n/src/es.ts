@@ -258,8 +258,6 @@ export const es: Messages = {
   "permissionMode.acceptEdits": "Aceptar ediciones",
   "permissionMode.ask": "Preguntar",
   "permissionMode.plan": "Planificar",
-  "profile.commits": "Commits recientes",
-  "profile.commits.empty": "No hay commits que mostrar de este proyecto.",
   "profile.contributions": "{count} contribuciones en el último año",
   "profile.day": "{count} contribuciones el {date}",
   "profile.open": "Abrir el perfil de {name}",

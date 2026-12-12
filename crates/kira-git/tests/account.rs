@@ -109,19 +109,6 @@ async fn targets_any_repository() {
 }
 
 #[tokio::test]
-async fn lists_commits() {
-    let script = r#"echo '{"data":{"repository":{"defaultBranchRef":{"target":{"history":{"nodes":[{"oid":"abc","messageHeadline":"fix","committedDate":"d","url":"u","author":{"name":"Ada","user":null}}],"pageInfo":{"hasNextPage":false,"endCursor":"x"}}}}}}}'"#;
-    let fake = Fake::new("commits", script);
-    let github = fake.account().repository("acme/tool").expect("valid");
-
-    let page = github.commits(None, 20).await.expect("lists");
-
-    assert_eq!(page.items[0].author.as_deref(), Some("Ada"));
-    assert_eq!(page.next, None);
-    assert!(fake.args().contains("-f owner=acme -f name=tool"));
-}
-
-#[tokio::test]
 async fn clones_into_a_new_folder_only() {
     // `$4` is the destination.
     let fake = Fake::new("clone", r#"git init --quiet "$4""#);

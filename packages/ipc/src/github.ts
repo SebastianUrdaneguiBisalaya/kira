@@ -1,7 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 
 import type {
-  CommitSummary,
   Contributions,
   Filter,
   GitHubTarget,
@@ -76,8 +75,6 @@ export const github = {
   /** Only after the user typed the repository's name to confirm. */
   deleteRepository: (target: GitHubTarget, typedName: string) =>
     invoke<void>("github_delete_repository", { target, typedName }),
-  commits: (target: GitHubTarget, after: string | null, limit: number) =>
-    invoke<Page<CommitSummary, string>>("github_commits", { target, after, limit }),
   issues: (target: GitHubTarget, filter: Filter, after: number | null, limit: number) =>
     invoke<Page<Issue, number>>("github_issues", { target, filter, after, limit }),
   issue: (target: GitHubTarget, number: number) =>

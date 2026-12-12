@@ -89,7 +89,6 @@ fn generate() -> String {
         kira_git::Visibility,
         kira_git::NewRepository,
         kira_git::RemoteRepository,
-        kira_git::CommitSummary,
         kira_git::Profile,
         kira_git::Contributions,
         kira_git::ContributionDay,

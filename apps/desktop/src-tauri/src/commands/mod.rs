@@ -101,7 +101,6 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         github::github_clone,
         github::github_create_repository,
         github::github_delete_repository,
-        github::github_commits,
         github::github_issues,
         github::github_issue,
         github::github_create_issue,
