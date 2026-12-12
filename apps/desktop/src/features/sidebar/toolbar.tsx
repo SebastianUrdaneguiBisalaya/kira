@@ -1,11 +1,14 @@
+import { useNavigate } from "@tanstack/react-router";
 import {
   CheckIcon,
   ClockIcon,
   FolderIcon,
   FolderPlusIcon,
+  GitPullRequestIcon,
   LoaderIcon,
   PlusIcon,
 } from "lucide-react";
+import { useCallback } from "react";
 import type { ReactNode } from "react";
 
 import { IconButton } from "#components/icon-button";
@@ -46,6 +49,18 @@ export function Toolbar({ projects }: { projects: Project[] }) {
   const states = useSidebar((state) => state.states);
   const setProject = useSidebar((state) => state.setProject);
   const setStates = useSidebar((state) => state.setStates);
+  const navigate = useNavigate();
+  // The project the list is narrowed to, or the first one.
+  const githubProject = project ?? projects[0]?.id;
+  const openGitHub = useCallback(() => {
+    if (githubProject) {
+      void navigate({
+        to: "/github/$projectId",
+        params: { projectId: githubProject },
+        search: { kind: "issues", number: undefined },
+      });
+    }
+  }, [navigate, githubProject]);
 
   return (
     <div className="flex items-center gap-1">
@@ -54,6 +69,13 @@ export function Toolbar({ projects }: { projects: Project[] }) {
       </IconButton>
       <IconButton label={t("sidebar.addProject")} onClick={() => void addProject()}>
         <FolderPlusIcon />
+      </IconButton>
+      <IconButton
+        label={t("sidebar.github")}
+        disabled={githubProject === undefined}
+        onClick={openGitHub}
+      >
+        <GitPullRequestIcon />
       </IconButton>
       {divider}
       <ToggleGroup

@@ -4,25 +4,27 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { github } from "@kira/ipc";
-import type { GitHubTarget } from "@kira/ipc";
+import type { GitHubTarget, ItemKind } from "@kira/ipc";
 import { Button } from "@kira/ui/components/button";
 import { Field, FieldError } from "@kira/ui/components/field";
 import { Textarea } from "@kira/ui/components/textarea";
 
-import { useText } from "../../preferences/store";
+import { useText } from "../features/preferences/store";
 
 /** Error messages are translation keys. */
-const schema = z.object({ body: z.string().trim().min(1, "panel.pr.comment.required") });
+const schema = z.object({ body: z.string().trim().min(1, "comment.required") });
 
 type Values = z.infer<typeof schema>;
 
-/** A new comment on the pull request. */
+/** A new comment on an issue or a pull request. */
 export function CommentForm({
   target,
+  kind,
   number,
   onDone,
 }: {
   target: GitHubTarget;
+  kind: ItemKind;
   number: number;
   onDone: () => Promise<void>;
 }) {
@@ -39,7 +41,7 @@ export function CommentForm({
     async ({ body }: Values) => {
       setFailed(false);
       try {
-        await github.comment(target, "pullRequest", number, body);
+        await github.comment(target, kind, number, body);
         reset();
         await onDone();
       } catch (error) {
@@ -47,7 +49,7 @@ export function CommentForm({
         setFailed(true);
       }
     },
-    [target, number, onDone, reset],
+    [target, kind, number, onDone, reset],
   );
   const problem = errors.body?.message;
 
@@ -57,8 +59,8 @@ export function CommentForm({
         <Textarea
           rows={2}
           required
-          aria-label={t("panel.pr.comment.label")}
-          placeholder={t("panel.pr.comment.label")}
+          aria-label={t("comment.label")}
+          placeholder={t("comment.label")}
           aria-invalid={problem !== undefined}
           className="min-h-0 resize-none text-xs"
           {...register("body")}
@@ -67,11 +69,11 @@ export function CommentForm({
       </Field>
       {failed && (
         <p role="alert" className="text-xs text-destructive">
-          {t("panel.pr.failed")}
+          {t("comment.failed")}
         </p>
       )}
       <Button type="submit" variant="outline" size="sm" disabled={isSubmitting}>
-        {t("panel.pr.comment.submit")}
+        {t("comment.submit")}
       </Button>
     </form>
   );
