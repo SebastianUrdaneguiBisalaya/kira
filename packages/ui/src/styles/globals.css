@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "@fontsource-variable/cascadia-code";
 @import "@fontsource-variable/manrope";
+@import "@fontsource-variable/space-grotesk";
 @import "@fontsource-variable/inter/wght.css";
 @import "@fontsource-variable/geist/wght.css";
 @import "@fontsource-variable/jetbrains-mono/wght.css";
@@ -14,10 +15,10 @@
 @source "../**/*.{ts,tsx}";
 
 @theme inline {
-  /* The families are the user's choice: see `--font-ui` and `--font-code` below. */
+  /* The families are the user's choice: see `--font-ui`, `--font-code` and `--font-title` below. */
   --font-sans: var(--font-ui);
   --font-mono: var(--font-code);
-  --font-heading: var(--font-code);
+  --font-heading: var(--font-title);
   /* Font sizes. `text-sm` is the body size, so shadcn components match the text around them. */
   --text-2xs: 0.6875rem;
   --text-sm: 0.8125rem;
@@ -68,10 +69,11 @@
 }
 
 :root {
-  /* The interface font, the code and heading font, the size of the text and the heatmap colors
+  /* The interface, code and heading fonts, the size of the text and the heatmap colors
      are chosen in settings: the app sets `data-*` attributes on `html` and these follow. */
   --font-ui: "Manrope Variable", ui-sans-serif, sans-serif;
   --font-code: "Cascadia Code Variable", ui-monospace, monospace;
+  --font-title: "Space Grotesk Variable", ui-sans-serif, sans-serif;
   --font-scale: 1;
   --heat: var(--success);
   --background: oklch(1 0 0);
@@ -151,6 +153,18 @@ html[data-interface-font="inter"] {
 }
 html[data-interface-font="geist"] {
   --font-ui: "Geist Variable", ui-sans-serif, sans-serif;
+}
+html[data-heading-font="cascadiaCode"] {
+  --font-title: "Cascadia Code Variable", ui-monospace, monospace;
+}
+html[data-heading-font="manrope"] {
+  --font-title: "Manrope Variable", ui-sans-serif, sans-serif;
+}
+html[data-heading-font="inter"] {
+  --font-title: "Inter Variable", ui-sans-serif, sans-serif;
+}
+html[data-heading-font="geist"] {
+  --font-title: "Geist Variable", ui-sans-serif, sans-serif;
 }
 html[data-code-font="jetBrainsMono"] {
   --font-code: "JetBrains Mono Variable", ui-monospace, monospace;

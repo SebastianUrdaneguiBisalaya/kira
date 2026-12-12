@@ -101,6 +101,8 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE settings ADD COLUMN code_font TEXT NOT NULL DEFAULT 'cascadia-code';
     ALTER TABLE settings ADD COLUMN font_size TEXT NOT NULL DEFAULT 'medium';
     ALTER TABLE settings ADD COLUMN heatmap_palette TEXT NOT NULL DEFAULT 'green';",
+    // 12: the font of headings, apart from the code font.
+    "ALTER TABLE settings ADD COLUMN heading_font TEXT NOT NULL DEFAULT 'space-grotesk';",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.
@@ -159,11 +161,20 @@ mod tests {
         assert_eq!(effort, None);
         assert_eq!(language, "english");
 
-        let look: (String, String, String, String) = connection
+        let look: (String, String, String, String, String) = connection
             .query_row(
-                "SELECT interface_font, code_font, font_size, heatmap_palette FROM settings",
+                "SELECT interface_font, code_font, font_size, heatmap_palette, heading_font
+                 FROM settings",
                 [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                    ))
+                },
             )
             .expect("reads");
         assert_eq!(
@@ -172,7 +183,8 @@ mod tests {
                 "manrope".into(),
                 "cascadia-code".into(),
                 "medium".into(),
-                "green".into()
+                "green".into(),
+                "space-grotesk".into()
             )
         );
     }

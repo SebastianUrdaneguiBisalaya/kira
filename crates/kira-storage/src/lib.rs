@@ -30,7 +30,8 @@ pub use projects::{Project, ProjectId};
 pub use restore_points::{MAX_RESTORE_POINTS, RestorePoint};
 pub use sessions::{NewSession, ProjectSessions, SessionCursor, SessionFilter, SessionRecord};
 pub use settings::{
-    CodeFont, FontSize, HeatmapPalette, InterfaceFont, Locale, SessionChoice, Settings, Theme,
+    CodeFont, FontSize, HeadingFont, HeatmapPalette, InterfaceFont, Locale, SessionChoice,
+    Settings, Theme,
 };
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);

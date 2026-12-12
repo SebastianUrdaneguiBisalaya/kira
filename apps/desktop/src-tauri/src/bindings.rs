@@ -62,6 +62,7 @@ fn generate() -> String {
         kira_storage::Locale,
         kira_storage::InterfaceFont,
         kira_storage::CodeFont,
+        kira_storage::HeadingFont,
         kira_storage::FontSize,
         kira_storage::HeatmapPalette,
         kira_storage::Settings,

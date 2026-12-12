@@ -487,6 +487,8 @@ export type InterfaceFont = "manrope" | "inter" | "geist";
 
 export type CodeFont = "cascadiaCode" | "jetBrainsMono" | "geistMono";
 
+export type HeadingFont = "spaceGrotesk" | "cascadiaCode" | "manrope" | "inter" | "geist";
+
 export type FontSize = "small" | "medium" | "large" | "extraLarge";
 
 export type HeatmapPalette = "green" | "blue" | "purple" | "orange";
@@ -514,9 +516,13 @@ theme: Theme,
  */
 interfaceFont: InterfaceFont, 
 /**
- * Typeface of code and headings.
+ * Typeface of code and the terminal.
  */
 codeFont: CodeFont, 
+/**
+ * Typeface of headings.
+ */
+headingFont: HeadingFont, 
 /**
  * Size of the interface text.
  */
