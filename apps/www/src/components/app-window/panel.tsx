@@ -30,7 +30,7 @@ export function Panel() {
   return (
     <aside
       data-part="panel"
-      className="my-2 mr-2 w-80 shrink-0 overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10"
+      className="my-2 mr-2 w-80 shrink-0 self-start overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10"
     >
       <Section part="workspace" title="Workspace">
         <p className="flex items-center gap-1.5 text-xs">
