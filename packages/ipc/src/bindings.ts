@@ -483,6 +483,14 @@ export type Theme = "light" | "dark" | "system";
 
 export type Locale = "en" | "es";
 
+export type InterfaceFont = "manrope" | "inter" | "geist";
+
+export type CodeFont = "cascadiaCode" | "jetBrainsMono" | "geistMono";
+
+export type FontSize = "small" | "medium" | "large" | "extraLarge";
+
+export type HeatmapPalette = "green" | "blue" | "purple" | "orange";
+
 export type Settings = { 
 /**
  * Notify when a session finishes or needs approval, and about new issues
@@ -501,6 +509,22 @@ editor: string | null,
  * Colors of the interface.
  */
 theme: Theme, 
+/**
+ * Typeface of the interface text.
+ */
+interfaceFont: InterfaceFont, 
+/**
+ * Typeface of code and headings.
+ */
+codeFont: CodeFont, 
+/**
+ * Size of the interface text.
+ */
+fontSize: FontSize, 
+/**
+ * Colors of the contribution heatmap.
+ */
+heatmapPalette: HeatmapPalette, 
 /**
  * Chosen language. `None` follows the system.
  */

@@ -31,7 +31,11 @@
     "shadcn": "catalog:",
     "shiki": "catalog:",
     "sonner": "catalog:",
-    "tw-animate-css": "catalog:"
+    "tw-animate-css": "catalog:",
+    "@fontsource-variable/geist": "catalog:",
+    "@fontsource-variable/geist-mono": "catalog:",
+    "@fontsource-variable/inter": "catalog:",
+    "@fontsource-variable/jetbrains-mono": "catalog:"
   },
   "devDependencies": {
     "@types/react": "catalog:",

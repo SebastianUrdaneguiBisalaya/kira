@@ -51,6 +51,15 @@ function paint(theme: Theme) {
   root.style.colorScheme = resolved;
 }
 
+/** Sets the fonts, the text size and the heatmap palette; the theme tokens follow the attributes. */
+function paintLook(saved: Settings) {
+  const { dataset } = document.documentElement;
+  dataset.interfaceFont = saved.interfaceFont;
+  dataset.codeFont = saved.codeFont;
+  dataset.fontSize = saved.fontSize;
+  dataset.heatmap = saved.heatmapPalette;
+}
+
 /** Makes the page, the window and the menu match. */
 function apply(theme: Theme, locale: Locale) {
   paint(theme);
@@ -71,6 +80,7 @@ export const usePreferences = create<Preferences>()((set, get) => {
   const show = (saved: Settings) => {
     const locale = saved.locale ?? systemLocale;
     set({ saved, theme: saved.theme, locale });
+    paintLook(saved);
     apply(saved.theme, locale);
   };
 

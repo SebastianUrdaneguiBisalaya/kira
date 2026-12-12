@@ -2,6 +2,10 @@
 @import "tw-animate-css";
 @import "@fontsource-variable/cascadia-code";
 @import "@fontsource-variable/manrope";
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
+@import "@fontsource-variable/geist-mono/wght.css";
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
@@ -10,9 +14,10 @@
 @source "../**/*.{ts,tsx}";
 
 @theme inline {
-  --font-sans: "Manrope Variable", ui-sans-serif, sans-serif;
-  --font-mono: "Cascadia Code Variable", ui-monospace, monospace;
-  --font-heading: "Cascadia Code Variable", ui-monospace, monospace;
+  /* The families are the user's choice: see `--font-ui` and `--font-code` below. */
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-code);
+  --font-heading: var(--font-code);
   /* Font sizes. `text-sm` is the body size, so shadcn components match the text around them. */
   --text-2xs: 0.6875rem;
   --text-sm: 0.8125rem;
@@ -38,6 +43,7 @@
   --color-destructive: var(--destructive);
   --color-warning: var(--warning);
   --color-success: var(--success);
+  --color-heat: var(--heat);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -62,6 +68,12 @@
 }
 
 :root {
+  /* The interface font, the code and heading font, the size of the text and the heatmap colors
+     are chosen in settings: the app sets `data-*` attributes on `html` and these follow. */
+  --font-ui: "Manrope Variable", ui-sans-serif, sans-serif;
+  --font-code: "Cascadia Code Variable", ui-monospace, monospace;
+  --font-scale: 1;
+  --heat: var(--success);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -134,6 +146,46 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
+html[data-interface-font="inter"] {
+  --font-ui: "Inter Variable", ui-sans-serif, sans-serif;
+}
+html[data-interface-font="geist"] {
+  --font-ui: "Geist Variable", ui-sans-serif, sans-serif;
+}
+html[data-code-font="jetBrainsMono"] {
+  --font-code: "JetBrains Mono Variable", ui-monospace, monospace;
+}
+html[data-code-font="geistMono"] {
+  --font-code: "Geist Mono Variable", ui-monospace, monospace;
+}
+html[data-font-size="small"] {
+  --font-scale: 0.9;
+}
+html[data-font-size="large"] {
+  --font-scale: 1.1;
+}
+html[data-font-size="extraLarge"] {
+  --font-scale: 1.25;
+}
+html[data-heatmap="blue"] {
+  --heat: oklch(0.55 0.19 255);
+}
+html[data-heatmap="purple"] {
+  --heat: oklch(0.52 0.21 300);
+}
+html[data-heatmap="orange"] {
+  --heat: oklch(0.64 0.18 50);
+}
+html.dark[data-heatmap="blue"] {
+  --heat: oklch(0.68 0.16 255);
+}
+html.dark[data-heatmap="purple"] {
+  --heat: oklch(0.68 0.18 300);
+}
+html.dark[data-heatmap="orange"] {
+  --heat: oklch(0.75 0.16 55);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -144,6 +196,8 @@
   }
   html {
     @apply font-sans;
+    /* Every size is in `rem`, so the whole interface follows this one value. */
+    font-size: calc(100% * var(--font-scale));
   }
   /* Tailwind leaves buttons with the default arrow. `:where` keeps this
      overridable by any utility, such as `cursor-not-allowed`. */
