@@ -1,0 +1,145 @@
+import { fragmentShader, vertexShader } from "./shader";
+
+/** The outline of the Kira mark in its 1024 × 1024 box. */
+const MARK = [
+  243, 173, 416, 173, 416, 360, 607, 173, 782, 173, 511, 446, 759, 704, 569, 704, 416, 548, 416,
+  695, 243, 867,
+];
+
+const UNIFORMS = ["R", "F", "U", "L", "S", "Z", "C", "E", "G"] as const;
+
+/** Where the mark sits on a canvas of a given CSS size. */
+export type GraniteLayout = (
+  width: number,
+  height: number,
+) => { x: number; y: number; scale: number; bevel: number; brightness: number };
+
+/** What scrolling changes: how close the view is, how open the mark is and how centred. */
+export type GraniteView = { zoom: number; cut: number; pan: number };
+
+export type Granite = {
+  setView(view: GraniteView): void;
+  /** Moves the light towards a point of the viewport. */
+  setLight(clientX: number, clientY: number): void;
+  destroy(): void;
+};
+
+/** Asks the browser to give the context back after losing it. */
+const onLost = (event: Event) => event.preventDefault();
+
+/**
+ * Draws the slab on `canvas`, only when something changes. Returns `null` without WebGL.
+ */
+export function createGranite(canvas: HTMLCanvasElement, layout: GraniteLayout): Granite | null {
+  // The last frame is kept: otherwise the browser may drop it off screen and show black on return.
+  const gl = canvas.getContext("webgl", { antialias: false, preserveDrawingBuffer: true });
+  if (!gl) return null;
+
+  let uniforms: Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null> | null = null;
+  const view: GraniteView = { zoom: 1, cut: 0, pan: 0 };
+  const light = { x: 0.69, y: 0.12, targetX: 0.69, targetY: 0.12 };
+  let width = 0;
+  let height = 0;
+  let ratio = 1;
+  let frame = 0;
+
+  const compile = () => {
+    const program = gl.createProgram();
+    for (const [type, source] of [
+      [gl.VERTEX_SHADER, vertexShader],
+      [gl.FRAGMENT_SHADER, fragmentShader],
+    ] as const) {
+      const shader = gl.createShader(type);
+      if (!shader) return;
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return;
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const position = gl.getAttribLocation(program, "a");
+    gl.enableVertexAttribArray(position);
+    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+    uniforms = Object.fromEntries(
+      UNIFORMS.map((name) => [name, gl.getUniformLocation(program, name)]),
+    ) as NonNullable<typeof uniforms>;
+    gl.uniform2fv(gl.getUniformLocation(program, "V"), new Float32Array(MARK));
+  };
+
+  const draw = () => {
+    frame = 0;
+    if (!uniforms || !width || !height) return;
+    light.x += (light.targetX - light.x) * 0.11;
+    light.y += (light.targetY - light.y) * 0.11;
+    const mark = layout(width, height);
+    const towards = (from: number, to: number) => from + (to - from) * view.pan;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform2f(uniforms.R, width * ratio, height * ratio);
+    gl.uniform2f(
+      uniforms.F,
+      towards(mark.x, width / 2) * ratio,
+      towards(mark.y, height / 2) * ratio,
+    );
+    gl.uniform2f(uniforms.U, towards(512, 388), towards(520, 452));
+    gl.uniform2f(uniforms.L, light.x * width * ratio, light.y * height * ratio);
+    gl.uniform1f(uniforms.S, mark.scale * ratio);
+    gl.uniform1f(uniforms.Z, view.zoom);
+    gl.uniform1f(uniforms.C, view.cut);
+    gl.uniform1f(uniforms.E, mark.bevel * ratio);
+    gl.uniform1f(uniforms.G, mark.brightness);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // Lets the page show the canvas only once there is something on it.
+    canvas.dataset.painted = "";
+    if (Math.abs(light.targetX - light.x) + Math.abs(light.targetY - light.y) > 0.002) request();
+  };
+  const request = () => {
+    frame ||= requestAnimationFrame(draw);
+  };
+
+  const resize = new ResizeObserver(() => {
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
+    ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.width = width * ratio;
+    canvas.height = height * ratio;
+    // Resizing clears the canvas, so it is redrawn in the same frame.
+    draw();
+  });
+  // Coming back on screen always repaints.
+  const visibility = new IntersectionObserver(([entry]) => {
+    if (entry?.isIntersecting) request();
+  });
+  const onRestored = () => {
+    compile();
+    request();
+  };
+
+  compile();
+  resize.observe(canvas);
+  visibility.observe(canvas);
+  canvas.addEventListener("webglcontextlost", onLost);
+  canvas.addEventListener("webglcontextrestored", onRestored);
+
+  return {
+    setView(next) {
+      Object.assign(view, next);
+      request();
+    },
+    setLight(clientX, clientY) {
+      const box = canvas.getBoundingClientRect();
+      light.targetX = (clientX - box.left) / box.width;
+      light.targetY = (clientY - box.top) / box.height;
+      request();
+    },
+    destroy() {
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+      visibility.disconnect();
+      canvas.removeEventListener("webglcontextlost", onLost);
+      canvas.removeEventListener("webglcontextrestored", onRestored);
+    },
+  };
+}

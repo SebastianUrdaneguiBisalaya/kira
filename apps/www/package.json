@@ -2,6 +2,11 @@
   "name": "@kira/www",
   "private": true,
   "type": "module",
+  "imports": {
+    "#components/*": "./src/components/*.tsx",
+    "#hooks/*": "./src/hooks/*.ts",
+    "#lib/*": "./src/lib/*.ts"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -9,6 +14,11 @@
     "typecheck": "next typegen && tsc"
   },
   "dependencies": {
+    "@kira/ui": "workspace:*",
+    "@usehotkeys/core": "catalog:",
+    "@usehotkeys/react": "catalog:",
+    "gsap": "catalog:",
+    "lucide-react": "catalog:",
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"
