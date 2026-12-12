@@ -18,8 +18,6 @@ export interface Group {
   dir: string;
   tabs: Tab[];
   active: string;
-  /** Terminals opened so far, so numbers are not reused. */
-  opened: number;
 }
 
 interface TerminalState {
@@ -51,14 +49,15 @@ export const useTerminals = create<TerminalState>()((set) => ({
   addTab: (session, projectId, dir) =>
     set((state) => {
       const group = state.groups[session];
-      const number = (group?.opened ?? 0) + 1;
+      // One more than the highest still open: a number is not reused while its neighbours live,
+      // and a session with no terminal starts again from 1.
+      const number = Math.max(0, ...(group?.tabs.map((item) => item.number) ?? [])) + 1;
       const tab: Tab = { key: `terminal-${++counter}`, number, title: null };
       const next: Group = {
         projectId,
         dir,
         tabs: [...(group?.tabs ?? []), tab],
         active: tab.key,
-        opened: number,
       };
       return { groups: { ...state.groups, [session]: next } };
     }),
