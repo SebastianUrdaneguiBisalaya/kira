@@ -47,6 +47,7 @@ fn generate() -> String {
         kira_core::Capabilities,
         kira_core::SlashCommand,
         kira_core::Usage,
+        kira_storage::ContextUse,
         kira_core::ToolKind,
         kira_core::ExtensionUse,
         kira_storage::ProjectId,

@@ -33,6 +33,7 @@ pub use settings::{
     CodeFont, FontSize, HeadingFont, HeatmapPalette, InterfaceFont, Locale, SessionChoice,
     Settings, Theme,
 };
+pub use usage::ContextUse;
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 

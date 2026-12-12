@@ -296,6 +296,16 @@ cachedInputTokens: number,
  */
 costUsd: number | null, };
 
+export type ContextUse = { 
+/**
+ * Tokens the last turn read, which is what the conversation weighs.
+ */
+tokens: number, 
+/**
+ * Size of the window, if the provider reported it.
+ */
+window: number | null, };
+
 export type ToolKind = { "kind": "builtin" } | { "kind": "skill", 
 /**
  * Its name.

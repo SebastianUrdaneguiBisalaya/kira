@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 
 import type {
   AgentCli,
+  ContextUse,
   Effort,
   Feed,
   IssueSession,
@@ -77,6 +78,8 @@ export const sessions = {
   extensions: (id: SessionId, messageIds: number[]) =>
     invoke<TurnExtensions[]>("session_extensions", { id, messageIds }),
   usage: (id: SessionId) => invoke<Usage>("session_usage", { id }),
+  /** How full the context was after the latest turn. */
+  context: (id: SessionId) => invoke<ContextUse>("session_context", { id }),
   /** Uploads an image and returns the id to send it with. */
   attachImage: (bytes: Uint8Array) => invoke<number>("attach_image", bytes),
   /** Resolves to the id the message was stored with. */

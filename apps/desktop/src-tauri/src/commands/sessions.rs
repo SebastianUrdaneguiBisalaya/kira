@@ -10,7 +10,7 @@ use kira_core::{
 use kira_git::{Removal, Repository};
 use kira_sessions::{RunningSubagent, Workspace};
 use kira_storage::{
-    NewSession, ProjectId, ProjectSessions, RestorePoint, SessionChoice, SessionCursor,
+    ContextUse, NewSession, ProjectId, ProjectSessions, RestorePoint, SessionChoice, SessionCursor,
     SessionFilter, SessionRecord, StoredMessage, TurnExtensions,
 };
 use serde::{Deserialize, Serialize};
@@ -379,6 +379,14 @@ pub(super) async fn session_usage(
     id: SessionId,
 ) -> CommandResult<Usage> {
     Ok(state.storage.session_usage(id).await?)
+}
+
+#[tauri::command]
+pub(super) async fn session_context(
+    state: State<'_, AppState>,
+    id: SessionId,
+) -> CommandResult<ContextUse> {
+    Ok(state.storage.session_context(id).await?)
 }
 
 /// Receives the bytes of an image and returns the id to send it with.

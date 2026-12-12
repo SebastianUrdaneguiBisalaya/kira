@@ -103,6 +103,9 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE settings ADD COLUMN heatmap_palette TEXT NOT NULL DEFAULT 'green';",
     // 12: the font of headings, apart from the code font.
     "ALTER TABLE settings ADD COLUMN heading_font TEXT NOT NULL DEFAULT 'space-grotesk';",
+    // 13: the size of the model's context window a turn ran with, so the context a session
+    // holds can be shown when it is opened again. Older turns have none.
+    "ALTER TABLE usage ADD COLUMN context_window INTEGER;",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.

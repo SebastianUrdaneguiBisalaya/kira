@@ -309,8 +309,14 @@ async fn apply(shared: &Shared, slot: &Slot, event: &AgentEvent) -> Result<()> {
                 .append_message(slot.id.clone(), message.clone())
                 .await?;
         }
-        AgentEvent::Usage { usage, .. } => {
-            shared.storage.record_usage(slot.id.clone(), *usage).await?;
+        AgentEvent::Usage {
+            usage,
+            context_window,
+        } => {
+            shared
+                .storage
+                .record_usage(slot.id.clone(), *usage, *context_window)
+                .await?;
         }
         AgentEvent::SubagentStarted { subagent } => {
             slot.activity()

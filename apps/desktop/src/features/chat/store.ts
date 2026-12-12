@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { sessions } from "@kira/ipc";
 import type {
   AgentEvent,
+  ContextUse,
   ExtensionUse,
   PermissionRequest,
   RestorePoint,
@@ -76,14 +77,14 @@ const fromStored = ({ id, message }: StoredMessage): Item =>
     ? { kind: "user", key: `stored-${id}`, text: message.text, images: 0, messageId: id }
     : { kind: "assistant", key: `stored-${id}`, text: message.text, streaming: false };
 
-function totalsOf(usage: Usage): Totals {
+function totalsOf(usage: Usage, context: ContextUse): Totals {
   return {
     input: usage.inputTokens,
     output: usage.outputTokens,
     cached: usage.cachedInputTokens,
     cost: usage.costUsd,
-    window: null,
-    context: 0,
+    window: context.window,
+    context: context.tokens,
   };
 }
 
@@ -318,10 +319,11 @@ export const useChat = create<ChatState>()((set, get) => {
       if (get().chats[id]) {
         return;
       }
-      const [page, record, usage, permissions, running, points] = await Promise.all([
+      const [page, record, usage, context, permissions, running, points] = await Promise.all([
         sessions.messages(id, null, PAGE),
         sessions.get(id),
         sessions.usage(id),
+        sessions.context(id),
         sessions.pendingPermissions(id),
         sessions.subagents(id),
         sessions.restorePoints(id),
@@ -341,7 +343,7 @@ export const useChat = create<ChatState>()((set, get) => {
         subagentSince: Object.fromEntries(
           running.map((item) => [item.subagent.id, Date.now() - item.elapsed.secs * 1000]),
         ),
-        totals: totalsOf(usage),
+        totals: totalsOf(usage, context),
         extensions,
         points: pointsOf(points),
       };
