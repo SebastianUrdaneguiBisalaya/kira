@@ -458,7 +458,7 @@ export const es: Messages = {
   "sidebar.empty.sessions": "Aún no hay sesiones.",
   "sidebar.filter.allProjects": "Todos los proyectos",
   "sidebar.filter.project": "Filtrar por proyecto",
-  "sidebar.github": "Issues y pull requests",
+  "sidebar.github": "Issues y Pull Requests",
   "sidebar.newSession": "Nueva sesión",
   "sidebar.search": "Buscar",
   "sidebar.state.done": "Terminada",

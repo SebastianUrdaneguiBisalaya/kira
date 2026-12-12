@@ -57,20 +57,30 @@ function ToolLine({ item }: { item: Tool }) {
     ) : (
       <CheckIcon />
     );
-  return (
-    <Trace>
-      <TraceLine
-        status={
-          item.status === "running" ? "running" : item.status === "failed" ? "error" : undefined
-        }
-        title={item.status === "failed" ? t("chat.tool.failed") : undefined}
-      >
-        <TraceIcon>{icon}</TraceIcon>
-        <TraceTitle>{item.name}</TraceTitle>
-        <TraceDescription className="min-w-0 truncate">{item.summary}</TraceDescription>
-      </TraceLine>
-    </Trace>
+  const line = (
+    <TraceLine
+      status={
+        item.status === "running" ? "running" : item.status === "failed" ? "error" : undefined
+      }
+      title={item.status === "failed" ? t("chat.tool.failed") : undefined}
+    >
+      <TraceIcon>{icon}</TraceIcon>
+      <TraceTitle>{item.name}</TraceTitle>
+      <TraceDescription className="min-w-0 truncate">{item.summary}</TraceDescription>
+    </TraceLine>
   );
+  // What the tool loaded, a skill's instructions, stays closed until the user opens it.
+  if (item.detail !== null) {
+    return (
+      <TraceCollapsible>
+        <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <Markdown text={item.detail} />
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    );
+  }
+  return <Trace>{line}</Trace>;
 }
 
 /** One row of the timeline. Memoized: only the row whose item changed renders again. */

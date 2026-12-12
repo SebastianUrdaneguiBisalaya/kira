@@ -233,24 +233,31 @@ html.dark[data-heatmap="orange"] {
     cursor: pointer;
   }
 }
-/* Text that shimmers while something is running, as in the chat's reasoning and tool lines. */
+/* Text that shimmers while something is running, as in the chat's reasoning and tool lines.
+   A soft highlight crosses text that always keeps its own color, so no frame of the loop is blank:
+   the highlight starts and ends outside the text. */
 @keyframes shimmer {
   from {
-    background-position: 100% 0;
+    background-position:
+      -67% 0,
+      0 0;
   }
   to {
-    background-position: -100% 0;
+    background-position:
+      167% 0,
+      0 0;
   }
 }
 @utility shimmer {
   color: transparent;
-  background-image: linear-gradient(
-    90deg,
-    var(--muted-foreground) 40%,
-    var(--foreground) 50%,
-    var(--muted-foreground) 60%
-  );
-  background-size: 250% 100%;
+  background-image:
+    linear-gradient(90deg, transparent, var(--foreground), transparent),
+    linear-gradient(var(--muted-foreground), var(--muted-foreground));
+  background-size:
+    40% 100%,
+    100% 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
   background-clip: text;
   animation: shimmer 1.8s linear infinite;
 }

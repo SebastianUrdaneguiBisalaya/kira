@@ -453,7 +453,7 @@ export const en = {
   "sidebar.empty.sessions": "No sessions yet.",
   "sidebar.filter.allProjects": "All projects",
   "sidebar.filter.project": "Filter by project",
-  "sidebar.github": "Issues and pull requests",
+  "sidebar.github": "Issues and Pull Requests",
   "sidebar.newSession": "New session",
   "sidebar.search": "Search",
   "sidebar.state.done": "Done",

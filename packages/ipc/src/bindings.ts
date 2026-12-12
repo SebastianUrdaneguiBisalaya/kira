@@ -150,7 +150,15 @@ id: ToolCallId,
 /**
  * Whether it succeeded.
  */
-success: boolean, } | { "type": "permissionRequested", 
+success: boolean, } | { "type": "toolDetail", 
+/**
+ * The tool call it belongs to.
+ */
+id: ToolCallId, 
+/**
+ * The text, in Markdown.
+ */
+text: string, } | { "type": "permissionRequested", 
 /**
  * What it wants to do.
  */

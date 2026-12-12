@@ -87,6 +87,15 @@ pub enum AgentEvent {
         /// Whether it succeeded.
         success: bool,
     },
+    /// Text a tool loaded for the agent, such as a skill's instructions. It
+    /// is not part of the conversation: it is shown only when the user asks
+    /// and is not stored in the history.
+    ToolDetail {
+        /// The tool call it belongs to.
+        id: ToolCallId,
+        /// The text, in Markdown.
+        text: String,
+    },
     /// The agent is paused until the user answers.
     PermissionRequested {
         /// What it wants to do.

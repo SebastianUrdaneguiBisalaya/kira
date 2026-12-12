@@ -28,6 +28,8 @@ export type Item =
       name: string;
       summary: string;
       status: "running" | "done" | "failed";
+      /** What the tool loaded for the agent, such as a skill's instructions; shown on request. */
+      detail: string | null;
     }
   | { kind: "failure"; key: string; message: string };
 
@@ -121,6 +123,7 @@ const withStatus = (tool: Tool, status: Tool["status"]): Item => ({
   name: tool.name,
   summary: tool.summary,
   status,
+  detail: tool.detail,
 });
 
 /** Ends the reasoning block in progress, if any: the agent moved on to something else. */
@@ -203,6 +206,7 @@ function reduce(chat: Chat, event: AgentEvent, now: number): Chat {
         name: event.name,
         summary: event.summary,
         status: "running",
+        detail: null,
       };
       return { ...chat, items: [...closeReasoning(chat.items, now), tool] };
     }
@@ -211,6 +215,12 @@ function reduce(chat: Chat, event: AgentEvent, now: number): Chat {
         item.kind === "tool" && item.id === event.id
           ? withStatus(item, event.success ? "done" : "failed")
           : item,
+      );
+      return { ...chat, items };
+    }
+    case "toolDetail": {
+      const items = chat.items.map((item) =>
+        item.kind === "tool" && item.id === event.id ? { ...item, detail: event.text } : item,
       );
       return { ...chat, items };
     }

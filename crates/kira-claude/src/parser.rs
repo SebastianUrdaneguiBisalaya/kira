@@ -162,6 +162,9 @@ pub(crate) struct Parser {
     cost_so_far: Option<f64>,
     subagents: HashSet<String>,
     pending: PendingInputs,
+    /// The skill the agent loaded last. Its instructions arrive afterwards as
+    /// text of the user's role, and belong to that call.
+    skill_call: Option<ToolCallId>,
 }
 
 impl Parser {
@@ -171,6 +174,7 @@ impl Parser {
             cost_so_far: (!resumed).then_some(0.0),
             subagents: HashSet::new(),
             pending: PendingInputs::default(),
+            skill_call: None,
         }
     }
 
@@ -193,11 +197,11 @@ impl Parser {
             Line::Assistant {
                 message,
                 parent_tool_use_id: None,
-            }
-            | Line::User {
+            } => self.blocks(message, Role::Assistant),
+            Line::User {
                 message,
                 parent_tool_use_id: None,
-            } => blocks(message),
+            } => self.blocks(message, Role::User),
             Line::Result(outcome) => self.outcome(outcome),
             Line::ControlRequest {
                 request_id,
@@ -274,6 +278,7 @@ impl Parser {
 
     fn outcome(&mut self, outcome: Outcome) -> Vec<AgentEvent> {
         let mut events = Vec::with_capacity(2);
+        self.skill_call = None;
         let cost_usd = match (self.cost_so_far, outcome.total_cost_usd) {
             (Some(before), Some(total)) => Some((total - before).max(0.0)),
             _ => None,
@@ -336,40 +341,58 @@ fn text_delta(event: StreamEvent) -> Option<AgentEvent> {
     }
 }
 
-fn blocks(body: Body) -> Vec<AgentEvent> {
-    let Content::Blocks(blocks) = body.content else {
-        return Vec::new();
-    };
-    blocks
-        .into_iter()
-        .filter_map(|block| match block {
-            Block::Text { text } => Some(AgentEvent::Message {
-                message: Message {
-                    role: Role::Assistant,
-                    text,
-                },
-            }),
-            // Redacted reasoning arrives empty.
-            Block::Thinking { thinking } if !thinking.is_empty() => {
-                Some(AgentEvent::Reasoning { text: thinking })
+impl Parser {
+    /// The events of a message. Text of the user's role is context the CLI
+    /// adds for the agent, not conversation: a skill's instructions are kept
+    /// as the detail of the call that loaded them and the rest is dropped.
+    fn blocks(&mut self, body: Body, from: Role) -> Vec<AgentEvent> {
+        let Content::Blocks(blocks) = body.content else {
+            return Vec::new();
+        };
+        let mut events = Vec::with_capacity(blocks.len());
+        for block in blocks {
+            match block {
+                Block::Text { text } if from == Role::Assistant => {
+                    events.push(AgentEvent::Message {
+                        message: Message {
+                            role: Role::Assistant,
+                            text,
+                        },
+                    });
+                }
+                Block::Text { text } => {
+                    if let Some(id) = self.skill_call.take() {
+                        events.push(AgentEvent::ToolDetail { id, text });
+                    }
+                }
+                // Redacted reasoning arrives empty.
+                Block::Thinking { thinking } if !thinking.is_empty() => {
+                    events.push(AgentEvent::Reasoning { text: thinking });
+                }
+                Block::Thinking { .. } | Block::Other => {}
+                Block::ToolUse { id, name, input } => {
+                    let kind = crate::tools::classify(&name, &input);
+                    let id = ToolCallId::new(id);
+                    self.skill_call =
+                        matches!(kind, kira_core::ToolKind::Skill { .. }).then(|| id.clone());
+                    events.push(AgentEvent::ToolStarted {
+                        id,
+                        summary: summarize(&input),
+                        kind,
+                        name,
+                    });
+                }
+                Block::ToolResult {
+                    tool_use_id,
+                    is_error,
+                } => events.push(AgentEvent::ToolFinished {
+                    id: ToolCallId::new(tool_use_id),
+                    success: !is_error.unwrap_or(false),
+                }),
             }
-            Block::Thinking { .. } => None,
-            Block::ToolUse { id, name, input } => Some(AgentEvent::ToolStarted {
-                id: ToolCallId::new(id),
-                summary: summarize(&input),
-                kind: crate::tools::classify(&name, &input),
-                name,
-            }),
-            Block::ToolResult {
-                tool_use_id,
-                is_error,
-            } => Some(AgentEvent::ToolFinished {
-                id: ToolCallId::new(tool_use_id),
-                success: !is_error.unwrap_or(false),
-            }),
-            Block::Other => None,
-        })
-        .collect()
+        }
+        events
+    }
 }
 
 /// First line of the most descriptive argument of a tool call.
@@ -524,6 +547,39 @@ mod tests {
             }]
         );
         assert!(parser.parse(cancel.as_bytes()).is_empty());
+    }
+
+    #[test]
+    fn keeps_a_skills_instructions_out_of_the_conversation() {
+        let mut parser = Parser::new(false);
+        let events = parse_all(
+            &mut parser,
+            concat!(
+                r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_9","name":"Skill","input":{"skill":"github"}}]},"parent_tool_use_id":null}"#,
+                "\n",
+                r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_9"}]},"parent_tool_use_id":null}"#,
+                "\n",
+                r#"{"type":"user","message":{"content":[{"type":"text","text":"Base directory for this skill: /x"}]},"parent_tool_use_id":null}"#,
+                "\n",
+                // Text of the user's role with no skill behind it is context, not a message.
+                r#"{"type":"user","message":{"content":[{"type":"text","text":"<system-reminder>"}]},"parent_tool_use_id":null}"#,
+            ),
+        );
+
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, AgentEvent::Message { .. }))
+        );
+        assert!(events.contains(&AgentEvent::ToolDetail {
+            id: ToolCallId::new("toolu_9"),
+            text: "Base directory for this skill: /x".to_owned(),
+        }));
+        let details = events
+            .iter()
+            .filter(|event| matches!(event, AgentEvent::ToolDetail { .. }))
+            .count();
+        assert_eq!(details, 1);
     }
 
     #[test]
