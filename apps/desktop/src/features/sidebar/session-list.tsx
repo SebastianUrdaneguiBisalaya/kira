@@ -98,6 +98,8 @@ export function SessionList({
     count: rows.length,
     getScrollElement: () => scroller.current,
     estimateSize: (index) => (rows[index]?.kind === "project" ? 28 : 44),
+    // Keeps the hover backgrounds of neighbouring rows apart.
+    gap: 4,
     overscan: 8,
   });
   const virtualItems = virtualizer.getVirtualItems();

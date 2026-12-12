@@ -627,6 +627,9 @@ async fn saves_files_before_each_message_and_restores_them() {
         .send(&id, "break it".into())
         .await
         .expect("sends");
+    // Nothing changed yet, so there is nothing to go back to.
+    let points = app.manager.restore_points(&id).await.expect("reads");
+    assert!(points.expect("has git").is_empty());
     std::fs::write(&file, "after").expect("writes");
     let points = app.manager.restore_points(&id).await.expect("reads");
     let point = points.expect("has git")[0].clone();
@@ -642,9 +645,12 @@ async fn saves_files_before_each_message_and_restores_them() {
     app.manager.restore(&id, point.id).await.expect("restores");
 
     assert_eq!(std::fs::read_to_string(&file).expect("reads"), "before");
-    // The files from before restoring are a point of their own.
+    // The files from before restoring are a point of their own. The point
+    // restored is the same as the files now, so it is left out.
     let points = app.manager.restore_points(&id).await.expect("reads");
-    assert_eq!(points.expect("has git").len(), 2);
+    let points = points.expect("has git");
+    assert_eq!(points.len(), 1);
+    assert_eq!(points[0].message_id, None);
     std::fs::remove_dir_all(&dir).expect("cleans up");
 }
 

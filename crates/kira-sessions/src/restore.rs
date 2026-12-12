@@ -11,17 +11,31 @@ use crate::{Error, Result, SessionManager};
 
 impl SessionManager {
     /// Where a session can go back to, newest first. `None` if its folder is
-    /// not under git, so there is no undo.
+    /// not under git, so there is no undo. Points whose files are the same as
+    /// now are left out: restoring them would change nothing.
     ///
     /// # Errors
     ///
     /// Fails if the session does not exist or git cannot be run.
     pub async fn restore_points(&self, id: &SessionId) -> Result<Option<Vec<RestorePoint>>> {
         let record = self.shared.storage.session(id.clone()).await?;
-        if repository(&record.working_dir).await?.is_none() {
+        let Some(repository) = repository(&record.working_dir).await? else {
             return Ok(None);
+        };
+        let mut points = self.shared.storage.restore_points(id.clone()).await?;
+        let now = repository.files_tree().await?;
+        let mut differing = Vec::with_capacity(points.len());
+        for point in points.drain(..) {
+            // A snapshot git cannot read is kept: hiding it would hide the undo.
+            let same = repository
+                .snapshot_tree(&point.commit)
+                .await
+                .is_ok_and(|tree| tree == now);
+            if !same {
+                differing.push(point);
+            }
         }
-        Ok(Some(self.shared.storage.restore_points(id.clone()).await?))
+        Ok(Some(differing))
     }
 
     /// Brings the session's files back to a restore point. The current files

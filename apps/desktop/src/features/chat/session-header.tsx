@@ -18,7 +18,7 @@ export function SessionHeader() {
   const inWorktree = project !== null && session.workingDir !== project.path;
   const place = branch ?? session.branch;
   return (
-    <div className="flex h-9 shrink-0 items-center gap-3 border-b px-4 text-xs text-muted-foreground">
+    <div className="flex h-9 shrink-0 items-center gap-3 px-4 text-xs text-muted-foreground">
       <span className="flex items-center gap-1.5">
         <StateDot state={session.state} />
         {t(`sidebar.state.${session.state}`)}
