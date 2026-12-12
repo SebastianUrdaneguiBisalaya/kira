@@ -20,7 +20,7 @@ export function Workflow() {
     <section ref={section} id="workflow" className="relative overflow-hidden bg-background">
       {/* Outside the track, so it stays while the graph moves under it. */}
       <div className="pointer-events-none absolute top-[11svh] left-[max(5vw,1.25rem)] w-[min(86vw,560px)]">
-        <h2 className="font-heading text-[clamp(2.125rem,4.4vw,4rem)] leading-[1.05] font-medium tracking-[-0.035em]">
+        <h2 className="font-heading text-[clamp(1.875rem,min(3.6vw,7vh),3.5rem)] leading-[1.08] font-medium tracking-[-0.035em]">
           How I work
         </h2>
         <p className="mt-5 max-w-[30em] text-pretty text-muted-foreground">

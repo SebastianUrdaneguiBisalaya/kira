@@ -9,7 +9,7 @@ export function SmallerParts() {
       id="shortcuts"
       className="relative bg-background px-[max(5vw,1.25rem)] py-[clamp(5rem,13vh,9.5rem)]"
     >
-      <h2 className="font-heading text-[clamp(2.125rem,4.4vw,4rem)] leading-[1.05] font-medium tracking-[-0.035em]">
+      <h2 className="font-heading text-[clamp(1.875rem,min(3.6vw,7vh),3.5rem)] leading-[1.08] font-medium tracking-[-0.035em]">
         The smaller parts
       </h2>
       <dl className="mt-14 grid grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))] gap-x-[6vw]">
