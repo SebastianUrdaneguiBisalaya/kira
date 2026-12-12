@@ -37,10 +37,16 @@ function Body() {
   const setProject = useSidebar((state) => state.setProject);
   const [query, setQuery] = useState("");
   const [projects, setProjects] = useState<Project[]>([]);
+  // Those that can still be opened. `projects` keeps every name, for the sessions of the others.
+  const [available, setAvailable] = useState<Project[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
   const searched = useDebounced(query.trim(), 200);
 
-  useOnMount(async () => setProjects(await projectsApi.list()));
+  useOnMount(async () => {
+    const [all, found] = await Promise.all([projectsApi.list(), projectsApi.listAvailable()]);
+    setProjects(all);
+    setAvailable(found);
+  });
 
   const fetchPage = useCallback(
     (after: SessionCursor | null) =>
@@ -97,9 +103,9 @@ function Body() {
             ))}
           </CommandGroup>
         )}
-        {projects.length > 0 && (
+        {available.length > 0 && (
           <CommandGroup heading={t("palette.projects")}>
-            {projects.map((project) => (
+            {available.map((project) => (
               <CommandItem
                 key={project.id}
                 value={`${project.name} ${project.id}`}

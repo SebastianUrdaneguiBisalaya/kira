@@ -14,6 +14,7 @@ export function useSidebarData() {
   const project = useSidebar((state) => state.project);
   const states = useSidebar((state) => state.states);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [available, setAvailable] = useState<Project[]>([]);
   const [counts, setCounts] = useState<Record<ProjectId, number>>({});
 
   const fetchPage = useCallback(
@@ -25,9 +26,10 @@ export function useSidebarData() {
   const { reload } = list;
 
   const readProjects = useCallback(() => {
-    Promise.all([projectsApi.list(), sessions.counts(states)]).then(
-      ([found, perProject]) => {
+    Promise.all([projectsApi.list(), projectsApi.listAvailable(), sessions.counts(states)]).then(
+      ([found, present, perProject]) => {
         setProjects(found);
+        setAvailable(present);
         setCounts(Object.fromEntries(perProject.map((item) => [item.projectId, item.count])));
         return undefined;
       },
@@ -49,6 +51,7 @@ export function useSidebarData() {
   return {
     projects: project ? projects.filter((item) => item.id === project) : projects,
     allProjects: projects,
+    availableProjects: available,
     counts,
     items: list.items,
     loaded: list.loaded,

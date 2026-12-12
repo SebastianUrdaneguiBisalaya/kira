@@ -35,7 +35,7 @@ export function useProjectList() {
   useEffect(() => {
     let cancelled = false;
     const read = () => {
-      projects.list().then(
+      projects.listAvailable().then(
         (found) => {
           if (!cancelled) {
             setList(found);
