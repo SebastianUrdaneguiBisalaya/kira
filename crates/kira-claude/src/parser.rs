@@ -194,8 +194,9 @@ struct Tokens {
 pub(crate) struct Parser {
     started: bool,
     /// Cost total already reported. The CLI reports a running total that, on a
-    /// resumed conversation, includes earlier runs: `None` until it is known.
-    cost_so_far: Option<f64>,
+    /// resumed conversation, includes earlier runs, so it starts from what Kira
+    /// recorded: the first turn then adds whatever the history is missing.
+    cost_so_far: f64,
     subagents: HashSet<String>,
     pending: PendingInputs,
     /// The skill the agent loaded last. Its instructions arrive afterwards as
@@ -204,10 +205,10 @@ pub(crate) struct Parser {
 }
 
 impl Parser {
-    pub(crate) fn new(resumed: bool) -> Self {
+    pub(crate) fn new(spent_usd: f64) -> Self {
         Self {
             started: false,
-            cost_so_far: (!resumed).then_some(0.0),
+            cost_so_far: spent_usd,
             subagents: HashSet::new(),
             pending: PendingInputs::default(),
             skill_call: None,
@@ -315,11 +316,16 @@ impl Parser {
     fn outcome(&mut self, outcome: Outcome) -> Vec<AgentEvent> {
         let mut events = Vec::with_capacity(2);
         self.skill_call = None;
-        let cost_usd = match (self.cost_so_far, outcome.total_cost_usd) {
-            (Some(before), Some(total)) => Some((total - before).max(0.0)),
-            _ => None,
-        };
-        self.cost_so_far = outcome.total_cost_usd.or(self.cost_so_far);
+        let cost_usd = outcome.total_cost_usd.map(|total| {
+            // A total below what was recorded means the CLI started counting again: the total
+            // is then this turn's own.
+            if total >= self.cost_so_far {
+                total - self.cost_so_far
+            } else {
+                total
+            }
+        });
+        self.cost_so_far = outcome.total_cost_usd.unwrap_or(self.cost_so_far);
         if let Some(tokens) = outcome.usage {
             events.push(AgentEvent::Usage {
                 usage: Usage {
@@ -475,7 +481,7 @@ mod tests {
 
     #[test]
     fn translates_a_whole_turn() {
-        let events = parse_all(&mut Parser::new(false), TURN);
+        let events = parse_all(&mut Parser::new(0.0), TURN);
 
         assert_eq!(
             events,
@@ -552,9 +558,13 @@ mod tests {
                 .collect()
         };
 
-        assert_eq!(costs(&mut Parser::new(false)), [Some(0.5), Some(0.25)]);
-        // A resumed total includes earlier runs, so the first turn is unknown.
-        assert_eq!(costs(&mut Parser::new(true)), [None, Some(0.25)]);
+        assert_eq!(costs(&mut Parser::new(0.0)), [Some(0.5), Some(0.25)]);
+        // A resumed total includes earlier runs: what Kira had recorded is not counted again,
+        // and what it was missing is added to the first turn.
+        assert_eq!(costs(&mut Parser::new(0.25)), [Some(0.25), Some(0.25)]);
+        assert_eq!(costs(&mut Parser::new(0.0)), [Some(0.5), Some(0.25)]);
+        // A total below what was recorded means the count started again.
+        assert_eq!(costs(&mut Parser::new(2.0)), [Some(0.5), Some(0.25)]);
     }
 
     #[test]
@@ -562,7 +572,7 @@ mod tests {
         let line = r#"{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["boom"]}"#;
 
         assert_eq!(
-            Parser::new(false).parse(line.as_bytes()),
+            Parser::new(0.0).parse(line.as_bytes()),
             vec![AgentEvent::Failed {
                 message: "boom".to_owned()
             }]
@@ -571,7 +581,7 @@ mod tests {
 
     #[test]
     fn asks_for_permission_showing_the_whole_action() {
-        let mut parser = Parser::new(false);
+        let mut parser = Parser::new(0.0);
         let ask = r#"{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"echo hi\nrm -rf build"}}}"#;
 
         let events = parser.parse(ask.as_bytes());
@@ -602,7 +612,7 @@ mod tests {
 
     #[test]
     fn keeps_a_skills_instructions_out_of_the_conversation() {
-        let mut parser = Parser::new(false);
+        let mut parser = Parser::new(0.0);
         let events = parse_all(
             &mut parser,
             concat!(
@@ -635,7 +645,7 @@ mod tests {
 
     #[test]
     fn ignores_what_it_does_not_know() {
-        let mut parser = Parser::new(false);
+        let mut parser = Parser::new(0.0);
         for line in [
             "not json",
             "",

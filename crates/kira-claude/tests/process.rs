@@ -56,6 +56,7 @@ impl FakeCli {
             model: ModelId::new("haiku"),
             permission_mode: PermissionMode::Ask,
             effort: None,
+            spent_usd: 0.0,
         }
     }
 

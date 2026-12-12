@@ -411,6 +411,13 @@ impl SessionManager {
             model: record.model.clone(),
             permission_mode: record.permission_mode,
             effort: record.effort,
+            spent_usd: self
+                .shared
+                .storage
+                .session_usage(record.id.clone())
+                .await?
+                .cost_usd
+                .unwrap_or(0.0),
         };
         let session = match &record.resume_token {
             Some(token) => driver.resume(token.clone(), config).await?,

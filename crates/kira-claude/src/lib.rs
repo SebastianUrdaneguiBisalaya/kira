@@ -142,7 +142,7 @@ impl ClaudeDriver {
             &program,
             &arguments(&config, resume.as_ref()),
             &config.working_dir,
-            Parser::new(resume.is_some()),
+            Parser::new(config.spent_usd),
         )
     }
 }
@@ -270,6 +270,7 @@ mod tests {
             model: ModelId::new("haiku"),
             permission_mode,
             effort: None,
+            spent_usd: 0.0,
         }
     }
 

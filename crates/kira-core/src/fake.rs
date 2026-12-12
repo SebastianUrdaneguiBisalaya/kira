@@ -142,6 +142,7 @@ mod tests {
             model: ModelId::new(model),
             permission_mode,
             effort: None,
+            spent_usd: 0.0,
         }
     }
 
