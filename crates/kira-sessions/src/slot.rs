@@ -31,6 +31,8 @@ pub(crate) struct Slot {
     always_allowed: Mutex<HashSet<String>>,
     /// Tells apart the current connection from earlier ones.
     generation: AtomicU64,
+    /// Tokens in the context at the agent's latest request; 0 until it makes one.
+    context: AtomicU64,
 }
 
 pub(crate) struct Connection {
@@ -62,7 +64,18 @@ impl Slot {
             }),
             always_allowed: Mutex::new(HashSet::new()),
             generation: AtomicU64::new(0),
+            context: AtomicU64::new(0),
         }
+    }
+
+    /// Remembers how many tokens the context holds now.
+    pub(crate) fn set_context(&self, tokens: u64) {
+        self.context.store(tokens, Ordering::Relaxed);
+    }
+
+    /// The context at the turn's last request, if the agent reported one.
+    pub(crate) fn context(&self) -> Option<u64> {
+        Some(self.context.load(Ordering::Relaxed)).filter(|tokens| *tokens > 0)
     }
 
     pub(crate) fn activity(&self) -> MutexGuard<'_, Activity> {
@@ -315,7 +328,7 @@ async fn apply(shared: &Shared, slot: &Slot, event: &AgentEvent) -> Result<()> {
         } => {
             shared
                 .storage
-                .record_usage(slot.id.clone(), *usage, *context_window)
+                .record_usage(slot.id.clone(), *usage, *context_window, slot.context())
                 .await?;
         }
         AgentEvent::SubagentStarted { subagent } => {
@@ -340,6 +353,7 @@ async fn apply(shared: &Shared, slot: &Slot, event: &AgentEvent) -> Result<()> {
                 shared.set_state(slot, SessionState::Working).await?;
             }
         }
+        AgentEvent::ContextSize { tokens } => slot.set_context(*tokens),
         AgentEvent::ToolStarted { kind, .. } => slot.count_use(kind),
         AgentEvent::TurnCompleted | AgentEvent::Failed { .. } => {
             slot.activity().permissions.clear();

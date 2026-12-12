@@ -258,10 +258,13 @@ function reduce(chat: Chat, event: AgentEvent, now: number): Chat {
             ? null
             : (chat.totals.cost ?? 0) + (usage.costUsd ?? 0),
         window: event.contextWindow ?? chat.totals.window,
-        context: usage.inputTokens + usage.cachedInputTokens,
+        // The turn's own input adds up its requests; the context comes from `contextSize`.
+        context: chat.totals.context,
       };
       return { ...chat, totals };
     }
+    case "contextSize":
+      return { ...chat, totals: { ...chat.totals, context: event.tokens } };
     case "turnCompleted":
       return {
         ...chat,

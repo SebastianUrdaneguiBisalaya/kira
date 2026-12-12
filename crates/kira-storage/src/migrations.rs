@@ -106,6 +106,9 @@ const MIGRATIONS: &[&str] = &[
     // 13: the size of the model's context window a turn ran with, so the context a session
     // holds can be shown when it is opened again. Older turns have none.
     "ALTER TABLE usage ADD COLUMN context_window INTEGER;",
+    // 14: the context a turn ended with, which is not its total input: a turn makes many
+    // requests. Older turns have none, and fall back to their input.
+    "ALTER TABLE usage ADD COLUMN context_tokens INTEGER;",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.

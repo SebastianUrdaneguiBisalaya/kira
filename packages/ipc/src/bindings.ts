@@ -142,7 +142,11 @@ kind: ToolKind,
 /**
  * One line describing what it is doing.
  */
-summary: string, } | { "type": "toolFinished", 
+summary: string, } | { "type": "contextSize", 
+/**
+ * Tokens in the context.
+ */
+tokens: number, } | { "type": "toolFinished", 
 /**
  * The tool call that finished.
  */

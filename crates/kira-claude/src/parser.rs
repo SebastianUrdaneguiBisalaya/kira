@@ -91,6 +91,9 @@ struct Delta {
 #[derive(Deserialize)]
 struct Body {
     content: Content,
+    /// Present on the agent's messages: what that one request read and wrote.
+    #[serde(default)]
+    usage: Option<Tokens>,
 }
 
 #[derive(Deserialize)]
@@ -234,7 +237,19 @@ impl Parser {
             Line::Assistant {
                 message,
                 parent_tool_use_id: None,
-            } => self.blocks(message, Role::Assistant),
+            } => {
+                let context = message.usage.as_ref().map(|tokens| {
+                    tokens
+                        .input_tokens
+                        .saturating_add(tokens.cache_creation_input_tokens)
+                        .saturating_add(tokens.cache_read_input_tokens)
+                });
+                let mut events = self.blocks(message, Role::Assistant);
+                if let Some(tokens) = context.filter(|tokens| *tokens > 0) {
+                    events.insert(0, AgentEvent::ContextSize { tokens });
+                }
+                events
+            }
             Line::User {
                 message,
                 parent_tool_use_id: None,
@@ -641,6 +656,34 @@ mod tests {
             .filter(|event| matches!(event, AgentEvent::ToolDetail { .. }))
             .count();
         assert_eq!(details, 1);
+    }
+
+    #[test]
+    fn reports_the_context_of_each_request_not_the_turns_total() {
+        let request = |input, created, read| {
+            format!(
+                r#"{{"type":"assistant","message":{{"content":[{{"type":"text","text":"x"}}],"usage":{{"input_tokens":{input},"cache_creation_input_tokens":{created},"cache_read_input_tokens":{read},"output_tokens":5}}}},"parent_tool_use_id":null}}"#
+            )
+        };
+        let mut parser = Parser::new(0.0);
+        let sizes: Vec<u64> = parse_all(
+            &mut parser,
+            // Compaction makes the last request small again.
+            &format!(
+                "{}\n{}\n{}",
+                request(3, 100, 900_000),
+                request(3, 200, 950_000),
+                request(3, 50, 12_000)
+            ),
+        )
+        .into_iter()
+        .filter_map(|event| match event {
+            AgentEvent::ContextSize { tokens } => Some(tokens),
+            _ => None,
+        })
+        .collect();
+
+        assert_eq!(sizes, [900_103, 950_203, 12_053]);
     }
 
     #[test]

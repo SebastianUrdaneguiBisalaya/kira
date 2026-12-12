@@ -80,6 +80,14 @@ pub enum AgentEvent {
         /// One line describing what it is doing.
         summary: String,
     },
+    /// How many tokens the model read on its latest request: what the
+    /// conversation weighs now. A turn may make many requests, so this
+    /// differs from the turn's total input, and it drops when the provider
+    /// compacts the conversation.
+    ContextSize {
+        /// Tokens in the context.
+        tokens: u64,
+    },
     /// A tool finished.
     ToolFinished {
         /// The tool call that finished.
