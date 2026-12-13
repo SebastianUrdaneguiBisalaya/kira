@@ -44,5 +44,6 @@ src/app/
 
 ## Fonts
 
-The same as the desktop app, loaded with `next/font`: Manrope for text, Space Grotesk for headings
-and Cascadia Code for code.
+Manrope for text and headings and Cascadia Code for code, in the landing page and the docs, bundled
+through `@fontsource-variable`. The app window drawn on the landing page uses Space Grotesk for its
+headings, like the app.
