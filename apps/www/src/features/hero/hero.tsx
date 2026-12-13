@@ -1,6 +1,7 @@
 "use client";
 
 import { ClaudeAI } from "@ridemountainpig/svgl-react";
+import Link from "next/link";
 import { useRef } from "react";
 import type { ReactNode } from "react";
 
@@ -10,7 +11,6 @@ import { scrollToSection } from "#lib/scroll-to-section";
 import { buttonVariants } from "@kira/ui/components/button";
 import { cn } from "@kira/ui/lib/utils";
 
-import { site } from "../../app/site";
 import { heroLayout } from "./hero-layout";
 import { useHeroZoom } from "./use-hero-zoom";
 
@@ -69,14 +69,9 @@ export function Hero({ children }: { children?: ReactNode }) {
           >
             Download the beta
           </a>
-          <a
-            href={site.repository}
-            target="_blank"
-            rel="noreferrer"
-            className="underline underline-offset-4"
-          >
-            Read the source
-          </a>
+          <Link href="/docs" className="underline underline-offset-4">
+            Read the documentation
+          </Link>
         </div>
       </div>
     </section>

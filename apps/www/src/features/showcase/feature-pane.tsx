@@ -38,7 +38,14 @@ export function FeaturePane({ pane, reversed }: { pane: Pane; reversed: boolean 
         </p>
       </div>
       {/* Stacked, the box has no definite height, so the app is stretched over it instead. */}
-      <div className="relative min-h-[26rem] flex-1 min-[900px]:min-h-0">
+      <div
+        className={cn(
+          "relative min-h-[26rem] flex-1 min-[900px]:min-h-0",
+          // Stacked, the app follows the words instead of showing before them.
+          "max-[900px]:motion-safe:transition-opacity max-[900px]:motion-safe:delay-500 max-[900px]:motion-safe:duration-700",
+          !seen && "max-[900px]:motion-safe:opacity-0",
+        )}
+      >
         <div className="absolute inset-0">
           <AppSpotlight parts={pane.parts} label={pane.label} focused={seen} />
         </div>

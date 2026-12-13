@@ -1,0 +1,20 @@
+@import "tailwindcss";
+@import "@fontsource-variable/cascadia-code";
+@import "@fontsource-variable/manrope";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+/* The preset leaves out the classes of the spacious layout. */
+@import "fumadocs-ui/css/generated/spacious.css";
+
+@theme {
+  --font-sans: "Manrope Variable", ui-sans-serif, sans-serif;
+  --font-mono: "Cascadia Code Variable", ui-monospace, monospace;
+  --font-heading: var(--font-mono);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-heading);
+}

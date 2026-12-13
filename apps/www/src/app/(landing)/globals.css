@@ -1,6 +1,6 @@
 @import "@kira/ui/globals.css";
 
-@source "..";
+@source "../..";
 
 /* The landing page is dark only, warmed by the pink of the granite. */
 html.dark {

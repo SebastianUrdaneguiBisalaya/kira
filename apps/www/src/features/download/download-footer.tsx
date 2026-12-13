@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { GraniteCanvas } from "#components/granite-canvas";
 import { cn } from "@kira/ui/lib/utils";
 
@@ -70,6 +72,9 @@ export function DownloadFooter() {
             Kira is independent and not affiliated with or endorsed by Anthropic.
           </p>
           <nav aria-label="Project" className="flex flex-wrap gap-x-6 gap-y-2">
+            <Link href="/docs" className="py-1.5 underline underline-offset-4">
+              Documentation
+            </Link>
             {projectLinks.map((link) => (
               <a
                 key={link.label}

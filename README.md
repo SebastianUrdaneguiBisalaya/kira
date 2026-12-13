@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/kira-logo.svg" alt="Kira logo" width="104" />
+<img src="public/kira-banner.jpg" alt="Kira mark carved in dark granite" width="100%" />
 
 # Kira
 
