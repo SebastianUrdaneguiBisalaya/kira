@@ -1,10 +1,25 @@
 "use client";
 
 import { GraniteCanvas } from "#components/granite-canvas";
+import { cn } from "@kira/ui/lib/utils";
 
 import { site } from "../../app/site";
 import { downloads, projectLinks } from "./downloads";
 import { slabLayout, slabLight } from "./slab-layout";
+
+const row =
+  "flex min-h-[clamp(3.75rem,8vh,4.75rem)] flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-white/15 py-3";
+
+function DownloadName({ download }: { download: (typeof downloads)[number] }) {
+  return (
+    <>
+      <span className="font-heading text-[clamp(1.25rem,2vw,1.75rem)] leading-tight font-medium tracking-[-0.02em]">
+        {download.system}
+      </span>
+      <code className="ml-auto font-mono text-sm text-[#c9c4be]">{download.extension}</code>
+    </>
+  );
+}
 
 /** The slab again, with the downloads cut across it, and who made this. */
 export function DownloadFooter() {
@@ -21,15 +36,22 @@ export function DownloadFooter() {
         <ul className="mt-11 border-b border-white/15">
           {downloads.map((download) => (
             <li key={download.system}>
-              <a
-                href={download.href}
-                className="flex min-h-[clamp(3.75rem,8vh,4.75rem)] flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-white/15 py-3 transition-[padding,color] duration-250 hover:pl-6 hover:text-primary focus-visible:pl-6 focus-visible:text-primary motion-reduce:transition-none"
-              >
-                <span className="font-heading text-[clamp(1.25rem,2vw,1.75rem)] leading-tight font-medium tracking-[-0.02em]">
-                  {download.system}
-                </span>
-                <code className="font-mono text-sm text-[#c9c4be]">{download.extension}</code>
-              </a>
+              {download.href ? (
+                <a
+                  href={download.href}
+                  className={cn(
+                    row,
+                    "transition-[padding,color] duration-250 hover:pl-6 hover:text-primary focus-visible:pl-6 focus-visible:text-primary motion-reduce:transition-none",
+                  )}
+                >
+                  <DownloadName download={download} />
+                </a>
+              ) : (
+                <div className={cn(row, "cursor-not-allowed opacity-45")}>
+                  <DownloadName download={download} />
+                  <span className="text-sm">Coming soon</span>
+                </div>
+              )}
             </li>
           ))}
         </ul>
