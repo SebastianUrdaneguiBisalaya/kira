@@ -1,0 +1,32 @@
+---
+title: Models and permissions
+description: Choose the model, the effort and how much the agent asks.
+---
+
+Every session has its own model, effort and permission mode, chosen from the button in the message box.
+
+## Permission modes
+
+| Mode | What happens |
+| --- | --- |
+| **Ask** (default) | The agent waits for your approval before it acts. |
+| **Auto-accept edits** | File changes go through without asking. |
+| **Plan** | The agent only proposes. |
+
+Press `⇧Tab` to switch mode. Your own Claude Code settings still apply, since Kira runs your CLI.
+
+## Approving a request
+
+- **Allow** lets this action run once.
+- **Always allow** allows every use of that tool in this session, until Kira quits.
+- **Deny** refuses it.
+
+A request nobody answers is denied after one hour.
+
+<Callout type="warn">An agent acts with your user's permissions. Review what you approve, especially in auto-accept mode.</Callout>
+
+## Model and effort
+
+The models are Opus, Sonnet, Haiku and Fable; each name points to the latest version your CLI offers. **Effort** sets how much the agent thinks: more is slower and costs more.
+
+The model, effort and mode cannot change while the agent is working. A change applies from your next message.

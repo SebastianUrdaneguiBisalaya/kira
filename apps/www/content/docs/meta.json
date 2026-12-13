@@ -1,3 +1,28 @@
 {
-  "pages": ["index"]
+  "pages": [
+    "---Getting started---",
+    "index",
+    "installation",
+    "first-session",
+    "---Sessions---",
+    "sessions",
+    "permissions",
+    "chat",
+    "usage",
+    "---Git and GitHub---",
+    "changes",
+    "github",
+    "---Tools---",
+    "terminal",
+    "dictation",
+    "shortcuts",
+    "preferences",
+    "---Reference---",
+    "privacy",
+    "troubleshooting",
+    "---Contributing---",
+    "contributing",
+    "development",
+    "architecture"
+  ]
 }

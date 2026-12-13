@@ -1,0 +1,36 @@
+---
+title: Troubleshooting
+description: Common problems and what to do.
+---
+
+## The system blocks the app
+
+Kira is not code signed. Follow the steps of [the first launch](./installation.mdx#first-launch).
+
+## A tool shows as not installed
+
+Install it, then press **Check again** in the welcome screen or in settings.
+
+## GitHub is not available for a project
+
+Check that `gh` is installed and signed in (`gh auth status`), and that the project has a GitHub remote.
+
+## A new worktree cannot be created
+
+The project must be a git repository with at least one commit. When starting from an issue, no local or remote branch may already be named after it.
+
+## Restore files does not appear
+
+It needs a git repository, and a message whose files differ from the current ones.
+
+## Dictation does not work
+
+Download the model in **Settings → Dictation**, and allow Kira to use the microphone in your system's privacy settings.
+
+## No notifications
+
+Allow notifications for Kira in your system settings. They are only sent while Kira is not focused.
+
+## Still stuck
+
+Open an [issue on GitHub](https://github.com/SebastianUrdaneguiBisalaya/kira/issues).

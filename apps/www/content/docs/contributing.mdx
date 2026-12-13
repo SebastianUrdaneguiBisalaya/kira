@@ -1,0 +1,109 @@
+---
+title: Contributing
+description: How to propose and send a change.
+---
+
+Kira is intentionally small: few features, done well. Please open an issue before working on a new one, so your effort is not wasted.
+
+By participating you agree to the [Code of Conduct](https://github.com/SebastianUrdaneguiBisalaya/kira/blob/main/CODE_OF_CONDUCT.md).
+
+## Priorities
+
+When two goals conflict, the earlier one wins:
+
+1. Data safety: never lose or damage the user's code.
+2. Performance: startup time, memory and disk.
+3. Interface quality.
+4. Features.
+
+## Get the code
+
+Fork the repository and clone your fork. With the [GitHub CLI](https://cli.github.com):
+
+```sh
+gh repo fork SebastianUrdaneguiBisalaya/kira --clone
+cd kira
+```
+
+Or fork it on GitHub and use `git`, replacing `<your-user>`:
+
+```sh
+git clone https://github.com/<your-user>/kira.git
+cd kira
+git remote add upstream https://github.com/SebastianUrdaneguiBisalaya/kira.git
+```
+
+Then [set it up](./development.mdx).
+
+## Workflow
+
+1. Open or pick an [issue](https://github.com/SebastianUrdaneguiBisalaya/kira/issues).
+2. Update `main` and branch from it, named `type/<issue-number>-short-title`:
+
+   ```sh
+   git checkout main
+   git pull upstream main
+   git checkout -b feat/12-usage
+   ```
+
+3. Make the change and run `make check`.
+4. Commit with [Conventional Commits](https://www.conventionalcommits.org):
+
+   ```sh
+   git add -p          # review what goes in; `git add <file>` for new files
+   git commit -m "feat(usage): show the cost of a session"
+   ```
+
+5. Push to your fork and open a pull request whose description ends with `Closes #<issue-number>`:
+
+   ```sh
+   git push -u origin feat/12-usage
+   gh pr create --repo SebastianUrdaneguiBisalaya/kira
+   ```
+
+Keep each pull request about one thing. If you cloned without forking, `upstream` is `origin`.
+
+## Code
+
+[AGENTS.md](https://github.com/SebastianUrdaneguiBisalaya/kira/blob/main/AGENTS.md) holds every convention. The essentials:
+
+### General
+
+- Code, comments, documentation, issues and commits are in English.
+
+### Rust
+
+- Business logic goes in `crates/`, with no Tauri dependency. Tauri commands only validate, call a crate and map the error.
+- No `unwrap`, `expect` or `panic!` outside tests.
+- Every public item is documented.
+- Never block the async runtime. Bound every buffer. Leave no orphan process.
+
+### TypeScript
+
+- `invoke` is only called inside `packages/ipc`.
+- No business logic and no hardcoded user-facing strings in the interface.
+- Style with theme tokens, in both light and dark.
+
+## Checks and tests
+
+Run `make check` before opening a pull request. See [checks and tests](./development.mdx#checks) for each command.
+
+## Dependencies
+
+- Versions are exact: no `^` or `~` in npm, `=x.y.z` in Cargo.
+- npm versions live only in the Bun catalog of the root `package.json`; packages use `catalog:`.
+- Cargo versions live in `[workspace.dependencies]`.
+- Justify each new dependency.
+- New UI components come from shadcn: `make ui-add c="switch tabs"`.
+
+## Providers
+
+A new agent is a new crate that implements the driver trait in `kira-core`. Nothing specific to a provider may leak outside it. Kira runs the user's unmodified CLI and never handles their credentials.
+
+## Security
+
+Do not report vulnerabilities in public issues. See [privacy and security](./privacy.mdx#report-a-vulnerability).
+
+## License
+
+[Apache 2.0 with the Commons Clause](https://github.com/SebastianUrdaneguiBisalaya/kira/blob/main/LICENSE): you can use, modify and share Kira, but not sell it.

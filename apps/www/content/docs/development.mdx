@@ -1,0 +1,80 @@
+---
+title: Development
+description: Set up the repository and run Kira from source.
+---
+
+Get the code first: see [contributing](./contributing.mdx#get-the-code).
+
+## Prerequisites
+
+| Tool | Notes |
+| --- | --- |
+| [Rust](https://rustup.rs) | CI builds with 1.100.1 |
+| [Bun](https://bun.sh) | CI builds with 1.4.2 |
+| [CMake](https://cmake.org) | Builds the dictation engine |
+| `git` and [`gh`](https://cli.github.com) | `gh auth login` for GitHub features |
+| [Claude Code](https://code.claude.com/docs) | Installed and signed in, to use the app |
+
+You also need the [Tauri prerequisites](https://tauri.app/start/prerequisites/) of your system:
+
+- **macOS:** `xcode-select --install`
+- **Windows:** Microsoft C++ Build Tools and WebView2
+- **Linux (Debian and Ubuntu):**
+
+  ```sh
+  sudo apt-get install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libasound2-dev
+  ```
+
+## Run it
+
+```sh
+make install   # bun install and cargo fetch
+make dev       # the desktop app, with hot reload
+make web       # only the interface, in the browser
+make www       # the landing page and docs, at http://localhost:3000
+make build     # installers for your system
+make help      # every command
+```
+
+On Windows without `make`, run what each target runs, as written in the [Makefile](https://github.com/SebastianUrdaneguiBisalaya/kira/blob/main/Makefile): for example `bun run dev` for `make dev`.
+
+## Checks
+
+Run everything before opening a pull request:
+
+```sh
+make check
+```
+
+It runs these, which you can also run one by one:
+
+| Command | Runs |
+| --- | --- |
+| `make lint` | `bun run lint` |
+| `make format-check` | `bun run format:check` and `cargo fmt --all --check` |
+| `make typecheck` | `bun run typecheck` |
+| `make clippy` | `cargo clippy --workspace --all-targets -- -D warnings` |
+| `make test` | `cargo test --workspace` |
+
+`make format` fixes the formatting.
+
+## Tests
+
+Tests are Rust only; there are no frontend tests.
+
+```sh
+cargo test --workspace                        # everything
+cargo test -p kira-git                        # one crate
+cargo test -p kira-git worktree               # tests whose name contains "worktree"
+cargo test -p kira-git worktree -- --nocapture  # showing their output
+```
+
+The crates are `kira-core`, `kira-claude`, `kira-sessions`, `kira-storage`, `kira-git`, `kira-terminal`, `kira-system`, `kira-voice` and `kira-desktop` (the Tauri shell).
+
+Test what would break the app or lose data. Tests never use a real provider account: use fixtures, temporary repositories and in-memory databases.
+
+If you change a type that crosses to TypeScript, run `make bindings` and commit the result.
+
+## Releases
+
+See [the release guide](https://github.com/SebastianUrdaneguiBisalaya/kira/blob/main/docs/releasing.md).

@@ -10,7 +10,7 @@
 ![Version](https://img.shields.io/badge/version-0.1.0-blue)
 ![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey)
 
-[Features](#features) · [Install](#install) · [Stack](#stack) · [Development](#development) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[Documentation](https://kira.sebastianurdanegui.com/docs) · [Features](#features) · [Install](#install) · [Stack](#stack) · [Development](#development) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 </div>
 
