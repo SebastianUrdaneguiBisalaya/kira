@@ -7,6 +7,7 @@
 #![warn(missing_docs)]
 
 mod command;
+mod console;
 mod dictation;
 mod driver;
 mod error;
@@ -23,6 +24,7 @@ mod tool;
 mod usage;
 
 pub use command::SlashCommand;
+pub use console::hide_console;
 pub use dictation::DictationLanguage;
 pub use driver::{AgentDriver, AgentSession, DriverFuture, EVENT_BUFFER, SessionHandle};
 pub use error::{Error, Result};

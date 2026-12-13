@@ -7,7 +7,7 @@ use std::{path::Path, process::Stdio, time::Duration};
 
 use kira_core::{
     AgentEvent, AgentSession, DriverFuture, EVENT_BUFFER, Error, PermissionDecision, PermissionId,
-    Prompt, Result, SessionHandle, SubagentId,
+    Prompt, Result, SessionHandle, SubagentId, hide_console,
 };
 use serde_json::json;
 use tokio::{
@@ -47,6 +47,7 @@ pub(crate) fn spawn(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    hide_console(command.as_std_mut());
     // Its own process group, so the tools it runs can be ended with it.
     #[cfg(unix)]
     command.process_group(0);
@@ -320,11 +321,13 @@ impl ProcessTree {
         // Must run while the CLI is alive: Windows finds descendants through it.
         #[cfg(windows)]
         if let Some(id) = self.child.id() {
-            let _ = std::process::Command::new("taskkill")
+            let mut command = std::process::Command::new("taskkill");
+            command
                 .args(["/T", "/F", "/PID", &id.to_string()])
                 .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
+                .stderr(Stdio::null());
+            hide_console(&mut command);
+            let _ = command.status();
         }
         // Fails only if the process already exited.
         let _ = self.child.start_kill();

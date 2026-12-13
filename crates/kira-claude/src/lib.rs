@@ -23,7 +23,7 @@ use std::{
 
 use kira_core::{
     AgentDriver, AgentSession, Capabilities, DriverFuture, Effort, Error, Model, ModelId,
-    PermissionMode, ProviderId, Result, ResumeToken, SessionConfig, SlashCommand,
+    PermissionMode, ProviderId, Result, ResumeToken, SessionConfig, SlashCommand, hide_console,
 };
 use tokio::{process::Command, time::timeout};
 
@@ -71,17 +71,16 @@ impl ClaudeDriver {
     /// Fails if the CLI is not installed or does not answer in time.
     pub async fn version(&self) -> Result<String> {
         let program = self.program()?;
-        let output = timeout(
-            CHECK_TIMEOUT,
-            Command::new(&program)
-                .arg("--version")
-                .stdin(Stdio::null())
-                .kill_on_drop(true)
-                .output(),
-        )
-        .await
-        .map_err(|_| Error::Timeout)?
-        .map_err(spawn_error)?;
+        let mut command = Command::new(&program);
+        command
+            .arg("--version")
+            .stdin(Stdio::null())
+            .kill_on_drop(true);
+        hide_console(command.as_std_mut());
+        let output = timeout(CHECK_TIMEOUT, command.output())
+            .await
+            .map_err(|_| Error::Timeout)?
+            .map_err(spawn_error)?;
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
     }
 
@@ -98,19 +97,18 @@ impl ClaudeDriver {
         if self.signed_in.load(Ordering::Relaxed) {
             return Ok(());
         }
-        let status = timeout(
-            CHECK_TIMEOUT,
-            Command::new(program)
-                .args(["auth", "status"])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .kill_on_drop(true)
-                .status(),
-        )
-        .await
-        .map_err(|_| Error::Timeout)?
-        .map_err(spawn_error)?;
+        let mut command = Command::new(program);
+        command
+            .args(["auth", "status"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        hide_console(command.as_std_mut());
+        let status = timeout(CHECK_TIMEOUT, command.status())
+            .await
+            .map_err(|_| Error::Timeout)?
+            .map_err(spawn_error)?;
         if !status.success() {
             return Err(Error::NotAuthenticated {
                 provider: self.id(),
