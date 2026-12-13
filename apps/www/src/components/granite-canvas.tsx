@@ -3,9 +3,17 @@
 import type { RefObject } from "react";
 import { useEffect, useRef } from "react";
 
-import { createGranite, type Granite, type GraniteLayout } from "#lib/granite/renderer";
+import {
+  createGranite,
+  type Granite,
+  type GraniteLayout,
+  type GraniteLight,
+} from "#lib/granite/renderer";
 
-/** A granite slab whose light follows the pointer. `layout` and `light` must be stable across renders. */
+/**
+ * A granite slab whose light follows the pointer, or stays on the mark. `layout` and `light` must be
+ * stable across renders.
+ */
 export function GraniteCanvas({
   layout,
   light,
@@ -13,8 +21,8 @@ export function GraniteCanvas({
   className,
 }: {
   layout: GraniteLayout;
-  /** Where the light rests until the pointer moves it. */
-  light?: { x: number; y: number };
+  /** Where the light rests until the pointer moves it; `"mark"` ignores the pointer. */
+  light: GraniteLight;
   /** Receives the renderer, for whoever animates it. */
   graniteRef?: RefObject<Granite | null>;
   className?: string;
@@ -31,7 +39,8 @@ export function GraniteCanvas({
     const follow = (event: PointerEvent) => {
       if (event.pointerType !== "touch") renderer.setLight(event.clientX, event.clientY);
     };
-    if (!calm) window.addEventListener("pointermove", follow, { passive: true });
+    if (!calm && light !== "mark")
+      window.addEventListener("pointermove", follow, { passive: true });
 
     return () => {
       window.removeEventListener("pointermove", follow);
