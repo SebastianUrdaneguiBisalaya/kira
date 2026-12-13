@@ -25,15 +25,16 @@ import { useSidebarData } from "./use-sidebar-data";
 export function Sidebar() {
   const t = useText();
   const setPaletteOpen = usePalette((state) => state.setOpen);
-  const filtered = useSidebar((state) => state.project !== null || state.states.length > 0);
+  const filtered = useSidebar((state) => state.states.length > 0);
   const { projects, allProjects, availableProjects, counts, items, loaded, hasMore, loadMore } =
     useSidebarData();
 
   let empty: string | null = null;
   if (allProjects.length === 0) {
     empty = t("sidebar.empty.projects");
-  } else if (loaded && items.length === 0) {
-    empty = filtered ? t("sidebar.empty.results") : t("sidebar.empty.sessions");
+  } else if (filtered && items.length === 0) {
+    // Without a filter the projects are listed even with no sessions: their menu is there.
+    empty = t("sidebar.empty.results");
   }
 
   return (

@@ -3,10 +3,9 @@ import { useCallback, useRef, useState } from "react";
 import { ShortcutHint } from "#components/shortcut-hint";
 import { useDebounced } from "#hooks/use-debounced";
 import { useLoadNearEnd } from "#hooks/use-load-near-end";
-import { useOnMount } from "#hooks/use-on-mount";
 import { usePagedList } from "#hooks/use-paged-list";
-import { projects as projectsApi, sessions } from "@kira/ipc";
-import type { Project, SessionCursor } from "@kira/ipc";
+import { sessions } from "@kira/ipc";
+import type { SessionCursor } from "@kira/ipc";
 import {
   Command,
   CommandDialog,
@@ -19,6 +18,7 @@ import {
 } from "@kira/ui/components/command";
 
 import { useText } from "../preferences/store";
+import { useProjects } from "../projects/store";
 import { useOpenSession } from "../sessions/navigation";
 import { SkeletonRows } from "../sidebar/skeleton-rows";
 import { StateDot } from "../sidebar/state-dot";
@@ -36,17 +36,11 @@ function Body() {
   const select = useOpenSession();
   const setProject = useSidebar((state) => state.setProject);
   const [query, setQuery] = useState("");
-  const [projects, setProjects] = useState<Project[]>([]);
+  const projects = useProjects((state) => state.all);
   // Those that can still be opened. `projects` keeps every name, for the sessions of the others.
-  const [available, setAvailable] = useState<Project[]>([]);
+  const available = useProjects((state) => state.available);
   const listRef = useRef<HTMLDivElement>(null);
   const searched = useDebounced(query.trim(), 200);
-
-  useOnMount(async () => {
-    const [all, found] = await Promise.all([projectsApi.list(), projectsApi.listAvailable()]);
-    setProjects(all);
-    setAvailable(found);
-  });
 
   const fetchPage = useCallback(
     (after: SessionCursor | null) =>

@@ -1,9 +1,10 @@
 import { useParams } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { github, projects } from "@kira/ipc";
+import { github } from "@kira/ipc";
 
 import { usePreferences } from "../preferences/store";
+import { useProjects } from "../projects/store";
 import { useLive } from "../sessions/live";
 import { useNotifications } from "./store";
 
@@ -16,20 +17,19 @@ export function useGithubWatch() {
   const routeProject = useParams({ strict: false, select: (params) => params.projectId ?? null });
   const sessionProject = useLive((state) => state.project?.id ?? null);
   const projectId = routeProject ?? sessionProject;
+  // None once the project is removed, so its news stop too.
+  const path = useProjects(
+    (state) => state.available.find((item) => item.id === projectId)?.path ?? null,
+  );
 
   useEffect(() => {
-    if (!on || !projectId) {
+    if (!on || !projectId || !path) {
       github.unwatch().catch((error: unknown) => console.error(error));
       return;
     }
-    let current = true;
     const add = useNotifications.getState().add;
-    const start = async () => {
-      const project = (await projects.list()).find((item) => item.id === projectId);
-      if (!current || !project) {
-        return;
-      }
-      await github.watch(project.path, (news) => {
+    github
+      .watch(path, (news) => {
         for (const issue of news.issues) {
           add(issue.title, { kind: "issue", projectId, number: issue.number });
         }
@@ -44,11 +44,7 @@ export function useGithubWatch() {
             passed: finished.passed,
           });
         }
-      });
-    };
-    start().catch((error: unknown) => console.error(error));
-    return () => {
-      current = false;
-    };
-  }, [on, projectId]);
+      })
+      .catch((error: unknown) => console.error(error));
+  }, [on, projectId, path]);
 }

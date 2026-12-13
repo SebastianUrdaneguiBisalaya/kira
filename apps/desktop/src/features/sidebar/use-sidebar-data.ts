@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { usePagedList } from "#hooks/use-paged-list";
-import { projects as projectsApi, sessions } from "@kira/ipc";
-import type { Project, ProjectId, SessionCursor } from "@kira/ipc";
+import { sessions } from "@kira/ipc";
+import type { ProjectId, SessionCursor } from "@kira/ipc";
 
+import { useProjects } from "../projects/store";
 import { useSessions } from "../sessions/store";
 import { useSidebar } from "./store";
 
@@ -13,8 +14,9 @@ const PAGE = 50;
 export function useSidebarData() {
   const project = useSidebar((state) => state.project);
   const states = useSidebar((state) => state.states);
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [available, setAvailable] = useState<Project[]>([]);
+  const projects = useProjects((state) => state.all);
+  const available = useProjects((state) => state.available);
+  const projectsLoaded = useProjects((state) => state.loaded);
   const [counts, setCounts] = useState<Record<ProjectId, number>>({});
 
   const fetchPage = useCallback(
@@ -25,11 +27,9 @@ export function useSidebarData() {
   const list = usePagedList(fetchPage);
   const { reload } = list;
 
-  const readProjects = useCallback(() => {
-    Promise.all([projectsApi.list(), projectsApi.listAvailable(), sessions.counts(states)]).then(
-      ([found, present, perProject]) => {
-        setProjects(found);
-        setAvailable(present);
+  const readCounts = useCallback(() => {
+    sessions.counts(states).then(
+      (perProject) => {
         setCounts(Object.fromEntries(perProject.map((item) => [item.projectId, item.count])));
         return undefined;
       },
@@ -38,15 +38,15 @@ export function useSidebarData() {
   }, [states]);
 
   useEffect(() => {
-    readProjects();
+    readCounts();
     // A session changed anywhere: read again.
     return useSessions.subscribe((state, previous) => {
       if (state.version !== previous.version) {
-        readProjects();
+        readCounts();
         reload();
       }
     });
-  }, [readProjects, reload]);
+  }, [readCounts, reload]);
 
   return {
     projects: project ? projects.filter((item) => item.id === project) : projects,
@@ -54,7 +54,7 @@ export function useSidebarData() {
     availableProjects: available,
     counts,
     items: list.items,
-    loaded: list.loaded,
+    loaded: list.loaded && projectsLoaded,
     hasMore: list.hasMore,
     loadMore: list.loadMore,
   };

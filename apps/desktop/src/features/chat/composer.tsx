@@ -32,6 +32,7 @@ import {
 import { useLayout } from "../../layouts/store";
 import { useDictation } from "../dictation/use-dictation";
 import { usePreferences, useText } from "../preferences/store";
+import { useProjects } from "../projects/store";
 import { useOpenSession } from "../sessions/navigation";
 import { useSidebar } from "../sidebar/store";
 import { ModelMenu } from "./model-menu";
@@ -43,7 +44,7 @@ import { SubagentBar } from "./subagent-bar";
 import { Suggestions } from "./suggestions";
 import { TargetRow } from "./target-row";
 import { thumbnail } from "./thumbnail";
-import { useProjectList, useSessionRecord, useSuggestedWorkspace } from "./use-composer-data";
+import { useSessionRecord, useSuggestedWorkspace } from "./use-composer-data";
 import { useProviders } from "./use-providers";
 import { tokenAt, useSuggestions } from "./use-suggestions";
 import type { Suggestion } from "./use-suggestions";
@@ -68,7 +69,7 @@ export function Composer({ session }: { session: SessionId | null }) {
   const chat = useChat((state) => (session ? state.chats[session] : undefined));
   const [record, setRecord] = useSessionRecord(session);
   const providers = useProviders();
-  const projects = useProjectList();
+  const projects = useProjects((state) => state.available);
 
   const [text, setText] = useState("");
   const setSettingsOpen = useLayout((state) => state.setSettingsOpen);
