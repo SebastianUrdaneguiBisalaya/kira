@@ -5,13 +5,14 @@ import type { ReactNode } from "react";
 
 import { ChoiceSelect } from "#components/choice-select";
 import { usePagedList } from "#hooks/use-paged-list";
-import { github, projects as projectsApi } from "@kira/ipc";
+import { github } from "@kira/ipc";
 import type { Filter, GitHubTarget, Project } from "@kira/ipc";
 import { Button } from "@kira/ui/components/button";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@kira/ui/components/empty";
 import { ToggleGroup, ToggleGroupItem } from "@kira/ui/components/toggle-group";
 
 import { useText } from "../preferences/store";
+import { useProjects } from "../projects/store";
 import { IssueDialog } from "./issue-dialog";
 import { ItemDetail } from "./item-detail";
 import { ItemList } from "./item-list";
@@ -287,32 +288,18 @@ export function GitHubPage() {
   const t = useText();
   const { projectId } = route.useParams();
   const { kind } = route.useSearch();
-  // Read again for each project, so one deleted from disk meanwhile drops out.
-  const [listed, setListed] = useState<{ projectId: string; projects: Project[] } | null>(null);
+  const projects = useProjects((state) => state.available);
+  const loaded = useProjects((state) => state.loaded);
 
-  useEffect(() => {
-    let current = true;
-    projectsApi.listAvailable().then(
-      (projects) => current && setListed({ projectId, projects }),
-      (error: unknown) => console.error(error),
-    );
-    return () => {
-      current = false;
-    };
-  }, [projectId]);
-
-  if (!listed) {
+  if (!loaded) {
     return null;
   }
-  const project = listed.projects.find((item) => item.id === projectId);
+  const project = projects.find((item) => item.id === projectId);
   if (project) {
-    return <Content key={project.id} project={project} projects={listed.projects} />;
+    return <Content key={project.id} project={project} projects={projects} />;
   }
-  // The list is still the one of the project left behind.
-  if (listed.projectId !== projectId) {
-    return null;
-  }
-  const first = listed.projects[0];
+  // Removed, or its folder is gone: show another one.
+  const first = projects[0];
   return first ? (
     <Navigate
       to="/github/$projectId"

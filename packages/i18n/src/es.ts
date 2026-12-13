@@ -472,7 +472,6 @@ export const es: Messages = {
   "sidebar.ago.now": "ahora",
   "sidebar.empty.projects": "Aún no hay proyectos. Añade una carpeta para empezar.",
   "sidebar.empty.results": "Ninguna sesión coincide con los filtros.",
-  "sidebar.empty.sessions": "Aún no hay sesiones.",
   "sidebar.filter.allProjects": "Todos los proyectos",
   "sidebar.filter.project": "Filtrar por proyecto",
   "sidebar.github": "Issues y Pull Requests",

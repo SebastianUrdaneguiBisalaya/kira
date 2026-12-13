@@ -19,6 +19,7 @@ import { usePaletteCommands } from "../features/palette/use-palette-commands";
 import { useText } from "../features/preferences/store";
 import { addProject } from "../features/projects/add-project";
 import { ProjectDialogs } from "../features/projects/project-dialogs";
+import { useProjectsSync } from "../features/projects/use-projects-sync";
 import { DeleteDialog } from "../features/sessions/delete-dialog";
 import { useLive } from "../features/sessions/live";
 import { useStartNew } from "../features/sessions/navigation";
@@ -118,6 +119,7 @@ export function AppLayout({
   usePaletteCommands(commands);
   useSessionCommands();
   useLiveSession();
+  useProjectsSync();
   useGithubWatch();
 
   return (

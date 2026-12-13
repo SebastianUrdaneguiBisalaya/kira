@@ -467,7 +467,6 @@ export const en = {
   "sidebar.ago.now": "now",
   "sidebar.empty.projects": "No projects yet. Add a folder to start.",
   "sidebar.empty.results": "No sessions match the filters.",
-  "sidebar.empty.sessions": "No sessions yet.",
   "sidebar.filter.allProjects": "All projects",
   "sidebar.filter.project": "Filter by project",
   "sidebar.github": "Issues and Pull Requests",
