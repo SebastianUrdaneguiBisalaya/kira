@@ -76,7 +76,10 @@ function IssueForm({
   const message = errors.title?.message;
 
   return (
-    <form onSubmit={(event) => void handleSubmit(submit)(event)} className="grid gap-4">
+    <form
+      onSubmit={(event) => void handleSubmit(submit)(event)}
+      className="flex min-h-0 flex-col gap-4"
+    >
       <DialogHeader>
         <DialogTitle>{editing ? t("github.issue.edit") : t("github.issue.new")}</DialogTitle>
       </DialogHeader>
@@ -90,7 +93,8 @@ function IssueForm({
         />
         {message && <FieldError>{t(message as Parameters<typeof t>[0])}</FieldError>}
       </Field>
-      <Field>
+      {/* The only part that shrinks: a long body scrolls inside its own field. */}
+      <Field className="min-h-0">
         <FieldLabel htmlFor="issue-body">{t("github.issue.body")}</FieldLabel>
         <Textarea id="issue-body" rows={8} className="resize-none" {...register("body")} />
       </Field>
@@ -122,7 +126,7 @@ export function IssueDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent>
+      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-3xl">
         <IssueForm target={target} editing={editing} onClose={onClose} onDone={onDone} />
       </DialogContent>
     </Dialog>
