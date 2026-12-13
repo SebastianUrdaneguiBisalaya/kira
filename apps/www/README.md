@@ -29,6 +29,7 @@ src/app/
   docs/                the documentation (/docs), light and dark, with Fumadocs
   api/search/          documentation search
   llms.mdx/            Markdown of each documentation page
+  global-not-found.tsx 404 of every unknown address
   site.ts              name, description and address of the site
   opengraph-image.tsx  social card
   robots.ts, sitemap.ts

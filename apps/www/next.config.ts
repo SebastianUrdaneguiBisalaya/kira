@@ -4,7 +4,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // `next dev` would write its own AGENTS.md here; the one at the root is the only one.
   agentRules: false,
-  experimental: { agentUpgrade: false },
+  // One 404 for every root layout: `app/global-not-found.tsx`.
+  experimental: { agentUpgrade: false, globalNotFound: true },
   turbopack: {
     rules: {
       "*.css": {

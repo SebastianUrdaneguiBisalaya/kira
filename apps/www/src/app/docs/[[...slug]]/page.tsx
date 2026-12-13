@@ -11,6 +11,9 @@ import { notFound } from "next/navigation";
 
 import { source } from "../../../features/docs/source";
 
+// Every page is known at build time, so any other address gets the global 404.
+export const dynamicParams = false;
+
 export default async function Page({ params }: PageProps<"/docs/[[...slug]]">) {
   const { slug } = await params;
   const page = source.getPage(slug);
