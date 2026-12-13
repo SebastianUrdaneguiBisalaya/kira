@@ -35,6 +35,7 @@ export function Hero({ children }: { children?: ReactNode }) {
       <div data-hero="slab" className="pointer-events-none absolute inset-x-0 top-0 h-svh">
         <GraniteCanvas
           layout={heroLayout}
+          light="mark"
           graniteRef={granite}
           className="size-full opacity-0 transition-opacity duration-300 data-painted:opacity-100"
         />

@@ -22,12 +22,18 @@ export type GraniteLayout = (
   maxRatio?: number;
 };
 
+/**
+ * Where the light starts, from 0 to 1 on each axis, until `setLight` moves it; or `"mark"` to keep
+ * it fixed on the centre of the mark.
+ */
+export type GraniteLight = { x: number; y: number } | "mark";
+
 /** What scrolling changes: how close the view is, how open the mark is and how centred. */
 export type GraniteView = { zoom: number; cut: number; pan: number };
 
 export type Granite = {
   setView(view: GraniteView): void;
-  /** Moves the light towards a point of the viewport. */
+  /** Moves the light towards a point of the viewport, unless it is fixed on the mark. */
   setLight(clientX: number, clientY: number): void;
   destroy(): void;
 };
@@ -37,12 +43,12 @@ const onLost = (event: Event) => event.preventDefault();
 
 /**
  * Draws the slab on `canvas`, only when something changes and only while it is near the screen.
- * `start` is where the light rests, from 0 to 1 on each axis. Returns `null` without WebGL.
+ * Returns `null` without WebGL.
  */
 export function createGranite(
   canvas: HTMLCanvasElement,
   layout: GraniteLayout,
-  start = { x: 0.69, y: 0.12 },
+  start: GraniteLight,
 ): Granite | null {
   // The last frame is kept: otherwise the browser may drop it off screen and show black on return.
   const gl = canvas.getContext("webgl", { antialias: false, preserveDrawingBuffer: true });
@@ -50,7 +56,7 @@ export function createGranite(
 
   let uniforms: Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null> | null = null;
   const view: GraniteView = { zoom: 1, cut: 0, pan: 0 };
-  const light = { ...start, targetX: start.x, targetY: start.y };
+  const light = start === "mark" ? null : { ...start, targetX: start.x, targetY: start.y };
   let width = 0;
   let height = 0;
   let ratio = 1;
@@ -86,19 +92,21 @@ export function createGranite(
   const draw = () => {
     frame = 0;
     if (!uniforms || !width || !height) return;
-    light.x += (light.targetX - light.x) * 0.11;
-    light.y += (light.targetY - light.y) * 0.11;
     const mark = layout(width, height);
     const towards = (from: number, to: number) => from + (to - from) * view.pan;
+    const focusX = towards(mark.x, width / 2);
+    const focusY = towards(mark.y, height / 2);
+    if (light) {
+      light.x += (light.targetX - light.x) * 0.11;
+      light.y += (light.targetY - light.y) * 0.11;
+    }
+    const lightX = light ? light.x * width : focusX;
+    const lightY = light ? light.y * height : focusY;
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(uniforms.R, width * ratio, height * ratio);
-    gl.uniform2f(
-      uniforms.F,
-      towards(mark.x, width / 2) * ratio,
-      towards(mark.y, height / 2) * ratio,
-    );
+    gl.uniform2f(uniforms.F, focusX * ratio, focusY * ratio);
     gl.uniform2f(uniforms.U, towards(512, 388), towards(520, 452));
-    gl.uniform2f(uniforms.L, light.x * width * ratio, light.y * height * ratio);
+    gl.uniform2f(uniforms.L, lightX * ratio, lightY * ratio);
     gl.uniform1f(uniforms.S, mark.scale * ratio);
     gl.uniform1f(uniforms.Z, view.zoom);
     gl.uniform1f(uniforms.C, view.cut);
@@ -107,7 +115,9 @@ export function createGranite(
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     // Lets the page show the canvas only once there is something on it.
     canvas.dataset.painted = "";
-    if (Math.abs(light.targetX - light.x) + Math.abs(light.targetY - light.y) > 0.002) request();
+    if (light && Math.abs(light.targetX - light.x) + Math.abs(light.targetY - light.y) > 0.002) {
+      request();
+    }
   };
   // A slab far from the screen is not redrawn as the pointer moves.
   const request = () => {
@@ -150,6 +160,7 @@ export function createGranite(
       request();
     },
     setLight(clientX, clientY) {
+      if (!light) return;
       const box = canvas.getBoundingClientRect();
       const x = (clientX - box.left) / box.width;
       const y = (clientY - box.top) / box.height;

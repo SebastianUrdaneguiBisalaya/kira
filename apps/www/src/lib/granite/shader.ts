@@ -19,7 +19,7 @@ col=mix(col,vec3(.36,.225,.19),step(.91,a.y)*.7);col=mix(col,vec3(.36),step(.95,
 vec2 l=L-f;float dist=length(l)/R.y;vec3 ld=normalize(vec3(l/R.y,.34));
 vec3 n=normalize(vec3((vec2(a.x,a.y)-.5)*.2+(vec2(b.x,b.y)-.5)*.2,1.));n=normalize(n+vec3(-g*bev*1.35,0.));
 float fall=1./(1.+dist*dist*5.);float df=max(dot(n,ld),0.)*fall;vec3 hv=normalize(ld+vec3(0.,0.,1.));float sp=pow(max(dot(n,hv),0.),60.)*fall;
-float sh=1.;if(d<0.){float o=sd(p+normalize(l)*B*2.2/k)*k;sh=mix(.28,1.,smoothstep(2.,-B*1.4,o));}
+float sh=1.;if(d<0.){float o=sd(p+l/max(length(l),1e-3)*B*2.2/k)*k;sh=mix(.28,1.,smoothstep(2.,-B*1.4,o));}
 float fl=in_*(1.-bev);col=mix(col,mix(vec3(.05,.046,.046),col,.3),fl);
 vec3 c=col*(.2+3.1*df*sh)+vec3(1.,.95,.9)*sp*(.1+.75*step(.8,b.y))*sh;c+=vec3(1.,.8,.72)*bev*df*.62;c+=vec3(.5,.3,.25)*fl*fall*sh*.16;
 float al=1.-C*smoothstep(-B*.8,-B-1.,d);gl_FragColor=vec4(c*al*G,al);}`;
