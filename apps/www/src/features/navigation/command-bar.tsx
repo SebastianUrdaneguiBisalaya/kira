@@ -73,6 +73,14 @@ export function CommandBar() {
               </CommandItem>
             ))}
             <CommandItem
+              value="/docs Documentation"
+              onSelect={() => run(() => window.location.assign("/docs"))}
+              className="min-h-11 justify-between gap-4 rounded-[9px]! px-3 py-2.5 text-[15px] [&>svg]:hidden"
+            >
+              <code className="font-mono">/docs</code>
+              <span className="text-muted-foreground">Documentation</span>
+            </CommandItem>
+            <CommandItem
               value="/github Source code"
               onSelect={() => run(() => window.open(site.repository, "_blank", "noopener"))}
               className="min-h-11 justify-between gap-4 rounded-[9px]! px-3 py-2.5 text-[15px] [&>svg]:hidden"

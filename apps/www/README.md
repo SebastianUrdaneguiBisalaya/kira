@@ -1,6 +1,6 @@
 # Kira website
 
-The landing page of [Kira](../../README.md), built with [Next.js](https://nextjs.org) and Tailwind CSS.
+The landing page and documentation of [Kira](../../README.md), built with [Next.js](https://nextjs.org) and Tailwind CSS.
 
 ## Development
 
@@ -23,9 +23,12 @@ The site runs at <http://localhost:3000>.
 ## Structure
 
 ```
+content/docs/          the documentation pages (MDX) and their order (meta.json)
 src/app/
-  layout.tsx           fonts and metadata
-  page.tsx             the landing page
+  (landing)/           the landing page and its styles, dark only
+  docs/                the documentation (/docs), light and dark, with Fumadocs
+  api/search/          documentation search
+  llms.mdx/            Markdown of each documentation page
   site.ts              name, description and address of the site
   opengraph-image.tsx  social card
   robots.ts, sitemap.ts

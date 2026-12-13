@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 
-import { site } from "./site";
+import { site } from "../site";
 
 import "./globals.css";
 
