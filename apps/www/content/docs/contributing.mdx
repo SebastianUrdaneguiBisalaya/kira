@@ -16,15 +16,52 @@ When two goals conflict, the earlier one wins:
 3. Interface quality.
 4. Features.
 
+## Get the code
+
+Fork the repository and clone your fork. With the [GitHub CLI](https://cli.github.com):
+
+```sh
+gh repo fork SebastianUrdaneguiBisalaya/kira --clone
+cd kira
+```
+
+Or fork it on GitHub and use `git`, replacing `<your-user>`:
+
+```sh
+git clone https://github.com/<your-user>/kira.git
+cd kira
+git remote add upstream https://github.com/SebastianUrdaneguiBisalaya/kira.git
+```
+
+Then [set it up](./development.mdx).
+
 ## Workflow
 
-1. Open or pick an issue.
-2. Branch from `main`: `type/<issue-number>-short-title`, for example `feat/12-usage`.
-3. Write [Conventional Commits](https://www.conventionalcommits.org).
-4. Run `make check`.
-5. Open a pull request whose description ends with `Closes #<issue-number>`.
+1. Open or pick an [issue](https://github.com/SebastianUrdaneguiBisalaya/kira/issues).
+2. Update `main` and branch from it, named `type/<issue-number>-short-title`:
 
-Keep each pull request about one thing.
+   ```sh
+   git checkout main
+   git pull upstream main
+   git checkout -b feat/12-usage
+   ```
+
+3. Make the change and run `make check`.
+4. Commit with [Conventional Commits](https://www.conventionalcommits.org):
+
+   ```sh
+   git add -p          # review what goes in; `git add <file>` for new files
+   git commit -m "feat(usage): show the cost of a session"
+   ```
+
+5. Push to your fork and open a pull request whose description ends with `Closes #<issue-number>`:
+
+   ```sh
+   git push -u origin feat/12-usage
+   gh pr create --repo SebastianUrdaneguiBisalaya/kira
+   ```
+
+Keep each pull request about one thing. If you cloned without forking, `upstream` is `origin`.
 
 ## Code
 
@@ -33,8 +70,6 @@ Keep each pull request about one thing.
 ### General
 
 - Code, comments, documentation, issues and commits are in English.
-- Dependency versions are exact. npm versions go in the root Bun catalog.
-- Justify each new dependency.
 
 ### Rust
 
@@ -49,11 +84,17 @@ Keep each pull request about one thing.
 - No business logic and no hardcoded user-facing strings in the interface.
 - Style with theme tokens, in both light and dark.
 
-## Tests
+## Checks and tests
 
-Rust only. Test what would break the app or lose data. Tests never use a real provider account: use fixtures, temporary repositories and in-memory databases.
+Run `make check` before opening a pull request. See [checks and tests](./development.mdx#checks) for each command.
 
-If you change a type that crosses to TypeScript, run `make bindings` and commit the result.
+## Dependencies
+
+- Versions are exact: no `^` or `~` in npm, `=x.y.z` in Cargo.
+- npm versions live only in the Bun catalog of the root `package.json`; packages use `catalog:`.
+- Cargo versions live in `[workspace.dependencies]`.
+- Justify each new dependency.
+- New UI components come from shadcn: `make ui-add c="switch tabs"`.
 
 ## Providers
 
