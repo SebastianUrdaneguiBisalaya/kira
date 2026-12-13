@@ -3,6 +3,7 @@
 
 use std::{ffi::OsStr, path::Path, process::Stdio, time::Duration};
 
+use kira_core::hide_console;
 use tokio::{
     io::{self, AsyncRead, AsyncReadExt, AsyncWriteExt},
     process::{Child, Command},
@@ -96,6 +97,7 @@ impl Run {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+        hide_console(command.as_std_mut());
         // Its own group, so that hooks die with it.
         #[cfg(unix)]
         command.process_group(0);
@@ -263,11 +265,13 @@ impl Drop for Tree {
         }
         #[cfg(windows)]
         {
-            let _ = std::process::Command::new("taskkill")
+            let mut command = std::process::Command::new("taskkill");
+            command
                 .args(["/T", "/F", "/PID", &id.to_string()])
                 .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
+                .stderr(Stdio::null());
+            hide_console(&mut command);
+            let _ = command.status();
         }
     }
 }

@@ -2,7 +2,7 @@
 
 use std::{path::Path, process::Stdio, time::Duration};
 
-use kira_core::{Error, Result, SlashCommand};
+use kira_core::{Error, Result, SlashCommand, hide_console};
 use serde::Deserialize;
 use serde_json::json;
 use tokio::{
@@ -62,6 +62,7 @@ pub(crate) async fn list(program: &Path, working_dir: &Path) -> Result<Vec<Slash
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .kill_on_drop(true);
+    hide_console(command.as_std_mut());
     #[cfg(unix)]
     command.process_group(0);
     // Ends the CLI however this function returns.

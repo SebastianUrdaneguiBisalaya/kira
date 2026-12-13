@@ -54,6 +54,8 @@ fn launch(mut command: Command) -> Result<()> {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    // Some editors start through a script, which would show a console.
+    kira_core::hide_console(&mut command);
     // So that Ctrl+C on Kira's terminal does not reach it.
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);

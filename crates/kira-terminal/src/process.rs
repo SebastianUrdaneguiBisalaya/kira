@@ -57,11 +57,13 @@ impl Process {
     #[cfg(windows)]
     pub(crate) fn terminate(&self, _grace: Duration) {
         if let Some(id) = self.running_id() {
-            let _ = std::process::Command::new("taskkill")
+            let mut command = std::process::Command::new("taskkill");
+            command
                 .args(["/T", "/F", "/PID", &id.to_string()])
                 .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status();
+                .stderr(std::process::Stdio::null());
+            kira_core::hide_console(&mut command);
+            let _ = command.status();
         }
     }
 }

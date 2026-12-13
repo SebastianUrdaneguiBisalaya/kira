@@ -16,5 +16,8 @@ tokio = { workspace = true, features = ["rt", "sync"] }
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+kira-core.workspace = true
+
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "time"] }

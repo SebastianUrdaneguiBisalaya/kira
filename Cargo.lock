@@ -2293,6 +2293,7 @@ dependencies = [
 name = "kira-system"
 version = "0.1.1"
 dependencies = [
+ "kira-core",
  "serde",
  "thiserror 2.0.21",
  "ts-rs",
@@ -2302,6 +2303,7 @@ dependencies = [
 name = "kira-terminal"
 version = "0.1.1"
 dependencies = [
+ "kira-core",
  "libc",
  "portable-pty",
  "serde",
