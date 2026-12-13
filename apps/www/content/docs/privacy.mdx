@@ -1,0 +1,31 @@
+---
+title: Privacy and security
+description: What Kira stores, what it sends and what it cannot protect you from.
+---
+
+## Credentials
+
+Kira runs the agent CLI and `gh` you already have. It never reads, stores or forwards their credentials.
+
+## Your data
+
+No telemetry and no Kira account. Projects and history stay in a local database.
+
+Network traffic comes only from your tools (the agent CLI, `git`, `gh`), from checking for updates and from downloading the speech model if you ask for it.
+
+## Your code
+
+Merging a pull request, deleting a repository or removing a worktree with uncommitted changes requires your confirmation. By default the agent asks before acting, and you see what you approve.
+
+## The app
+
+The interface loads no remote content, runs under a strict content security policy and can reach only the operations Kira defines. An update is installed only if it is signed with Kira's key.
+
+## What Kira does not protect against
+
+- An agent acts with your user's permissions. Review what you approve.
+- Installers are not signed by Apple or Microsoft. Download Kira only from [its releases](https://github.com/SebastianUrdaneguiBisalaya/kira/releases).
+
+## Report a vulnerability
+
+Do not open a public issue. Use [GitHub security advisories](https://github.com/SebastianUrdaneguiBisalaya/kira/security/advisories/new) and include what an attacker could do, how to reproduce it, the Kira version and your operating system. Only the latest release receives fixes.

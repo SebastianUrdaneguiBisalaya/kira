@@ -1,0 +1,37 @@
+---
+title: Sessions and worktrees
+description: Run several agents at once without them touching each other's files.
+---
+
+Each session is an independent conversation with an agent. You can run several at once, in one project or across many.
+
+## Project folder or worktree
+
+You choose where a session works when you create it:
+
+- **Project folder**: the agent works on your files as they are.
+- **New worktree**: Kira creates a [git worktree](https://git-scm.com/docs/git-worktree) on a new `kira/…` branch. Your project folder stays as it was.
+
+If another session is already active in the project, the new worktree is suggested, so two agents do not edit the same files. A worktree needs a repository with at least one commit.
+
+Worktrees are stored in Kira's data folder. **Worktrees** in a project's menu lists them.
+
+## Stop and resume
+
+**Stop** (`⌘.`) ends what the agent is doing. The conversation is kept, and your next message resumes it. Messages the agent had not read yet come back to you.
+
+While the agent works you can keep writing: the message is queued and read when it finishes the current step.
+
+## Delete
+
+Deleting a session deletes its history. If it works in its own worktree, the worktree is removed too, including files ignored by git such as build output. The branch and its commits are kept.
+
+If the worktree has uncommitted changes, or commits that are on no branch, you must type its name before anything is discarded.
+
+## Remove a project
+
+**Remove project** makes Kira forget the project, its sessions and their history. The files stay on disk.
+
+## Quitting
+
+Quitting Kira ends every agent and terminal: nothing keeps running in the background. If sessions are working, Kira asks first.

@@ -1,0 +1,29 @@
+---
+title: The chat
+description: Files, commands, images, subagents and restoring files.
+---
+
+`Enter` sends the message and `⇧Enter` adds a line. `⌘L` focuses the message box.
+
+## Files and commands
+
+- Type `@` to mention a file of the project. In a repository, files ignored by git are left out.
+- Type `/` at the start of a message to run a command or skill of your agent.
+
+## Images
+
+Paste an image or attach it. PNG, JPEG, GIF and WebP are accepted, up to 20 per message and 5 MB each. Kira does not keep the images in its history.
+
+## Subagents
+
+When the agent splits the work, you see each running subagent and for how long it has been running. You can stop one without stopping the session.
+
+## Restore files
+
+In a git repository, Kira saves the files of the session before every message. **Restore files** under a message brings them back to how they were before it:
+
+- The current files are saved first, so a restore can be undone.
+- Files created since are removed; files ignored by git are left alone.
+- Your branches, commits and staged changes are not touched.
+
+It is not available while a session is working in the same folder.

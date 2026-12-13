@@ -1,0 +1,34 @@
+---
+title: Architecture
+description: The stack and what each part of the repository owns.
+---
+
+## Stack
+
+| Layer | Technology |
+| --- | --- |
+| Desktop shell | [Tauri 2](https://tauri.app) |
+| Interface | React, TypeScript, Vite, Tailwind CSS, shadcn/ui |
+| Core | Rust (edition 2024), Tokio |
+| Storage | SQLite |
+| Tooling | Bun workspaces, Cargo workspace, oxlint, oxfmt |
+
+## Structure
+
+All business logic lives in Rust crates that know nothing about the UI. Providers are drivers behind a single trait, so adding another agent does not touch the rest of the app. TypeScript types are generated from Rust.
+
+| Path | Responsibility |
+| --- | --- |
+| `apps/desktop` | React interface and Tauri shell |
+| `apps/www` | Landing page and documentation |
+| `packages/ui` | Shared components and theme |
+| `packages/ipc` | Typed bridge between the interface and Rust |
+| `packages/i18n` | English and Spanish translations |
+| `crates/kira-core` | Shared types and the agent driver trait |
+| `crates/kira-claude` | Claude Code driver |
+| `crates/kira-sessions` | Concurrent session manager |
+| `crates/kira-storage` | Local database |
+| `crates/kira-git` | Git, worktrees and GitHub |
+| `crates/kira-terminal` | Integrated terminal |
+| `crates/kira-system` | External editors and system settings |
+| `crates/kira-voice` | Local dictation |

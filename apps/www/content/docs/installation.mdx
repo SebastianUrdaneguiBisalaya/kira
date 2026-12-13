@@ -1,0 +1,52 @@
+---
+title: Installation
+description: Requirements, installers and the first launch.
+---
+
+## Requirements
+
+- [Claude Code](https://code.claude.com/docs), installed and signed in.
+- `git`.
+- [GitHub CLI](https://cli.github.com) (`gh`). Sign in with `gh auth login` to use issues, pull requests and Actions.
+
+## Download
+
+Installers are distributed through [GitHub Releases](https://github.com/SebastianUrdaneguiBisalaya/kira/releases).
+
+| System | File |
+| --- | --- |
+| macOS, Apple Silicon | `Kira_macos-apple-silicon.dmg` |
+| macOS, Intel | `Kira_macos-intel.dmg` |
+| Windows | `Kira_windows-x64.exe` |
+
+Linux (AppImage and `.deb`) is coming soon.
+
+## First launch
+
+Kira is not signed with an Apple or Microsoft certificate, so your system warns you once.
+
+### macOS
+
+1. Open the `.dmg` and drag Kira to Applications.
+2. Open Kira and close the warning.
+3. Go to **System Settings → Privacy & Security** and click **Open Anyway**.
+
+If macOS says the app is damaged, run:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Kira.app
+```
+
+### Windows
+
+Run the `.exe`. On **Windows protected your PC**, click **More info**, then **Run anyway**.
+
+## Welcome screen
+
+On first run, Kira looks for your agent CLI, `git` and `gh`. It needs a supported agent, `git` and `gh` to continue; after installing one, press **Check again**.
+
+You also choose the default model, the default permission mode, an external editor, the appearance and whether to receive notifications. All of it can be changed later in [preferences](./preferences.mdx).
+
+## Updates
+
+Kira checks for updates when it starts, and from **Settings → About**. An update is installed only if it is signed with Kira's key, and not while sessions are working.

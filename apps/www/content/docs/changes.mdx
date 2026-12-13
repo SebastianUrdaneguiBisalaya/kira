@@ -1,0 +1,32 @@
+---
+title: Changes and commits
+description: Review the diff, commit, push and open a pull request beside the chat.
+---
+
+The panel on the right (`⌘⌥B`) shows the session's folder, its branch, its subagents and what changed.
+
+## Review
+
+**Changes** lists the files that differ from the last commit. Open one to see its diff. Very long diffs are cut.
+
+## Commit
+
+Select the files, write a message and press **Commit**. Your git hooks run as usual.
+
+## Branch and push
+
+You can create a branch from the current commit and switch to it, keeping your changes. **Publish branch** and **Push** upload your commits. Kira never force pushes.
+
+## Pull request
+
+Once the branch is published, open a pull request with its title, description and base branch, as a draft if you want. From the same panel you see its checks and comments, comment, close, reopen and merge it.
+
+## Merge
+
+Merging always asks you to confirm, with **Merge commit**, **Squash and merge** or **Rebase and merge**. It fails if commits were added after you opened the dialog.
+
+Kira never merges on its own and never bypasses branch protection.
+
+## External editor
+
+**Open in editor** opens the folder in VS Code, Cursor, Zed, Windsurf, Sublime Text or IntelliJ IDEA, when installed.

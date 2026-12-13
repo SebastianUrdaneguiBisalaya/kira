@@ -1,0 +1,15 @@
+---
+title: Development
+description: Set up the repository and run Kira from source.
+---
+
+You need [Rust](https://rustup.rs), [Bun](https://bun.sh), [CMake](https://cmake.org) and the [Tauri prerequisites](https://tauri.app/start/prerequisites/). On Linux, also the ALSA headers (`libasound2-dev`).
+
+```sh
+make install   # install dependencies
+make dev       # run the app
+make www       # run this website
+make check     # every check required before a pull request
+```
+
+Run `make help` for all commands. To publish a version, see [the release guide](https://github.com/SebastianUrdaneguiBisalaya/kira/blob/main/docs/releasing.md).

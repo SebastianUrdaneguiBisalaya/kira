@@ -1,0 +1,28 @@
+---
+title: Issues, Actions and repositories
+description: GitHub from inside Kira, through your own gh sign-in.
+---
+
+These features use the [GitHub CLI](https://cli.github.com). Install it, run `gh auth login`, and use a project with a GitHub remote.
+
+## Issues and pull requests
+
+**Issues and Pull Requests** in the sidebar lists them by state. You can create, edit, comment on and close issues.
+
+## Start a session from an issue
+
+**Start session** on an open issue creates a worktree on a new branch, named like `feat/12-short-title`, from the fetched default branch. The agent receives the issue's title, link and text as its first message.
+
+## GitHub Actions
+
+**Actions** lists the workflow runs of the project, their jobs and the log of what failed. You can cancel a run, or re-run all jobs or only the failed ones.
+
+## Notifications
+
+Turn on **New issues and pull requests** in preferences and Kira looks every minute in the open project. It also tells you when the checks of your pull requests finish.
+
+## Repositories
+
+- **Clone from GitHub**: search your repositories and clone one.
+- **Publish to GitHub**: create a repository for a project. Nothing is uploaded until you review the list of files and confirm. Only committed work is uploaded.
+- **Delete GitHub repository**: deletes it on GitHub for good, with its issues and pull requests. You must type its `owner/name`. Your local files stay.
