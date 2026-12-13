@@ -14,6 +14,8 @@
 
 </div>
 
+<img src="public/kira-desktop.png" alt="Kira Desktop" width="100%" />
+
 ---
 
 Kira is a clean interface over the coding agent you already have installed. Run several sessions side by side, follow what each agent does, review its changes and ship them, without leaving the app.
