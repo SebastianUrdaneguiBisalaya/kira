@@ -8,7 +8,7 @@
 
 ![Beta](https://img.shields.io/badge/status-beta-yellow)
 ![Version](https://img.shields.io/badge/version-0.1.0-blue)
-![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
+![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey)
 
 [Features](#features) · [Install](#install) · [Stack](#stack) · [Development](#development) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
@@ -55,8 +55,8 @@ Installers are distributed through [GitHub Releases](https://github.com/Sebastia
 | macOS, Apple Silicon | `Kira_macos-apple-silicon.dmg` |
 | macOS, Intel | `Kira_macos-intel.dmg` |
 | Windows | `Kira_windows-x64.exe` |
-| Linux | `Kira_linux-x64.AppImage` |
-| Debian and Ubuntu | `Kira_linux-x64.deb` |
+
+Linux (AppImage and `.deb`) is coming soon.
 
 ### Requirements
 
@@ -87,20 +87,6 @@ xattr -dr com.apple.quarantine /Applications/Kira.app
 <summary><b>Windows</b></summary>
 
 Run the `.exe`. On **Windows protected your PC**, click **More info**, then **Run anyway**.
-
-</details>
-
-<details>
-<summary><b>Linux</b></summary>
-
-```sh
-# AppImage
-chmod +x Kira_linux-x64.AppImage
-./Kira_linux-x64.AppImage
-
-# Debian and Ubuntu
-sudo apt install ./Kira_linux-x64.deb
-```
 
 </details>
 
