@@ -1,4 +1,5 @@
 import { FileIcon, SquareSlashIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
 
 import { Command, CommandGroup, CommandItem, CommandList } from "@kira/ui/components/command";
 
@@ -25,14 +26,29 @@ export function Suggestions({
 }) {
   const t = useText();
   const first = items[0];
-  if (!first) {
+  const current = items[active] ?? first;
+  const currentId = current ? idOf(current) : null;
+  const firstId = first ? idOf(first) : null;
+  const highlighted = useRef<HTMLDivElement>(null);
+  // The list only follows a selection it moves itself, and this one is moved from the message box.
+  useEffect(() => {
+    const element = highlighted.current;
+    const list = element?.closest("[cmdk-list]");
+    if (currentId === firstId && list) {
+      // All the way up, so the heading shows again.
+      list.scrollTop = 0;
+    } else {
+      element?.scrollIntoView({ block: "nearest" });
+    }
+  }, [currentId, firstId]);
+
+  if (!current) {
     return message ? (
       <div className="absolute inset-x-0 bottom-full mb-2 rounded-xl border bg-popover px-3 py-2 text-muted-foreground shadow-md">
         {message}
       </div>
     ) : null;
   }
-  const current = items[active] ?? first;
   return (
     <Command
       shouldFilter={false}
@@ -44,11 +60,16 @@ export function Suggestions({
       <CommandList>
         <CommandGroup
           heading={
-            first.kind === "file" ? t("chat.suggestions.files") : t("chat.suggestions.commands")
+            current.kind === "file" ? t("chat.suggestions.files") : t("chat.suggestions.commands")
           }
         >
           {items.map((item) => (
-            <CommandItem key={idOf(item)} value={idOf(item)} onSelect={() => onPick(item)}>
+            <CommandItem
+              key={idOf(item)}
+              ref={idOf(item) === currentId ? highlighted : undefined}
+              value={idOf(item)}
+              onSelect={() => onPick(item)}
+            >
               {item.kind === "file" ? <FileIcon /> : <SquareSlashIcon />}
               <span className="min-w-0 truncate">
                 {item.kind === "command" ? `/${item.value}` : item.value}
