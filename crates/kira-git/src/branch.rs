@@ -45,6 +45,20 @@ impl Repository {
             .collect())
     }
 
+    /// The branch checked out in this working tree, `None` with a detached `HEAD`. Much
+    /// cheaper than [`status`](Self::status), which also reads the changes.
+    ///
+    /// # Errors
+    ///
+    /// Fails if git cannot read the repository.
+    pub async fn checked_out_branch(&self) -> Result<Option<String>> {
+        let output = Run::git(&self.root, ["branch", "--show-current"])
+            .run()
+            .await?;
+        let name = output.line();
+        Ok((!name.is_empty()).then_some(name))
+    }
+
     /// Creates a branch from the current commit and switches to it, keeping
     /// uncommitted changes.
     ///

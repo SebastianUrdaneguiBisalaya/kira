@@ -28,7 +28,17 @@ pub(super) async fn git_init(state: State<'_, AppState>, dir: PathBuf) -> Comman
 
 #[tauri::command]
 pub(super) async fn git_status(state: State<'_, AppState>, dir: PathBuf) -> CommandResult<Status> {
-    with_repository(&state, dir, async |repository| repository.status().await).await
+    let status = with_repository(&state, dir.clone(), async |repository| {
+        repository.status().await
+    })
+    .await?;
+    // What the header and the status bar read is what the sidebar lists too. The status is good
+    // even if that cannot be saved.
+    let _ = state
+        .sessions
+        .record_branch(&dir, status.branch.clone())
+        .await;
+    Ok(status)
 }
 
 #[tauri::command]

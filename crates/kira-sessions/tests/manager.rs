@@ -854,6 +854,60 @@ async fn each_waiting_message_has_its_own_restore_point() {
 }
 
 #[tokio::test]
+async fn follows_the_branch_of_the_folder() {
+    let mut app = App::new().await;
+    let dir = std::env::temp_dir().join(format!("kira-sessions-branch-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("folder");
+    let git = |args: &[&str]| {
+        let status = std::process::Command::new("git")
+            .args(args)
+            .current_dir(&dir)
+            .status()
+            .expect("git runs");
+        assert!(status.success());
+    };
+    git(&["init", "--quiet", "--initial-branch=main"]);
+    let new = || NewSession {
+        project_id: app.project.clone(),
+        title: "t".into(),
+        provider: ProviderId::new("test"),
+        model: ModelId::new("m"),
+        permission_mode: PermissionMode::Ask,
+        effort: None,
+        working_dir: dir.clone(),
+        branch: Some("main".into()),
+    };
+    let id = app.manager.create(new()).await.expect("session").id;
+    let other = app.manager.create(new()).await.expect("session").id;
+    let branch = async |id: &SessionId| {
+        let record = app.storage.session(id.clone()).await.expect("stored");
+        record.branch
+    };
+
+    app.manager.send(&id, "switch".into()).await.expect("sends");
+    git(&["switch", "--quiet", "--create", "feat/1"]);
+    let agent = app.driver.agent(0);
+    agent.emit(AgentEvent::TurnCompleted).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while app.updates.recv().await.expect("updates").change != Change::Branch {}
+    })
+    .await
+    .expect("announced");
+    assert_eq!(branch(&id).await.as_deref(), Some("feat/1"));
+    assert_eq!(branch(&other).await.as_deref(), Some("feat/1"));
+
+    // Switched outside any session, such as in a terminal.
+    git(&["switch", "--quiet", "--create", "feat/2"]);
+    app.manager.refresh_branches().await.expect("refreshes");
+    assert_eq!(branch(&other).await.as_deref(), Some("feat/2"));
+    git(&["switch", "--quiet", "--create", "feat/3"]);
+    app.manager.refresh_branch(&dir).await.expect("refreshes");
+    assert_eq!(branch(&id).await.as_deref(), Some("feat/3"));
+    std::fs::remove_dir_all(&dir).expect("cleans up");
+}
+
+#[tokio::test]
 async fn there_is_no_undo_without_git() {
     let app = App::new().await;
     let id = app.session().await;

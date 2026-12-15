@@ -432,7 +432,7 @@ state: SessionState,
  */
 workingDir: string, 
 /**
- * Branch it started on; it can differ from the folder's current one later.
+ * Branch last seen checked out in its folder; `None` without git or with a detached `HEAD`.
  */
 branch: string | null, 
 /**
@@ -703,7 +703,7 @@ export type Change = { "kind": "created" } | { "kind": "state",
 /**
  * The new state.
  */
-state: SessionState, } | { "kind": "event", 
+state: SessionState, } | { "kind": "branch" } | { "kind": "event", 
 /**
  * What it did.
  */

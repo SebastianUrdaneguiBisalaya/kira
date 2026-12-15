@@ -1,6 +1,6 @@
 //! Sessions: their settings, state, and how to find them again.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use kira_core::{
     Effort, ModelId, Page, PermissionMode, ProviderId, ResumeToken, SessionId, SessionState,
@@ -28,7 +28,7 @@ pub struct NewSession {
     pub effort: Option<Effort>,
     /// Project folder or worktree the agent works in.
     pub working_dir: PathBuf,
-    /// Branch it starts on, if the folder is a git repository.
+    /// Branch checked out in the folder, if it is a git repository.
     pub branch: Option<String>,
 }
 
@@ -54,7 +54,7 @@ pub struct SessionRecord {
     pub state: SessionState,
     /// Project folder or worktree the agent works in.
     pub working_dir: PathBuf,
-    /// Branch it started on; it can differ from the folder's current one later.
+    /// Branch last seen checked out in its folder; `None` without git or with a detached `HEAD`.
     pub branch: Option<String>,
     /// Value to continue the conversation with the provider.
     pub resume_token: Option<ResumeToken>,
@@ -413,6 +413,51 @@ impl Storage {
         .await
     }
 
+    /// Records the branch checked out in `working_dir` on every session that works there.
+    /// Returns one of those that changed, `None` if all of them already had it. Their last
+    /// activity is left as it was, so the list keeps its order.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the path is not UTF-8 or the database cannot be written.
+    pub async fn set_branch(
+        &self,
+        working_dir: &Path,
+        branch: Option<String>,
+    ) -> Result<Option<SessionId>> {
+        let working_dir = path_text(working_dir)?;
+        self.run(move |connection| {
+            let mut statement = connection.prepare_cached(
+                "UPDATE sessions SET branch = ?2
+                 WHERE working_dir = ?1 AND branch IS NOT ?2
+                 RETURNING id",
+            )?;
+            // Every row is stepped through, so the whole update is applied.
+            let changed = statement
+                .query_map(params![working_dir, branch], |row| row.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(changed.into_iter().next().map(SessionId::new))
+        })
+        .await
+    }
+
+    /// Every folder a session works in, once.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be read.
+    pub async fn working_dirs(&self) -> Result<Vec<PathBuf>> {
+        self.run(|connection| {
+            let mut statement =
+                connection.prepare_cached("SELECT DISTINCT working_dir FROM sessions")?;
+            let dirs = statement
+                .query_map([], |row| row.get::<_, String>(0).map(PathBuf::from))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(dirs)
+        })
+        .await
+    }
+
     /// Deletes a session and its messages.
     ///
     /// # Errors
@@ -534,7 +579,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn keeps_the_branch_the_session_started_on() {
+    async fn keeps_the_branch_a_session_is_created_on() {
         let storage = Storage::open_in_memory().await.expect("opens");
         let id = project(&storage, "/code").await;
         let created = storage
@@ -554,6 +599,55 @@ mod tests {
         let stored = storage.session(created.id).await.expect("reads");
         assert_eq!(stored.branch.as_deref(), Some("feat/1-x"));
         assert_eq!(session(&storage, &id, "b").await.branch, None);
+    }
+
+    #[tokio::test]
+    async fn updates_the_branch_of_every_session_in_a_folder() {
+        let storage = Storage::open_in_memory().await.expect("opens");
+        let code = project(&storage, "/code").await;
+        let first = session(&storage, &code, "a").await;
+        let second = session(&storage, &code, "b").await.id;
+        let elsewhere = storage
+            .create_session(NewSession {
+                project_id: code.clone(),
+                title: "c".into(),
+                provider: ProviderId::new("fake"),
+                model: ModelId::new("fake-model"),
+                permission_mode: PermissionMode::Ask,
+                effort: None,
+                working_dir: "/worktree".into(),
+                branch: None,
+            })
+            .await
+            .expect("session")
+            .id;
+        let folder = first.working_dir.clone();
+
+        let changed = storage
+            .set_branch(&folder, Some("feat/2".into()))
+            .await
+            .expect("sets");
+        assert!(changed.is_some());
+        for id in [first.id.clone(), second] {
+            let stored = storage.session(id).await.expect("reads");
+            assert_eq!(stored.branch.as_deref(), Some("feat/2"));
+        }
+        let untouched = storage.session(elsewhere).await.expect("reads");
+        assert_eq!(untouched.branch, None);
+        let stored = storage.session(first.id).await.expect("reads");
+        assert_eq!(stored.updated_at, first.updated_at);
+
+        let again = storage.set_branch(&folder, Some("feat/2".into())).await;
+        assert_eq!(again.expect("sets"), None);
+        // A detached HEAD has no branch.
+        assert!(
+            storage
+                .set_branch(&folder, None)
+                .await
+                .expect("sets")
+                .is_some()
+        );
+        assert_eq!(storage.working_dirs().await.expect("reads").len(), 2);
     }
 
     #[tokio::test]
