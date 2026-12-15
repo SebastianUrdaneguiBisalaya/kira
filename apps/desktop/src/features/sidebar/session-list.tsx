@@ -4,10 +4,12 @@ import {
   ChevronRightIcon,
   GitBranchIcon,
   PencilIcon,
+  PlusIcon,
   Trash2Icon,
 } from "lucide-react";
 import { useRef } from "react";
 
+import { IconButton } from "#components/icon-button";
 import { useLoadNearEnd } from "#hooks/use-load-near-end";
 import type { Project, SessionRecord } from "@kira/ipc";
 import {
@@ -19,8 +21,9 @@ import {
 
 import { useText } from "../preferences/store";
 import { ProjectMenu } from "../projects/project-menu";
+import { useProjects } from "../projects/store";
 import { useSessionActions } from "../sessions/actions";
-import { useOpenSession, useSelectedSession } from "../sessions/navigation";
+import { useOpenSession, useSelectedSession, useStartNew } from "../sessions/navigation";
 import { ago } from "./ago";
 import { StateDot } from "./state-dot";
 import { useSidebar } from "./store";
@@ -86,6 +89,9 @@ export function SessionList({
   const toggleFolded = useSidebar((state) => state.toggleFolded);
   const selected = useSelectedSession();
   const select = useOpenSession();
+  const startNew = useStartNew();
+  // A project whose folder is gone cannot start sessions.
+  const available = useProjects((state) => state.available);
   const rename = useSessionActions((state) => state.rename);
   const remove = useSessionActions((state) => state.remove);
   const scroller = useRef<HTMLDivElement>(null);
@@ -117,29 +123,41 @@ export function SessionList({
           const style = { height: item.size, transform: `translateY(${item.start}px)` };
           if (row.kind === "project") {
             return (
-              <ProjectMenu
+              <div
                 key={`p${row.project.id}`}
-                project={row.project}
-                trigger={
-                  // The label is the trigger's children, which the rule cannot see through `render`.
-                  // oxlint-disable-next-line jsx-a11y/control-has-associated-label
-                  <button
-                    type="button"
-                    style={style}
-                    aria-expanded={!row.folded}
-                    onClick={() => toggleFolded(row.project.id)}
-                    className="absolute inset-x-0 top-0 flex items-center gap-1 rounded-md px-2 text-left text-xs font-medium text-muted-foreground outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                  />
-                }
+                style={style}
+                className="absolute inset-x-0 top-0 flex items-center gap-1"
               >
-                {row.folded ? (
-                  <ChevronRightIcon className="size-3.5" />
-                ) : (
-                  <ChevronDownIcon className="size-3.5" />
+                <ProjectMenu
+                  project={row.project}
+                  trigger={
+                    // The label is the trigger's children, which the rule cannot see through `render`.
+                    // oxlint-disable-next-line jsx-a11y/control-has-associated-label
+                    <button
+                      type="button"
+                      aria-expanded={!row.folded}
+                      onClick={() => toggleFolded(row.project.id)}
+                      className="flex h-full min-w-0 flex-1 items-center gap-1 rounded-md px-2 text-left text-xs font-medium text-muted-foreground outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    />
+                  }
+                >
+                  {row.folded ? (
+                    <ChevronRightIcon className="size-3.5" />
+                  ) : (
+                    <ChevronDownIcon className="size-3.5" />
+                  )}
+                  <span className="truncate">{row.project.name}</span>
+                  <span className="ml-auto">{row.count}</span>
+                </ProjectMenu>
+                {available.some((open) => open.id === row.project.id) && (
+                  <IconButton
+                    label={t("sidebar.newSessionIn", { name: row.project.name })}
+                    onClick={() => startNew(row.project.id)}
+                  >
+                    <PlusIcon />
+                  </IconButton>
                 )}
-                <span className="truncate">{row.project.name}</span>
-                <span className="ml-auto">{row.count}</span>
-              </ProjectMenu>
+              </div>
             );
           }
           const { session, place } = row;

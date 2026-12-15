@@ -476,6 +476,7 @@ export const es: Messages = {
   "sidebar.filter.project": "Filtrar por proyecto",
   "sidebar.github": "Issues y Pull Requests",
   "sidebar.newSession": "Nueva sesión",
+  "sidebar.newSessionIn": "Nueva sesión en {name}",
   "sidebar.search": "Buscar",
   "sidebar.state.done": "Terminada",
   "sidebar.state.waiting": "En espera",

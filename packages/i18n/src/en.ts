@@ -471,6 +471,7 @@ export const en = {
   "sidebar.filter.project": "Filter by project",
   "sidebar.github": "Issues and Pull Requests",
   "sidebar.newSession": "New session",
+  "sidebar.newSessionIn": "New session in {name}",
   "sidebar.search": "Search",
   "sidebar.state.done": "Done",
   "sidebar.state.waiting": "Waiting",

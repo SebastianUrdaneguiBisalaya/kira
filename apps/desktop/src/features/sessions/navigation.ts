@@ -1,8 +1,10 @@
 /** Which session is open, read from the route, and the ways to change it. */
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import { useCallback } from "react";
 
-import type { SessionId } from "@kira/ipc";
+import type { ProjectId, SessionId } from "@kira/ipc";
+
+import { useLive } from "./live";
 
 /** The session open in the route, or `null` while starting a new one. */
 export function useSelectedSession(): SessionId | null {
@@ -18,8 +20,28 @@ export function useOpenSession() {
   );
 }
 
-/** Goes to the new-session page. Stable, so it can be passed down without re-rendering. */
+/** The project the new-session page was opened for, or `null` if none was asked. */
+export function useNewSessionProject(): ProjectId | null {
+  return useSearch({ strict: false, select: (search) => search.project ?? null });
+}
+
+/** Goes to the new-session page of a project. Stable, so it can be passed down without re-rendering. */
 export function useStartNew() {
   const navigate = useNavigate();
-  return useCallback(() => void navigate({ to: "/" }), [navigate]);
+  return useCallback(
+    (project: ProjectId) => void navigate({ to: "/", search: { project } }),
+    [navigate],
+  );
+}
+
+/**
+ * Goes to the new-session page for what the user is looking at: the open session's project, or the
+ * one already chosen there. Stable.
+ */
+export function useStartNewHere() {
+  const router = useRouter();
+  return useCallback(() => {
+    const project = useLive.getState().session?.projectId ?? router.state.location.search.project;
+    void router.navigate({ to: "/", search: { project } });
+  }, [router]);
 }

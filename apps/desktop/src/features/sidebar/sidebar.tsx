@@ -13,7 +13,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@kira/ui/components/too
 
 import { usePalette } from "../palette/store";
 import { useText } from "../preferences/store";
-import { addProject } from "../projects/add-project";
+import { useAddProject } from "../projects/add-project";
 import { Profile } from "./profile";
 import { SessionList } from "./session-list";
 import { SkeletonRows } from "./skeleton-rows";
@@ -24,6 +24,7 @@ import { useSidebarData } from "./use-sidebar-data";
 /** The left sidebar: where to start, how to narrow, and every session by project. */
 export function Sidebar() {
   const t = useText();
+  const addProject = useAddProject();
   const setPaletteOpen = usePalette((state) => state.setOpen);
   const filtered = useSidebar((state) => state.states.length > 0);
   const { projects, allProjects, availableProjects, counts, items, loaded, hasMore, loadMore } =

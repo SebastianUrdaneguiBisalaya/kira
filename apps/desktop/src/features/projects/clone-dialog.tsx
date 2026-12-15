@@ -12,6 +12,7 @@ import { Input } from "@kira/ui/components/input";
 import { Skeleton } from "@kira/ui/components/skeleton";
 
 import { useText } from "../preferences/store";
+import { useStartNew } from "../sessions/navigation";
 import { useSessions } from "../sessions/store";
 import { useProjectDialog } from "./dialog-store";
 
@@ -34,6 +35,7 @@ function SkeletonRows() {
 function CloneBody() {
   const t = useText();
   const close = useProjectDialog((state) => state.close);
+  const startNew = useStartNew();
   const [search, setSearch] = useState("");
   const [cloning, setCloning] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -65,16 +67,17 @@ function CloneBody() {
       setCloning(repository.fullName);
       setFailed(null);
       try {
-        await github.clone(repository.fullName, parent);
+        const project = await github.clone(repository.fullName, parent);
         useSessions.getState().touch();
         close();
+        startNew(project.id);
       } catch (error) {
         console.error(error);
         setFailed((error as { message?: string } | null)?.message ?? t("projects.clone.failed"));
         setCloning(null);
       }
     },
-    [close, t],
+    [close, startNew, t],
   );
 
   return (

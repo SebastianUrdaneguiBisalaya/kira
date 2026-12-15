@@ -7,7 +7,6 @@ import {
   FolderPlusIcon,
   GitPullRequestIcon,
   LoaderIcon,
-  PlusIcon,
 } from "lucide-react";
 import { useCallback } from "react";
 import type { ReactNode } from "react";
@@ -27,9 +26,8 @@ import { ToggleGroup, ToggleGroupItem } from "@kira/ui/components/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kira/ui/components/tooltip";
 
 import { useText } from "../preferences/store";
-import { addProject } from "../projects/add-project";
+import { useAddProject } from "../projects/add-project";
 import { useProjectDialog } from "../projects/dialog-store";
-import { useStartNew } from "../sessions/navigation";
 import { useSidebar } from "./store";
 
 const stateIcons: { state: SessionState; icon: ReactNode }[] = [
@@ -41,10 +39,10 @@ const stateIcons: { state: SessionState; icon: ReactNode }[] = [
 const isState = (value: string): value is SessionState =>
   stateIcons.some((item) => item.state === value);
 
-/** Two rows: where to start and which project, then which states to show. They fit the sidebar's width. */
+/** Two rows: projects and which one to list, then which states to show. They fit the sidebar's width. */
 export function Toolbar({ projects }: { projects: Project[] }) {
   const t = useText();
-  const startNew = useStartNew();
+  const addProject = useAddProject();
   const project = useSidebar((state) => state.project);
   const states = useSidebar((state) => state.states);
   const setProject = useSidebar((state) => state.setProject);
@@ -66,9 +64,6 @@ export function Toolbar({ projects }: { projects: Project[] }) {
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-1">
-        <IconButton label={t("sidebar.newSession")} action="newSession" onClick={startNew}>
-          <PlusIcon />
-        </IconButton>
         <DropdownMenu>
           <Tooltip>
             <TooltipTrigger

@@ -17,6 +17,7 @@ import { Input } from "@kira/ui/components/input";
 import { Switch } from "@kira/ui/components/switch";
 
 import { useText } from "../preferences/store";
+import { useStartNew } from "../sessions/navigation";
 import { useSessions } from "../sessions/store";
 import { useProjectDialog } from "./dialog-store";
 
@@ -38,6 +39,7 @@ type Values = z.infer<typeof schema>;
 function CreateForm() {
   const t = useText();
   const close = useProjectDialog((state) => state.close);
+  const startNew = useStartNew();
   const [failed, setFailed] = useState<string | null>(null);
   const {
     register,
@@ -62,16 +64,17 @@ function CreateForm() {
     async ({ name, parent: folder, initGit }: Values) => {
       setFailed(null);
       try {
-        await projects.create(folder, name, initGit);
+        const project = await projects.create(folder, name, initGit);
         useSessions.getState().touch();
         close();
+        startNew(project.id);
       } catch (error) {
         console.error(error);
         // The words of the system say why: the folder exists, or cannot be written.
         setFailed((error as { message?: string } | null)?.message ?? t("projects.create.failed"));
       }
     },
-    [close, t],
+    [close, startNew, t],
   );
   const problem = (key: "name" | "parent") => {
     const message = errors[key]?.message;

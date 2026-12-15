@@ -16,8 +16,15 @@ const root = createRootRoute({ component: App });
 /** The shell shared by the chat routes; it has no path of its own. */
 const home = createRoute({ getParentRoute: () => root, id: "home", component: HomePage });
 
-/** A new session: the greeting and the message box. */
-const index = createRoute({ getParentRoute: () => home, path: "/", component: ChatPage });
+/** A new session: the greeting and the message box. The project is in the search. */
+const index = createRoute({
+  getParentRoute: () => home,
+  path: "/",
+  component: ChatPage,
+  // The project the new session is for; without one the message box picks it.
+  validateSearch: (search: Record<string, unknown>): { project?: string } =>
+    typeof search.project === "string" ? { project: search.project } : {},
+});
 
 /** One session's conversation. */
 const session = createRoute({
