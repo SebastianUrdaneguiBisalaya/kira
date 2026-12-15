@@ -22,6 +22,12 @@ import type { Chat, Item } from "./store";
 /** How close to the top of the history, in pixels, the next older page starts loading. */
 const NEAR_TOP = 300;
 
+/**
+ * Draws a message of the history even off screen. With an estimated height, what an older page
+ * adds above grows once it is drawn, and pushes down what the user is reading.
+ */
+const REAL_HEIGHT = "[content-visibility:visible]";
+
 /** The restore action of a message, when the session has git and a point was saved before it. */
 function RestoreAction({
   session,
@@ -113,7 +119,7 @@ export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
           <MessageScrollerContent className="mx-auto w-full max-w-3xl gap-3 px-4 py-4">
             {rows.map(({ item, uses }) => (
               <Fragment key={item.key}>
-                <MessageScrollerItem messageId={item.key}>
+                <MessageScrollerItem messageId={item.key} className={REAL_HEIGHT}>
                   <ItemRow item={item} />
                   {item.kind === "user" && item.messageId !== null && (
                     <RestoreAction
@@ -125,7 +131,7 @@ export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
                   )}
                 </MessageScrollerItem>
                 {uses && (
-                  <MessageScrollerItem messageId={`${item.key}-uses`}>
+                  <MessageScrollerItem messageId={`${item.key}-uses`} className={REAL_HEIGHT}>
                     <ExtensionChips uses={uses} />
                   </MessageScrollerItem>
                 )}
