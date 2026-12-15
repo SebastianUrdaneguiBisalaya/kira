@@ -50,6 +50,8 @@ export const sessions = {
     channel.onmessage = onMessage;
     return invoke<void>("watch_sessions", { channel });
   },
+  /** Reads the branch of one folder again; a change reaches the watcher. */
+  refreshBranch: (dir: string) => invoke<void>("refresh_branch", { dir }),
   /** Reads the branch of every session's folder again; what changed reaches the watcher. */
   refreshBranches: () => invoke<void>("refresh_branches"),
   list: (filter: Partial<SessionFilter>) =>

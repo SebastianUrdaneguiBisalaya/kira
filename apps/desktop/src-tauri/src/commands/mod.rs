@@ -59,6 +59,7 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         sessions::slash_commands,
         sessions::search_files,
         sessions::watch_sessions,
+        sessions::refresh_branch,
         sessions::refresh_branches,
         sessions::list_sessions,
         sessions::session_counts,

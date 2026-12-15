@@ -2,6 +2,7 @@ import { PlusIcon, XIcon } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect } from "react";
 
 import { IconButton } from "#components/icon-button";
+import { sessions } from "@kira/ipc";
 import { Tabs, TabsList, TabsTrigger } from "@kira/ui/components/tabs";
 
 import { useText } from "../preferences/store";
@@ -31,6 +32,10 @@ function Slot({
     (title: string) => retitle(session, tab.key, title),
     [retitle, session, tab.key],
   );
+  // A command here can switch branch, which the sidebar, header and status bar show.
+  const onQuiet = useCallback(() => {
+    sessions.refreshBranch(dir).catch((error: unknown) => console.error(error));
+  }, [dir]);
   // A shell that ends takes its tab with it, and the panel when it was the last one.
   const onExit = useCallback(() => {
     const { closeTab, groups, setOpen } = useTerminals.getState();
@@ -43,7 +48,13 @@ function Slot({
   return (
     <div className="absolute inset-0 data-[visible=false]:hidden" data-visible={visible}>
       <Suspense fallback={null}>
-        <TerminalView dir={dir} visible={visible} onTitle={onTitle} onExit={onExit} />
+        <TerminalView
+          dir={dir}
+          visible={visible}
+          onTitle={onTitle}
+          onQuiet={onQuiet}
+          onExit={onExit}
+        />
       </Suspense>
     </div>
   );

@@ -17,6 +17,16 @@ impl SessionManager {
         record(&self.shared, dir, branch).await
     }
 
+    /// Reads the branch of `dir` again, such as after a command in a terminal there. A folder
+    /// that is gone or has no git keeps what it had.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it cannot be saved.
+    pub async fn refresh_branch(&self, dir: &Path) -> Result<()> {
+        refresh(&self.shared, dir).await
+    }
+
     /// Reads the branch of every folder with sessions again, for changes made while nobody was
     /// looking. A folder that is gone or has no git keeps what it had.
     ///

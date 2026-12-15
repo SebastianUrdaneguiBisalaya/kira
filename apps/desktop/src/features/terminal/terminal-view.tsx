@@ -7,6 +7,9 @@ import { terminals } from "@kira/ipc";
 
 import "@xterm/xterm/css/xterm.css";
 
+/** How long without output before the command that was running counts as over. */
+const QUIET_DELAY = 500;
+
 /**
  * Turns a CSS color, such as the theme's `oklch`, into one the terminal can read. The browser
  * paints it on a pixel and the pixel is read back.
@@ -45,12 +48,15 @@ export function TerminalView({
   dir,
   visible,
   onTitle,
+  onQuiet,
   onExit,
 }: {
   dir: string;
   /** Hidden terminals keep running; they are only not measured. */
   visible: boolean;
   onTitle: (title: string) => void;
+  /** The output paused, so a command may have finished. */
+  onQuiet: () => void;
   /** The shell ended, for instance with `exit`. */
   onExit: () => void;
 }) {
@@ -61,6 +67,10 @@ export function TerminalView({
   useEffect(() => {
     title.current = onTitle;
   }, [onTitle]);
+  const quiet = useRef(onQuiet);
+  useEffect(() => {
+    quiet.current = onQuiet;
+  }, [onQuiet]);
   const exited = useRef(onExit);
   useEffect(() => {
     exited.current = onExit;
@@ -85,11 +95,16 @@ export function TerminalView({
 
     let id: number | null = null;
     let closed = false;
+    let settling: ReturnType<typeof setTimeout> | undefined;
     terminals
       .open(
         dir,
         { rows: term.rows, cols: term.cols },
-        (bytes) => term.write(bytes),
+        (bytes) => {
+          term.write(bytes);
+          clearTimeout(settling);
+          settling = setTimeout(() => quiet.current(), QUIET_DELAY);
+        },
         // Closing a terminal from here also ends its shell: only an exit nobody asked for counts.
         () => {
           if (!closed) {
@@ -145,6 +160,7 @@ export function TerminalView({
 
     return () => {
       closed = true;
+      clearTimeout(settling);
       observer.disconnect();
       theme.disconnect();
       data.dispose();

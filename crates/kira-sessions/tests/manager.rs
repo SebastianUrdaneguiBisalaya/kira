@@ -901,6 +901,9 @@ async fn follows_the_branch_of_the_folder() {
     git(&["switch", "--quiet", "--create", "feat/2"]);
     app.manager.refresh_branches().await.expect("refreshes");
     assert_eq!(branch(&other).await.as_deref(), Some("feat/2"));
+    git(&["switch", "--quiet", "--create", "feat/3"]);
+    app.manager.refresh_branch(&dir).await.expect("refreshes");
+    assert_eq!(branch(&id).await.as_deref(), Some("feat/3"));
     std::fs::remove_dir_all(&dir).expect("cleans up");
 }
 
