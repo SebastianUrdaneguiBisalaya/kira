@@ -3,7 +3,10 @@ import { create } from "zustand";
 
 import type { ProjectId, SessionId } from "@kira/ipc";
 
-/** One terminal. The shell sets `title` through the terminal's own escape codes. */
+/**
+ * One terminal. The shell sets `title` through the terminal's own escape codes; `null` means it has
+ * none, so the tab shows its number.
+ */
 export interface Tab {
   key: string;
   /** Position among the tabs the session opened, for the name it has until the shell sets one. */
@@ -88,7 +91,10 @@ export const useTerminals = create<TerminalState>()((set) => ({
       if (!group) {
         return state;
       }
-      const tabs = group.tabs.map((tab) => (tab.key === key ? { ...tab, title } : tab));
+      // A program that leaves, such as an agent CLI, may clear the title instead of restoring it.
+      const tabs = group.tabs.map((tab) =>
+        tab.key === key ? { ...tab, title: title.trim() || null } : tab,
+      );
       return { groups: { ...state.groups, [session]: { ...group, tabs } } };
     }),
 
