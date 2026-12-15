@@ -50,6 +50,8 @@ export const sessions = {
     channel.onmessage = onMessage;
     return invoke<void>("watch_sessions", { channel });
   },
+  /** Reads the branch of every session's folder again; what changed reaches the watcher. */
+  refreshBranches: () => invoke<void>("refresh_branches"),
   list: (filter: Partial<SessionFilter>) =>
     invoke<Page<SessionRecord, SessionCursor>>("list_sessions", { filter }),
   /** How many sessions each project has in these states (any if empty). */

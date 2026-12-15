@@ -8,6 +8,7 @@ import { useChat } from "../chat/store";
 import { loadLimits } from "../limits/store";
 import { useNotifications } from "../notifications/store";
 import { text } from "../preferences/store";
+import { refreshStatus, useLive } from "./live";
 import { useSessions } from "./store";
 
 /** Tells the user, who is looking elsewhere, that a session needs them. */
@@ -41,8 +42,16 @@ async function handle(message: Feed) {
     // Events were lost: what the chat holds may be wrong, so it reads the history again.
     useChat.setState({ chats: {} });
     useSessions.getState().touch();
-  } else if (message.type === "update" && message.update.change.kind === "created") {
+  } else if (
+    message.type === "update" &&
+    (message.update.change.kind === "created" || message.update.change.kind === "branch")
+  ) {
     useSessions.getState().touch();
+    // Another session or a terminal may have switched the folder the open one works in.
+    const open = useLive.getState().session?.workingDir;
+    if (message.update.change.kind === "branch" && open) {
+      await refreshStatus(open);
+    }
   } else if (message.type === "update" && message.update.change.kind === "event") {
     enqueueEvent(message.update.sessionId, message.update.change.event);
     // Already saved: the backend stores an event before publishing it.
@@ -65,10 +74,18 @@ async function handle(message: Feed) {
 /** Listens to every session while the app is open. */
 export function useSessionFeed() {
   useEffect(() => {
+    // Branches also change outside the app, such as in another terminal.
+    const refresh = () => {
+      sessions.refreshBranches().catch((error: unknown) => console.error(error));
+    };
     sessions
       .watch((message) => {
         handle(message).catch((error: unknown) => console.error(error));
       })
+      // Once listening, so what changed while the app was closed is heard.
+      .then(refresh)
       .catch((error: unknown) => console.error(error));
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
   }, []);
 }

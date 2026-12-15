@@ -17,7 +17,7 @@ use kira_core::{
 use kira_storage::{MAX_EXTENSIONS, ProjectId, SessionRecord, TurnExtensions};
 use tokio::{sync::mpsc, time::sleep_until};
 
-use crate::{Change, Result, RunningSubagent, Shared, deny_expired};
+use crate::{Change, Result, RunningSubagent, Shared, branch, deny_expired};
 
 pub(crate) struct Slot {
     pub(crate) id: SessionId,
@@ -350,7 +350,16 @@ pub(crate) async fn listen(
                 },
             );
         }
+        // After a tool or a turn the folder may be on another branch.
+        let worked = matches!(
+            event,
+            AgentEvent::ToolFinished { .. } | AgentEvent::TurnCompleted | AgentEvent::Failed { .. }
+        );
         shared.publish(&slot.id, Change::Event { event });
+        if worked {
+            // Only what the lists show: a failure here must not stop the session.
+            let _ = branch::refresh(&shared, &slot.working_dir).await;
+        }
     }
 
     // The agent exited by itself: forget it, so the next message resumes.

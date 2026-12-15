@@ -27,6 +27,8 @@ pub enum Change {
         /// The new state.
         state: SessionState,
     },
+    /// Sessions in this one's folder are on another branch, so lists must read them again.
+    Branch,
     /// The agent did something.
     Event {
         /// What it did.

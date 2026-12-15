@@ -119,6 +119,12 @@ pub(super) async fn search_files(
         .await
 }
 
+/// Reads the branch of every session's folder again; changes are announced to the watcher.
+#[tauri::command]
+pub(super) async fn refresh_branches(state: State<'_, AppState>) -> CommandResult<()> {
+    state.cancellable(state.sessions.refresh_branches()).await
+}
+
 /// Streams changes of every session until the UI subscribes again.
 #[tauri::command]
 pub(super) async fn watch_sessions(

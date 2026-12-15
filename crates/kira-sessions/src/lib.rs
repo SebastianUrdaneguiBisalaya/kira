@@ -5,6 +5,7 @@
 
 #![warn(missing_docs)]
 
+mod branch;
 mod error;
 mod restore;
 mod slot;
