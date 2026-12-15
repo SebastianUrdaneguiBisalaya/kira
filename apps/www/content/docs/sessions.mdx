@@ -16,11 +16,20 @@ If another session is already active in the project, the new worktree is suggest
 
 Worktrees are stored in Kira's data folder. **Worktrees** in a project's menu lists them.
 
+## Branches
+
+The sidebar shows the branch each session is on:
+
+- A session in a **worktree** shows the branch of its worktree.
+- Sessions in the **project folder** share it, so they all show the branch the folder is on. If one of them switches branch, the others move with it.
+
+The branch is read again after the agent's actions, after commands in the built-in terminal and when you come back to the window.
+
 ## Stop and resume
 
 **Stop** (`⌘.`) ends what the agent is doing. The conversation is kept, and your next message resumes it. Messages the agent had not read yet come back to you.
 
-While the agent works you can keep writing: the message is queued and read when it finishes the current step.
+While the agent works you can keep writing: the message is queued and read when it finishes the current step. It shows as queued until the agent reads it.
 
 ## Delete
 
