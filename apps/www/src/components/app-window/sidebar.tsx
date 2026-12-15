@@ -19,7 +19,6 @@ import { projects, session as selected, user } from "./sample-data";
 import { StateDot } from "./state-dot";
 
 const actions = [
-  { label: "New session", Icon: PlusIcon },
   { label: "Add project", Icon: FolderPlusIcon },
   { label: "GitHub", Icon: GitPullRequestIcon },
 ];
@@ -62,11 +61,16 @@ export function Sidebar() {
       <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden">
         {projects.map((project) => (
           <div key={project.name} className="flex flex-col gap-1">
-            <p className="flex h-7 items-center gap-1 px-2 font-medium text-muted-foreground">
-              <ChevronDownIcon className="size-3.5" />
-              {project.name}
-              <span className="ml-auto">{project.sessions.length}</span>
-            </p>
+            <div className="flex h-7 items-center gap-1">
+              <p className="flex min-w-0 flex-1 items-center gap-1 px-2 font-medium text-muted-foreground">
+                <ChevronDownIcon className="size-3.5" />
+                {project.name}
+                <span className="ml-auto">{project.sessions.length}</span>
+              </p>
+              <Button variant="ghost" size="icon-sm" aria-label={`New session in ${project.name}`}>
+                <PlusIcon />
+              </Button>
+            </div>
             {project.sessions.map((session) => (
               <div
                 key={session.title}

@@ -33,7 +33,7 @@ import { useLayout } from "../../layouts/store";
 import { useDictation } from "../dictation/use-dictation";
 import { usePreferences, useText } from "../preferences/store";
 import { useProjects } from "../projects/store";
-import { useOpenSession } from "../sessions/navigation";
+import { useNewSessionProject, useOpenSession, useStartNew } from "../sessions/navigation";
 import { useSidebar } from "../sidebar/store";
 import { ModelMenu } from "./model-menu";
 import type { ModelChoice } from "./model-menu";
@@ -79,8 +79,13 @@ export function Composer({ session }: { session: SessionId | null }) {
   const [failed, setFailed] = useState(false);
   const [active, setActive] = useState(0);
   const [closedAt, setClosedAt] = useState<number | null>(null);
-  const [projectPick, setProjectPick] = useState<ProjectId | null>(null);
-  const [workspacePick, setWorkspacePick] = useState<Workspace | null>(null);
+  const asked = useNewSessionProject();
+  const startNew = useStartNew();
+  // Chosen for one project: another one gets its own suggestion.
+  const [workspacePick, setWorkspacePick] = useState<{
+    project: ProjectId | null;
+    workspace: Workspace;
+  } | null>(null);
   const [choicePick, setChoicePick] = useState<ModelChoice | null>(null);
   const [modePick, setModePick] = useState<PermissionMode | null>(null);
   const [effortPick, setEffortPick] = useState<Effort | null>(null);
@@ -96,14 +101,17 @@ export function Composer({ session }: { session: SessionId | null }) {
 
   // The project and the place of a new session.
   const project =
-    (projectPick && projects.some((item) => item.id === projectPick) ? projectPick : null) ??
+    (asked && projects.some((item) => item.id === asked) ? asked : null) ??
     (sidebarProject && projects.some((item) => item.id === sidebarProject)
       ? sidebarProject
       : null) ??
     projects[0]?.id ??
     null;
   const suggested = useSuggestedWorkspace(session ? null : project);
-  const workspace = workspacePick ?? suggested ?? "projectFolder";
+  const workspace =
+    (workspacePick?.project === project ? workspacePick.workspace : null) ??
+    suggested ??
+    "projectFolder";
 
   // The model and the mode: the session's own, or the defaults of a new one.
   const firstProvider = providers?.providers.find((item) => item.models.length > 0);
@@ -340,8 +348,8 @@ export function Composer({ session }: { session: SessionId | null }) {
           projects={projects}
           project={project}
           workspace={workspace}
-          onProject={setProjectPick}
-          onWorkspace={setWorkspacePick}
+          onProject={startNew}
+          onWorkspace={(next) => setWorkspacePick({ project, workspace: next })}
         />
       )}
       <div className="relative">

@@ -17,12 +17,12 @@ import { CommandPalette } from "../features/palette/command-palette";
 import { usePalette } from "../features/palette/store";
 import { usePaletteCommands } from "../features/palette/use-palette-commands";
 import { useText } from "../features/preferences/store";
-import { addProject } from "../features/projects/add-project";
+import { useAddProject } from "../features/projects/add-project";
 import { ProjectDialogs } from "../features/projects/project-dialogs";
 import { useProjectsSync } from "../features/projects/use-projects-sync";
 import { DeleteDialog } from "../features/sessions/delete-dialog";
 import { useLive } from "../features/sessions/live";
-import { useStartNew } from "../features/sessions/navigation";
+import { useStartNewHere } from "../features/sessions/navigation";
 import { RenameDialog } from "../features/sessions/rename-dialog";
 import { useLiveSession } from "../features/sessions/use-live-session";
 import { useSessionCommands } from "../features/sessions/use-session-commands";
@@ -49,7 +49,8 @@ export function AppLayout({
   children: ReactNode;
 }) {
   const t = useText();
-  const startNew = useStartNew();
+  const startNew = useStartNewHere();
+  const addProject = useAddProject();
   const history = useRouter().history;
   useHotkeyAction("goBack", () => history.back(), { label: t("keymap.goBack") });
   useHotkeyAction("goForward", () => history.forward(), { label: t("keymap.goForward") });
@@ -114,7 +115,7 @@ export function AppLayout({
           ]
         : []),
     ],
-    [t, startNew, setSettingsOpen, toggleSidebar, togglePanel, hasSession],
+    [t, startNew, addProject, setSettingsOpen, toggleSidebar, togglePanel, hasSession],
   );
   usePaletteCommands(commands);
   useSessionCommands();
