@@ -41,6 +41,10 @@ enum Line {
     User {
         message: Body,
         parent_tool_use_id: Option<String>,
+        uuid: Option<String>,
+        /// A message Kira wrote, sent back when the agent reads it.
+        #[serde(rename = "isReplay", default)]
+        is_replay: bool,
     },
     Result(Outcome),
     ControlRequest {
@@ -327,9 +331,20 @@ impl Parser {
                 }
                 events
             }
+            // The only sign of a message read in the middle of a turn. Its text is the
+            // user's own, so nothing else is taken from it.
+            Line::User {
+                is_replay: true,
+                parent_tool_use_id: None,
+                uuid,
+                ..
+            } => prompts_read(uuid.map(|uuid| vec![uuid]))
+                .into_iter()
+                .collect(),
             Line::User {
                 message,
                 parent_tool_use_id: None,
+                ..
             } => self.blocks(message, Role::User),
             Line::Result(outcome) => self.outcome(outcome),
             Line::RateLimitEvent { rate_limit_info } => {
@@ -570,6 +585,7 @@ mod tests {
 
     /// Trimmed from a real run of CLI 2.1.345, plus a subagent.
     const TURN: &str = include_str!("../tests/fixtures/turn.jsonl");
+    const QUEUED: &str = include_str!("../tests/fixtures/queued.jsonl");
 
     fn parse_all(parser: &mut Parser, lines: &str) -> Vec<AgentEvent> {
         lines
@@ -830,6 +846,35 @@ mod tests {
                 AgentEvent::TurnCompleted,
                 AgentEvent::TurnCompleted,
             ]
+        );
+    }
+
+    #[test]
+    fn tells_that_a_message_was_read_before_the_turn_ends() {
+        let events = parse_all(&mut Parser::new(0.0), QUEUED);
+
+        let position = |wanted: &dyn Fn(&AgentEvent) -> bool| events.iter().position(wanted);
+        let read =
+            position(&|event| matches!(event, AgentEvent::PromptsRead { ids } if ids == &[2]));
+        let last_tool = position(
+            &|event| matches!(event, AgentEvent::ToolStarted { id, .. } if id.as_str() == "toolu_2"),
+        );
+        assert!(read.is_some() && read < last_tool, "{events:?}");
+    }
+
+    #[test]
+    fn takes_nothing_but_the_id_from_a_replayed_message() {
+        let mut parser = Parser::new(0.0);
+        // A skill was loaded, so the next text of the user's role would be its instructions.
+        parser.skill_call = Some(ToolCallId::new("toolu_1"));
+        let line = format!(
+            r#"{{"type":"user","message":{{"content":[{{"type":"text","text":"hello"}}]}},"parent_tool_use_id":null,"uuid":"{}","isReplay":true}}"#,
+            prompt_uuid(7)
+        );
+
+        assert_eq!(
+            parser.parse(line.as_bytes()),
+            vec![AgentEvent::PromptsRead { ids: vec![7] }]
         );
     }
 
