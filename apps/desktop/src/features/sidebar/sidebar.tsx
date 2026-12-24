@@ -30,13 +30,9 @@ export function Sidebar() {
   const { projects, allProjects, availableProjects, counts, items, loaded, hasMore, loadMore } =
     useSidebarData();
 
-  let empty: string | null = null;
-  if (allProjects.length === 0) {
-    empty = t("sidebar.empty.projects");
-  } else if (filtered && items.length === 0) {
-    // Without a filter the projects are listed even with no sessions: their menu is there.
-    empty = t("sidebar.empty.results");
-  }
+  const noProjects = allProjects.length === 0;
+  // Without a filter the projects are listed even with no sessions: their menu is there.
+  const noResults = filtered && items.length === 0;
 
   return (
     <div className="flex h-full flex-col gap-2 p-2 text-xs">
@@ -62,15 +58,16 @@ export function Sidebar() {
       </Tooltip>
       {!loaded ? (
         <SkeletonRows count={6} />
-      ) : empty ? (
+      ) : noProjects || noResults ? (
         <Empty className="p-2">
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              {allProjects.length === 0 ? <FolderPlusIcon /> : <MessageSquareIcon />}
+              {noProjects ? <FolderPlusIcon /> : <MessageSquareIcon />}
             </EmptyMedia>
-            <EmptyTitle>{empty}</EmptyTitle>
+            {/* With no projects, the button says it all. */}
+            {!noProjects && <EmptyTitle>{t("sidebar.empty.results")}</EmptyTitle>}
           </EmptyHeader>
-          {allProjects.length === 0 && (
+          {noProjects && (
             <EmptyContent>
               <Button variant="outline" size="sm" onClick={() => void addProject()}>
                 <FolderPlusIcon />

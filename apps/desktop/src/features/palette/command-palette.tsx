@@ -1,3 +1,4 @@
+import { ArrowDownIcon, ArrowUpIcon, CornerDownLeftIcon } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 
 import { ShortcutHint } from "#components/shortcut-hint";
@@ -16,6 +17,7 @@ import {
   CommandList,
   CommandShortcut,
 } from "@kira/ui/components/command";
+import { Kbd } from "@kira/ui/components/kbd";
 
 import { useText } from "../preferences/store";
 import { useProjects } from "../projects/store";
@@ -30,6 +32,36 @@ const PAGE = 20;
 /** Shorter texts are in almost every conversation. */
 const MIN_SEARCH = 2;
 const nothing: Page<MessageMatch, number> = { items: [], next: null };
+
+/** The keys that work in the palette, always in sight below the results. */
+function Keys() {
+  const t = useText();
+  return (
+    <div className="flex shrink-0 flex-row items-center justify-between gap-4 border-t px-2 pt-2 pb-1 text-xs text-muted-foreground">
+      <div className="flex items-center gap-1">
+        <Kbd>
+          <ArrowUpIcon aria-label={t("palette.keys.up")} />
+        </Kbd>
+        <Kbd>
+          <ArrowDownIcon aria-label={t("palette.keys.down")} />
+        </Kbd>
+        {t("palette.keys.move")}
+      </div>
+      <div className="flex items-center gap-3">
+        <span className="flex items-center gap-1">
+          <Kbd>Esc</Kbd>
+          {t("palette.keys.close")}
+        </span>
+        <span className="flex items-center gap-1">
+          <Kbd>
+            <CornerDownLeftIcon aria-label="Enter" />
+          </Kbd>
+          {t("palette.keys.choose")}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 /** The palette's content. It exists only while the dialog is open, so nothing is read before. */
 function Body() {
@@ -150,6 +182,7 @@ function Body() {
         {group("pages", t("palette.pages"))}
         {group("actions", t("palette.actions"))}
       </CommandList>
+      <Keys />
     </>
   );
 }
