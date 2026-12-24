@@ -12,6 +12,7 @@ import {
 import { useText } from "../preferences/store";
 import { useLive } from "../sessions/live";
 import { useDiff } from "./diff-store";
+import { ReviewBar } from "./review-bar";
 
 /** Heavy, so it is read the first time a file is selected. */
 const DiffView = lazy(() => import("./diff-view"));
@@ -33,8 +34,9 @@ export function DiffArea({ children }: { children: ReactNode }) {
       ? (state.changes.find((found) => found.path === shown.path) ?? null)
       : null,
   );
+  const session = shown?.session ?? null;
   const dir = useLive((state) => state.session?.workingDir ?? null);
-  const open = change !== null && dir !== null;
+  const open = change !== null && dir !== null && session !== null;
 
   // Leaving the chat closes it.
   useEffect(() => close, [close]);
@@ -55,11 +57,13 @@ export function DiffArea({ children }: { children: ReactNode }) {
       const target = event.target instanceof Element ? event.target : null;
       const outside = !area?.contains(target);
       // Using the sidebar or the panel leaves the diff open, and Escape in a menu or a dialog
-      // opened from them closes only that one.
+      // opened from them closes only that one. While writing a comment it belongs to its editor,
+      // which may be gone already.
       if (
         reason === "focus-out" ||
         (reason === "outside-press" && outside) ||
-        (reason === "escape-key" && outside && target?.closest("[data-base-ui-portal]"))
+        (reason === "escape-key" &&
+          target?.closest(outside ? "form, [data-base-ui-portal]" : "form"))
       ) {
         details.cancel();
         return;
@@ -98,10 +102,11 @@ export function DiffArea({ children }: { children: ReactNode }) {
                     <p className="text-xs text-muted-foreground">{t("panel.diff.loading")}</p>
                   }
                 >
-                  <DiffView dir={dir} change={change} />
+                  <DiffView session={session} dir={dir} change={change} />
                 </Suspense>
               </section>
             )}
+            {session !== null && <ReviewBar session={session} />}
           </DialogContent>
         </DialogPortal>
       </Dialog>
