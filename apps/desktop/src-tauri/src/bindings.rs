@@ -59,6 +59,8 @@ fn generate() -> String {
         kira_storage::SessionFilter,
         kira_storage::ProjectSessions,
         kira_storage::StoredMessage,
+        kira_storage::MessageMatch,
+        kira_storage::Fragment,
         kira_storage::RestorePoint,
         kira_storage::TurnExtensions,
         kira_storage::Theme,

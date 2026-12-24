@@ -16,6 +16,7 @@ import { ApprovalCard } from "./approval-card";
 import { ExtensionChips } from "./extension-chips";
 import { ItemRow, PendingRow } from "./item-row";
 import { RestoreButton } from "./restore-button";
+import { RevealMessage } from "./reveal-message";
 import { useChat } from "./store";
 import type { Chat, Item } from "./store";
 
@@ -105,6 +106,7 @@ export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
 
   return (
     <MessageScrollerProvider key={id} autoScroll defaultScrollPosition="end">
+      <RevealMessage id={id} />
       <MessageScroller>
         <MessageScrollerViewport
           ref={viewport}

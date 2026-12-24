@@ -10,7 +10,7 @@ use kira_core::{
 use kira_git::{Removal, Repository};
 use kira_sessions::{RunningSubagent, Workspace};
 use kira_storage::{
-    ContextUse, NewSession, ProjectId, ProjectSessions, ProviderLimits, RestorePoint,
+    ContextUse, MessageMatch, NewSession, ProjectId, ProjectSessions, ProviderLimits, RestorePoint,
     SessionChoice, SessionCursor, SessionFilter, SessionRecord, StoredMessage, TurnExtensions,
 };
 use serde::{Deserialize, Serialize};
@@ -375,6 +375,17 @@ pub(super) async fn session_messages(
     limit: u32,
 ) -> CommandResult<Page<StoredMessage, i64>> {
     Ok(state.storage.messages(id, before, limit).await?)
+}
+
+/// Sessions where a message contains `query`, each with its latest match.
+#[tauri::command]
+pub(super) async fn search_messages(
+    state: State<'_, AppState>,
+    query: String,
+    after: Option<i64>,
+    limit: u32,
+) -> CommandResult<Page<MessageMatch, i64>> {
+    Ok(state.storage.search_messages(query, after, limit).await?)
 }
 
 /// What the turns started by these messages used, for a page of history.

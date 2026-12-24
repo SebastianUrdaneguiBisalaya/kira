@@ -31,6 +31,9 @@ const session = createRoute({
   getParentRoute: () => home,
   path: "/sessions/$sessionId",
   component: ChatPage,
+  // The message to go to, removed once it is shown.
+  validateSearch: (search: Record<string, unknown>): { message?: number } =>
+    typeof search.message === "number" ? { message: search.message } : {},
 });
 
 /** Issues and pull requests of one project; the open item and the list are in the search. */

@@ -11,11 +11,17 @@ export function useSelectedSession(): SessionId | null {
   return useParams({ strict: false, select: (params) => params.sessionId ?? null });
 }
 
-/** Opens a session. Stable, so it can be passed down without re-rendering. */
+/** Opens a session, at one of its messages if given. `replace` leaves no step to go back to. Stable, so it can be passed down without re-rendering. */
 export function useOpenSession() {
   const navigate = useNavigate();
   return useCallback(
-    (id: SessionId) => void navigate({ to: "/sessions/$sessionId", params: { sessionId: id } }),
+    (id: SessionId, message?: number, replace = false) =>
+      void navigate({
+        to: "/sessions/$sessionId",
+        params: { sessionId: id },
+        search: { message },
+        replace,
+      }),
     [navigate],
   );
 }
