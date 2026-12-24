@@ -204,7 +204,7 @@ pub(crate) fn settle_interrupted(connection: &Connection) -> Result<()> {
 }
 
 /// Matches `text` literally inside a `LIKE` pattern.
-fn contains_pattern(text: &str) -> String {
+pub(crate) fn contains_pattern(text: &str) -> String {
     let escaped = text
         .replace('\\', "\\\\")
         .replace('%', "\\%")

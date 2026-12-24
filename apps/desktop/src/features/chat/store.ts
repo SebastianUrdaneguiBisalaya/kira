@@ -328,6 +328,11 @@ interface ChatState {
   open: (id: SessionId) => Promise<void>;
   /** Loads the page of history before the oldest one shown. */
   loadOlder: (id: SessionId) => Promise<void>;
+  /**
+   * Loads the history back to a message. Resolves to the key of its item, or `null` if it is not
+   * there anymore.
+   */
+  reveal: (id: SessionId, messageId: number) => Promise<string | null>;
   /** Applies what the agent did. Ignored for sessions that were never opened. */
   apply: (id: SessionId, event: AgentEvent) => void;
   setState: (id: SessionId, state: SessionState) => void;
@@ -426,6 +431,40 @@ export const useChat = create<ChatState>()((set, get) => {
       }
     },
 
+    reveal: async (id, messageId) => {
+      for (;;) {
+        const chat = get().chats[id];
+        if (!chat) {
+          return null;
+        }
+        const stored = [...chat.items, ...chat.queued].find(
+          (item) =>
+            item.key === `stored-${messageId}` ||
+            (item.kind === "user" && item.messageId === messageId),
+        );
+        if (stored) {
+          return stored.key;
+        }
+        if (chat.older === null || messageId >= chat.older) {
+          break;
+        }
+        // Each page starts where the one before ends, so they cannot be read in parallel.
+        // oxlint-disable-next-line no-await-in-loop
+        await (chat.loadingOlder ? olderLoaded(id) : get().loadOlder(id));
+      }
+      // Answers received while the session was open do not know their id: the text tells them.
+      const page = await sessions.messages(id, messageId + 1, 1);
+      const answer = page.items.find((item) => item.id === messageId);
+      let live: string | null = null;
+      for (const item of get().chats[id]?.items ?? []) {
+        if (item.kind === "assistant" && item.text === answer?.message.text) {
+          // The latest one, because the search gives the latest match.
+          live = item.key;
+        }
+      }
+      return live;
+    },
+
     apply: (id, event) => update(id, (chat) => reduce(chat, event, Date.now())),
 
     setState: (id, state) =>
@@ -519,3 +558,14 @@ export const useChat = create<ChatState>()((set, get) => {
       }),
   };
 });
+
+/** Resolves when the page of history being read has arrived, or could not be read. */
+const olderLoaded = (id: SessionId) =>
+  new Promise<void>((resolve) => {
+    const stop = useChat.subscribe((state) => {
+      if (!state.chats[id]?.loadingOlder) {
+        stop();
+        resolve();
+      }
+    });
+  });

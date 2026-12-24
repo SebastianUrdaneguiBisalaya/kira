@@ -7,6 +7,7 @@ import type {
   Feed,
   IssueSession,
   IssueSessionRequest,
+  MessageMatch,
   ModelId,
   NewSessionRequest,
   Page,
@@ -79,6 +80,9 @@ export const sessions = {
   /** A page of history. Pass `next` as `before` to load older messages. */
   messages: (id: SessionId, before: number | null, limit: number) =>
     invoke<Page<StoredMessage, number>>("session_messages", { id, before, limit }),
+  /** Sessions where a message contains `query`, each once, with its latest match. */
+  searchMessages: (query: string, after: number | null, limit: number) =>
+    invoke<Page<MessageMatch, number>>("search_messages", { query, after, limit }),
   /** Skills and MCP tools used by the turns these messages started. */
   extensions: (id: SessionId, messageIds: number[]) =>
     invoke<TurnExtensions[]>("session_extensions", { id, messageIds }),

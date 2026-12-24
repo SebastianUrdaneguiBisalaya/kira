@@ -5,7 +5,7 @@ import { useDebounced } from "#hooks/use-debounced";
 import { useLoadNearEnd } from "#hooks/use-load-near-end";
 import { usePagedList } from "#hooks/use-paged-list";
 import { sessions } from "@kira/ipc";
-import type { SessionCursor } from "@kira/ipc";
+import type { MessageMatch, Page, SessionCursor } from "@kira/ipc";
 import {
   Command,
   CommandDialog,
@@ -27,6 +27,9 @@ import { usePalette } from "./store";
 import type { Command as PaletteCommand } from "./store";
 
 const PAGE = 20;
+/** Shorter texts are in almost every conversation. */
+const MIN_SEARCH = 2;
+const nothing: Page<MessageMatch, number> = { items: [], next: null };
 
 /** The palette's content. It exists only while the dialog is open, so nothing is read before. */
 function Body() {
@@ -49,6 +52,15 @@ function Body() {
   );
   const { items, loaded, hasMore, loadMore } = usePagedList(fetchPage);
   useLoadNearEnd(listRef, hasMore, loadMore);
+  const fetchMatches = useCallback(
+    (after: number | null) =>
+      searched.length < MIN_SEARCH
+        ? Promise.resolve(nothing)
+        : sessions.searchMessages(searched, after, PAGE),
+    [searched],
+  );
+  const matches = usePagedList(fetchMatches);
+  useLoadNearEnd(listRef, matches.hasMore, matches.loadMore);
 
   const projectNames = new Map(projects.map((project) => [project.id, project.name]));
   const run = (action: () => void) => {
@@ -93,6 +105,31 @@ function Body() {
                 <StateDot state={session.state} />
                 <span className="truncate">{session.title}</span>
                 <CommandShortcut>{projectNames.get(session.projectId)}</CommandShortcut>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+        {matches.items.length > 0 && (
+          <CommandGroup heading={t("palette.messages")}>
+            {matches.items.map(({ messageId, sessionId, title, projectId, fragment }) => (
+              <CommandItem
+                key={messageId}
+                value={`message-${messageId}`}
+                // The backend already chose them, so the palette's own filter lets them through.
+                keywords={[query]}
+                onSelect={() => run(() => select(sessionId, messageId))}
+              >
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate">{title}</span>
+                  <span className="line-clamp-2 text-xs break-words text-muted-foreground">
+                    {fragment.before}
+                    <mark className="rounded-sm bg-primary/20 text-foreground">
+                      {fragment.found}
+                    </mark>
+                    {fragment.after}
+                  </span>
+                </span>
+                <CommandShortcut>{projectNames.get(projectId)}</CommandShortcut>
               </CommandItem>
             ))}
           </CommandGroup>

@@ -508,6 +508,42 @@ message: Message,
  */
 createdAt: number, };
 
+export type MessageMatch = { 
+/**
+ * The latest message that contains it. Also pages through the matches.
+ */
+messageId: number, 
+/**
+ * The session.
+ */
+sessionId: SessionId, 
+/**
+ * Its title.
+ */
+title: string, 
+/**
+ * The project it belongs to.
+ */
+projectId: ProjectId, 
+/**
+ * The part of the message around the text.
+ */
+fragment: Fragment, };
+
+export type Fragment = { 
+/**
+ * What comes before.
+ */
+before: string, 
+/**
+ * The text as the message has it.
+ */
+found: string, 
+/**
+ * What comes after.
+ */
+after: string, };
+
 export type RestorePoint = { 
 /**
  * Increases with time.
