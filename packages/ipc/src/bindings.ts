@@ -240,7 +240,11 @@ id: ModelId,
 /**
  * Human-readable name.
  */
-name: string, };
+name: string, 
+/**
+ * Levels of effort it accepts, a part of [`Capabilities::efforts`]. Empty if it has none.
+ */
+efforts: Array<Effort>, };
 
 export type Capabilities = { 
 /**
@@ -272,7 +276,7 @@ cost: boolean,
  */
 permission_modes: Array<PermissionMode>, 
 /**
- * Levels of effort the provider accepts. Empty if it has no such setting.
+ * Levels of effort the provider accepts in some model. Empty if it has no such setting.
  */
 efforts: Array<Effort>, };
 

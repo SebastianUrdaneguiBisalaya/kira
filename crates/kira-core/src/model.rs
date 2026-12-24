@@ -11,6 +11,8 @@ pub struct Model {
     pub id: ModelId,
     /// Human-readable name.
     pub name: String,
+    /// Levels of effort it accepts, a part of [`Capabilities::efforts`]. Empty if it has none.
+    pub efforts: Vec<Effort>,
 }
 
 /// Optional features of a provider, so the UI can hide what is unsupported
@@ -31,6 +33,6 @@ pub struct Capabilities {
     pub cost: bool,
     /// Permission modes the provider can enforce.
     pub permission_modes: Vec<PermissionMode>,
-    /// Levels of effort the provider accepts. Empty if it has no such setting.
+    /// Levels of effort the provider accepts in some model. Empty if it has no such setting.
     pub efforts: Vec<Effort>,
 }

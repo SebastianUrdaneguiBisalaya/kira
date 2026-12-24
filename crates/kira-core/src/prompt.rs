@@ -1,6 +1,6 @@
 //! What the user sends to an agent: text and, optionally, images.
 
-use crate::{Error, Result};
+use crate::{Error, Result, base64};
 
 /// Most images in one message.
 pub const MAX_IMAGES: usize = 20;
@@ -122,6 +122,11 @@ impl Image {
     /// Its format.
     pub fn kind(&self) -> ImageType {
         self.kind
+    }
+
+    /// Its contents in standard base64, as agents take them.
+    pub fn to_base64(&self) -> String {
+        base64::encode(&self.data)
     }
 
     /// Its contents.
