@@ -235,6 +235,22 @@ export const es: Messages = {
   "panel.pr.create.unpushed": "Sube los últimos commits primero, con el botón de la sección Rama.",
   "panel.pr.draft": "Borrador",
   "panel.pr.failed": "No se pudo hacer. Revisa la conexión con GitHub.",
+  "panel.pr.fix": "Corregir con el agente",
+  "panel.pr.fix.check": "Check fallido: {name}",
+  "panel.pr.fix.comment": "Comentario de {author}",
+  "panel.pr.fix.comments": "Comentarios",
+  "panel.pr.fix.description": "Elige qué enviar al agente de esta sesión.",
+  "panel.pr.fix.empty": "No hay nada que corregir: ni checks fallidos ni comentarios abiertos.",
+  "panel.pr.fix.failed": "No se pudo enviar.",
+  "panel.pr.fix.failures": "Checks fallidos",
+  "panel.pr.fix.loading": "Leyendo los checks y comentarios…",
+  "panel.pr.fix.message":
+    "Corrige lo que está pendiente en el pull request #{number}. Estos son sus checks fallidos y lo que otros comentaron en GitHub; comprueba que cada punto aplica antes de cambiar algo.",
+  "panel.pr.fix.noLog": "Su log no está disponible.",
+  "panel.pr.fix.threads": "Comentarios en líneas",
+  "panel.pr.fix.truncated": "Hay comentarios que no se muestran: son demasiados.",
+  "panel.pr.fix.unreadable":
+    "No se pudieron leer los checks y comentarios. Revisa la conexión con GitHub.",
   "panel.pr.merge": "Fusionar",
   "panel.pr.merge.confirm": "Fusionar",
   "panel.pr.merge.description":

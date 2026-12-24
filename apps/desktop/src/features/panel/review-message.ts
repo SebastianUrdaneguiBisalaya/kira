@@ -5,6 +5,7 @@ import { sendMessage } from "../chat/send";
 import { text } from "../preferences/store";
 import type { CodeRange } from "./code-range";
 import { useDiff } from "./diff-store";
+import { fenced } from "./fenced";
 import { isReady, useReview } from "./review-store";
 import type { ReviewComment } from "./review-store";
 
@@ -16,13 +17,6 @@ export function placeOf({ from, to, removed }: Pick<CodeRange, "from" | "to" | "
   return text(removed ? "review.place.removedLines" : "review.place.lines", { from, to });
 }
 
-/** A fence longer than any in the code, so the code cannot close it. */
-function fenced(code: string) {
-  const longest = Math.max(2, ...(code.match(/`+/g) ?? []).map((run) => run.length));
-  const fence = "`".repeat(longest + 1);
-  return `${fence}diff\n${code}\n${fence}`;
-}
-
 function messageOf(comments: ReviewComment[]) {
   const ordered = [...comments];
   ordered.sort((a, b) => a.path.localeCompare(b.path) || a.from - b.from);
@@ -30,7 +24,7 @@ function messageOf(comments: ReviewComment[]) {
     text("review.message"),
     ...ordered.map(
       (comment) =>
-        `\`${comment.path}\` · ${placeOf(comment)}\n${fenced(comment.code)}\n${comment.body}`,
+        `\`${comment.path}\` · ${placeOf(comment)}\n${fenced(comment.code, "diff")}\n${comment.body}`,
     ),
   ].join("\n\n");
 }

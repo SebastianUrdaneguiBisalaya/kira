@@ -4,9 +4,9 @@ use std::path::PathBuf;
 
 use kira_core::Page;
 use kira_git::{
-    Contributions, Filter, GitHub, GitHubAccount, Issue, IssueDetail, ItemKind, Log, MergeMethod,
-    NewPullRequest, NewRepository, Profile, PullRequest, PullRequestDetail, RemoteRepository,
-    Repository, Rerun, RunDetail, Visibility, WorkflowRun,
+    Contributions, Feedback, Filter, GitHub, GitHubAccount, Issue, IssueDetail, ItemKind, Log,
+    MergeMethod, NewPullRequest, NewRepository, Profile, PullRequest, PullRequestDetail,
+    RemoteRepository, Repository, Rerun, RunDetail, Visibility, WorkflowRun,
 };
 use kira_storage::Project;
 use serde::Deserialize;
@@ -211,6 +211,16 @@ pub(super) async fn github_pull_request(
         github.pull_request(number).await
     })
     .await
+}
+
+/// What a pull request asks to fix: its failed checks and its comments.
+#[tauri::command]
+pub(super) async fn github_feedback(
+    state: State<'_, AppState>,
+    target: GitHubTarget,
+    number: u64,
+) -> CommandResult<Feedback> {
+    with_github(&state, target, async |github| github.feedback(number).await).await
 }
 
 /// The newest pull request whose changes are on `branch`, or none.

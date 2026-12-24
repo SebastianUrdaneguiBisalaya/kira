@@ -1133,6 +1133,10 @@ deletions: number,
  */
 checks: Array<Check>, 
 /**
+ * Someone reviewed it, so it may have comments on its lines.
+ */
+reviewed: boolean, 
+/**
  * Not ready for review.
  */
 isDraft: boolean, 
@@ -1328,6 +1332,76 @@ text: string,
  * The beginning was left out because it was too long.
  */
 truncated: boolean, };
+
+export type Feedback = { 
+/**
+ * Checks of the latest commit that did not pass.
+ */
+failures: Array<FailedCheck>, 
+/**
+ * General comments and reviews, oldest first.
+ */
+comments: Array<FeedbackComment>, 
+/**
+ * Conversations on lines that nobody marked as resolved.
+ */
+threads: Array<ReviewThread>, 
+/**
+ * There was more than what fits: the oldest comments were left out.
+ */
+truncated: boolean, };
+
+export type FailedCheck = { 
+/**
+ * Its name.
+ */
+name: string, 
+/**
+ * Where to read more about it.
+ */
+url: string | null, 
+/**
+ * The output of its failed steps. Only GitHub Actions has it, once the
+ * job has finished and until it expires.
+ */
+log: Log | null, };
+
+export type FeedbackComment = { 
+/**
+ * Who wrote it, unless the account was deleted.
+ */
+author: string | null, 
+/**
+ * It was written by an app, not by a person.
+ */
+bot: boolean, 
+/**
+ * Markdown text.
+ */
+body: string, 
+/**
+ * When, in RFC 3339.
+ */
+createdAt: string, };
+
+export type ReviewThread = { 
+/**
+ * The file.
+ */
+path: string, 
+/**
+ * The line, unless the conversation is about the whole file. If the code
+ * changed since, the one it had then.
+ */
+line: number | null, 
+/**
+ * The code changed since.
+ */
+outdated: boolean, 
+/**
+ * What was said, oldest first. Never empty.
+ */
+comments: Array<FeedbackComment>, };
 
 export type Rerun = "all" | "failed";
 

@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 
 import type {
   Contributions,
+  Feedback,
   Filter,
   GitHubTarget,
   Issue,
@@ -89,6 +90,9 @@ export const github = {
     invoke<Page<PullRequest, number>>("github_pull_requests", { target, filter, after, limit }),
   pullRequest: (target: GitHubTarget, number: number) =>
     invoke<PullRequestDetail>("github_pull_request", { target, number }),
+  /** Its failed checks, with their logs, and its comments. */
+  feedback: (target: GitHubTarget, number: number) =>
+    invoke<Feedback>("github_feedback", { target, number }),
   /** The newest pull request whose changes are on `branch`, or `null`. */
   pullRequestOfBranch: (target: GitHubTarget, branch: string) =>
     invoke<PullRequest | null>("github_pull_request_of_branch", { target, branch }),
