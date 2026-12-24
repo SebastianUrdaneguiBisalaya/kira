@@ -63,6 +63,8 @@ make help      # every command
 
 On Windows without `make`, run what each target runs, as written in the [Makefile](https://github.com/SebastianUrdaneguiBisalaya/kira/blob/main/Makefile): for example `bun run dev` for `make dev`.
 
+`make dev` runs as "Kira Dev", with its own data folder: it does not share sessions, worktrees or settings with an installed Kira. A project added to both is still the same Git repository.
+
 ## Workflow
 
 1. Open or pick an [issue](https://github.com/SebastianUrdaneguiBisalaya/kira/issues).
