@@ -547,3 +547,85 @@ async fn does_not_read_a_branch_as_an_option() {
     }
     assert_eq!(read(&fake, "args.txt"), "");
 }
+
+/// A pull request with every kind of feedback. `$*` tells the calls apart.
+const FEEDBACK: &str = r#"
+echo "$@" >> args.txt
+person='"author":{"__typename":"User","login":"ana"},"isMinimized":false'
+case "$*" in
+  "api graphql"*) cat <<JSON
+{"data":{"repository":{"pullRequest":{
+  "commits":{"nodes":[{"commit":{"statusCheckRollup":{"contexts":{"nodes":[
+    {"name":"test","conclusion":"FAILURE","detailsUrl":"https://github.com/o/r/actions/runs/1/job/22"},
+    {"name":"expired","conclusion":"TIMED_OUT","detailsUrl":"https://github.com/o/r/actions/runs/1/job/33"},
+    {"name":"lint","conclusion":"SUCCESS","detailsUrl":"https://github.com/o/r/actions/runs/1/job/44"},
+    {"name":"slow","conclusion":null,"detailsUrl":"https://github.com/o/r/actions/runs/1/job/55"},
+    {"context":"deploy","state":"ERROR","targetUrl":"https://ci.example.com/1"}
+  ]}}}}]},
+  "comments":{"totalCount":3,"nodes":[
+    {$person,"body":"second","createdAt":"2026-12-11T02:00:00Z"},
+    {"author":{"__typename":"Bot","login":"vercel"},"isMinimized":false,"body":"third","createdAt":"2026-12-11T03:00:00Z"},
+    {"author":null,"isMinimized":true,"body":"spam","createdAt":"2026-12-11T04:00:00Z"}
+  ]},
+  "reviews":{"totalCount":2,"nodes":[
+    {$person,"body":"first","createdAt":"2026-12-11T01:00:00Z"},
+    {$person,"body":"","createdAt":"2026-12-11T05:00:00Z"}
+  ]},
+  "reviewThreads":{"totalCount":3,"nodes":[
+    {"isResolved":false,"isOutdated":false,"path":"a.rs","line":4,"originalLine":3,
+     "comments":{"totalCount":1,"nodes":[{$person,"body":"rename it","createdAt":"x"}]}},
+    {"isResolved":false,"isOutdated":true,"path":"b.rs","line":null,"originalLine":9,
+     "comments":{"totalCount":1,"nodes":[{$person,"body":"why?","createdAt":"x"}]}},
+    {"isResolved":true,"isOutdated":false,"path":"c.rs","line":1,"originalLine":1,
+     "comments":{"totalCount":1,"nodes":[{$person,"body":"done","createdAt":"x"}]}}
+  ]}
+}}}}
+JSON
+  ;;
+  *--job=22*) printf 'test\tRun\t2026-12-11T04:45:18.1234567Z assertion failed\n' ;;
+  *) echo 'log not found' >&2; exit 1 ;;
+esac
+"#;
+
+#[tokio::test]
+async fn reads_what_a_pull_request_asks_to_fix() {
+    let fake = Fake::new("feedback", FEEDBACK);
+
+    let feedback = fake.github().await.feedback(7).await.expect("reads");
+
+    let failures: Vec<_> = feedback
+        .failures
+        .iter()
+        .map(|f| (f.name.as_str(), f.log.as_ref().map(|log| log.text.as_str())))
+        .collect();
+    assert_eq!(
+        failures,
+        [
+            ("test", Some("# Run\nassertion failed\n")),
+            ("expired", None),
+            ("deploy", None),
+        ]
+    );
+    let comments: Vec<_> = feedback
+        .comments
+        .iter()
+        .map(|c| (c.body.as_str(), c.bot))
+        .collect();
+    assert_eq!(
+        comments,
+        [("first", false), ("second", false), ("third", true)]
+    );
+    let threads: Vec<_> = feedback
+        .threads
+        .iter()
+        .map(|t| (t.path.as_str(), t.line, t.outdated))
+        .collect();
+    assert_eq!(threads, [("a.rs", Some(4), false), ("b.rs", Some(9), true)]);
+    assert!(!feedback.truncated);
+    let args = read(&fake, "args.txt");
+    assert!(
+        args.contains("-F owner={owner} -F name={repo} -F number=7 -f query="),
+        "{args}"
+    );
+    assert!(!args.contains("--job=44"), "{args}");
+}

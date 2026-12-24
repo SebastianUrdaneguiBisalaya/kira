@@ -214,6 +214,24 @@ impl GitHub {
         })
     }
 
+    /// Output of the steps that failed in one job, easy to read: grouped by
+    /// step, without the times and colors.
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`failed_log`](Self::failed_log).
+    pub(crate) async fn failed_job_log(&self, job: u64) -> Result<Log> {
+        let job = format!("--job={job}");
+        let run = self
+            .command(["run", "view", &job, "--log-failed"])
+            .keep_end(MAX_LOG_BYTES);
+        let output = self.execute(run).await?;
+        Ok(Log {
+            text: readable(&String::from_utf8_lossy(&output.stdout)),
+            truncated: output.truncated,
+        })
+    }
+
     /// Runs a finished run again. Only call this when the user asks.
     ///
     /// # Errors
@@ -242,9 +260,92 @@ impl GitHub {
     }
 }
 
+/// Rewrites the lines of `gh`, `job<tab>step<tab>time text`, as the text under
+/// the name of its step.
+fn readable(log: &str) -> String {
+    let mut text = String::with_capacity(log.len());
+    let mut current = None;
+    for line in log.lines() {
+        let mut parts = line.splitn(3, '\t');
+        let (Some(_), Some(step), Some(content)) = (parts.next(), parts.next(), parts.next())
+        else {
+            // The first line may have lost its beginning.
+            continue;
+        };
+        if current != Some(step) {
+            text.push_str("# ");
+            text.push_str(step);
+            text.push('\n');
+            current = Some(step);
+        }
+        let content = content.trim_start_matches('\u{feff}');
+        let content = match content.split_once(' ') {
+            Some((time, rest)) if is_time(time) => rest,
+            _ if is_time(content) => "",
+            _ => content,
+        };
+        push_plain(&mut text, content);
+        text.push('\n');
+    }
+    text
+}
+
+/// `2026-12-11T04:45:18.1234567Z`.
+fn is_time(word: &str) -> bool {
+    word.len() >= 20 && word.ends_with('Z') && word.as_bytes()[10] == b'T'
+}
+
+/// Appends a line without its terminal colors.
+fn push_plain(text: &mut String, line: &str) {
+    let mut parts = line.split("\u{1b}[");
+    text.extend(parts.next());
+    for part in parts {
+        // A sequence ends with its first letter.
+        let end = part.find(|c: char| ('@'..='~').contains(&c));
+        text.push_str(end.map_or("", |end| &part[end + 1..]));
+    }
+}
+
+/// The last whole lines of a log that fit in `limit` bytes.
+pub(crate) fn end_of(mut log: Log, limit: usize) -> Log {
+    if log.text.len() > limit {
+        let from = log.text.ceil_char_boundary(log.text.len() - limit);
+        let line = log.text[from..].find('\n').map_or(from, |at| from + at + 1);
+        log.text.drain(..line);
+        log.truncated = true;
+    }
+    log
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn makes_a_log_readable() {
+        let log = "cut line\n\
+            test\tRun tests\t\u{feff}2026-12-11T04:45:18.1234567Z \u{1b}[31merror\u{1b}[0m: a\tb\n\
+            test\tRun tests\t2026-12-11T04:45:18.1234567Z\n\
+            test\tLint\tno time here\n";
+
+        assert_eq!(
+            readable(log),
+            "# Run tests\nerror: a\tb\n\n# Lint\nno time here\n"
+        );
+    }
+
+    #[test]
+    fn keeps_the_last_whole_lines_of_a_log() {
+        let log = |text: &str| Log {
+            text: text.to_owned(),
+            truncated: false,
+        };
+
+        let cut = end_of(log("first\nsegundañ\nlast\n"), 8);
+        assert_eq!((cut.text.as_str(), cut.truncated), ("last\n", true));
+        let whole = end_of(log("last\n"), 8);
+        assert_eq!((whole.text.as_str(), whole.truncated), ("last\n", false));
+    }
 
     #[test]
     fn parses_a_run_in_progress() {

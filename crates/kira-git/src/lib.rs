@@ -15,6 +15,7 @@ mod error;
 mod github;
 mod github_account;
 mod github_actions;
+mod github_feedback;
 mod github_news;
 mod github_profile;
 mod github_runs;
@@ -39,6 +40,7 @@ pub use github::{
 };
 pub use github_account::{GitHubAccount, RemoteRepository};
 pub use github_actions::{ItemKind, MergeMethod, NewPullRequest};
+pub use github_feedback::{FailedCheck, Feedback, FeedbackComment, ReviewThread};
 pub use github_news::{FinishedChecks, News, Seen};
 pub use github_profile::{ContributionDay, Contributions, Profile};
 pub use github_runs::{Job, Log, Rerun, RunDetail, RunState, Step, WorkflowRun};
