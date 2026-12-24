@@ -7,7 +7,7 @@
 **A fast, local-first desktop environment for coding with agents.**
 
 ![Beta](https://img.shields.io/badge/status-beta-yellow)
-![Version](https://img.shields.io/badge/version-0.1.5-blue)
+![Version](https://img.shields.io/badge/version-0.1.6-blue)
 ![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey)
 
 [Documentation](https://kira.sebastianurdanegui.com/docs) · [Features](#features) · [Install](#install) · [Stack](#stack) · [Development](#development) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
