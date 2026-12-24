@@ -304,9 +304,13 @@ export const en = {
   "projects.publish.visibility": "Visibility",
   "projects.remove.confirm": "Remove",
   "projects.remove.description":
-    "Kira forgets {name}, its sessions and their history, and stops the ones that are working. The files stay on disk.",
+    "Kira forgets {name}, its sessions and their history, and stops the ones that are working. The worktrees of its sessions are deleted. The project folder, its branches and their commits stay.",
+  "projects.remove.discard": "Remove and discard changes",
   "projects.remove.failed": "The project could not be removed.",
   "projects.remove.title": "Remove project",
+  "projects.remove.unsaved.description":
+    "At least one worktree of {name} has uncommitted changes or commits that are on no branch. Removing the project loses them for good.",
+  "projects.remove.unsaved.title": "Unsaved work in the worktrees",
   "projects.repository.confirm": "Delete repository",
   "projects.repository.description":
     "{name} is deleted on GitHub for good, with its issues and pull requests. This cannot be undone. Your local files stay.",

@@ -37,6 +37,9 @@ pub use settings::{
 };
 pub use usage::ContextUse;
 
+/// SQLite's number for `auto_vacuum = INCREMENTAL`.
+const INCREMENTAL: i64 = 2;
+
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Handle to the database. Cloning it is cheap and shares one connection.
@@ -67,9 +70,11 @@ impl Storage {
 
     fn prepare(mut connection: Connection) -> Result<Self> {
         connection.busy_timeout(BUSY_TIMEOUT)?;
+        // `auto_vacuum` applies to a new file; an older one changes in `reclaim`.
         // WAL survives crashes and lets reads proceed during writes.
         connection.execute_batch(
-            "PRAGMA journal_mode = WAL;
+            "PRAGMA auto_vacuum = INCREMENTAL;
+             PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
              PRAGMA foreign_keys = ON;",
         )?;
@@ -93,10 +98,108 @@ impl Storage {
     }
 }
 
+/// Returns the space of deleted rows to the disk. The rows are already gone, so a failure, such
+/// as a full disk, only leaves the file as large as it was.
+fn reclaim(connection: &Connection) {
+    if let Err(error) = try_reclaim(connection) {
+        eprintln!("could not shrink the database: {error}");
+    }
+}
+
+fn try_reclaim(connection: &Connection) -> rusqlite::Result<()> {
+    let mode: i64 = connection.query_row("PRAGMA auto_vacuum", [], |row| row.get(0))?;
+    if mode == INCREMENTAL {
+        // Each step frees one page.
+        let mut statement = connection.prepare("PRAGMA incremental_vacuum")?;
+        let mut rows = statement.query([])?;
+        while rows.next()?.is_some() {}
+    } else {
+        // A file from before this setting is rewritten once to adopt it.
+        connection.execute_batch("PRAGMA auto_vacuum = INCREMENTAL; VACUUM;")?;
+    }
+    // The file shrinks when the log is written back to it.
+    connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+}
+
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T> + Send + 'static,
 ) -> Result<T> {
     tokio::task::spawn_blocking(work)
         .await
         .map_err(|_| Error::Interrupted)?
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{env, fs};
+
+    use kira_core::{Message, ModelId, PermissionMode, ProviderId, Role};
+
+    use super::*;
+
+    /// Fills a project with history and removes it. Returns the file size before and after.
+    async fn sizes_around_removal(path: &Path) -> (u64, u64) {
+        let storage = Storage::open(path).await.expect("opens");
+        let project = storage
+            .add_project("p".into(), "/p".into())
+            .await
+            .expect("project");
+        let session = storage
+            .create_session(NewSession {
+                project_id: project.id.clone(),
+                title: "t".into(),
+                provider: ProviderId::new("test"),
+                model: ModelId::new("m"),
+                permission_mode: PermissionMode::Ask,
+                effort: None,
+                working_dir: "/p".into(),
+                branch: None,
+            })
+            .await
+            .expect("session");
+        for _ in 0..50 {
+            let message = Message {
+                role: Role::User,
+                text: "x".repeat(20_000),
+            };
+            storage
+                .append_message(session.id.clone(), message)
+                .await
+                .expect("message");
+        }
+        let size = || fs::metadata(path).expect("file").len();
+        storage
+            .run(|connection| {
+                Ok(connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?)
+            })
+            .await
+            .expect("checkpoint");
+        let before = size();
+        storage.remove_project(project.id).await.expect("removes");
+        let after = size();
+        assert!(storage.projects().await.expect("still works").is_empty());
+        (before, after)
+    }
+
+    #[tokio::test]
+    async fn removing_a_project_shrinks_the_file() {
+        let root = env::temp_dir().join(format!("kira-reclaim-{}", std::process::id()));
+        fs::create_dir_all(&root).expect("folder");
+        let old = root.join("old.db");
+        // A file from before the setting keeps its mode until something is deleted.
+        Connection::open(&old)
+            .expect("opens")
+            .execute_batch("PRAGMA auto_vacuum = NONE; CREATE TABLE made_before (id INTEGER);")
+            .expect("creates");
+
+        let fresh = sizes_around_removal(&root.join("new.db")).await;
+        let converted = sizes_around_removal(&old).await;
+        let again = sizes_around_removal(&old).await;
+        let _ = fs::remove_dir_all(&root);
+
+        for (before, after) in [fresh, converted, again] {
+            assert!(before > 1_000_000, "{before}");
+            assert!(after < before / 2, "{before} -> {after}");
+        }
+    }
 }

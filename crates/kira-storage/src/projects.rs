@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Row, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, Result, Storage};
+use crate::{Error, Result, Storage, reclaim};
 
 /// Identifier of a project.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
@@ -88,7 +88,10 @@ impl Storage {
         self.run(move |connection| {
             match connection.execute("DELETE FROM projects WHERE id = ?1", [id.0])? {
                 0 => Err(Error::NotFound),
-                _ => Ok(()),
+                _ => {
+                    reclaim(connection);
+                    Ok(())
+                }
             }
         })
         .await

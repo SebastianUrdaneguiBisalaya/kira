@@ -7,6 +7,7 @@
 
 mod branch;
 mod error;
+mod project;
 mod restore;
 mod slot;
 mod update;
@@ -507,7 +508,9 @@ async fn own_worktree(project: &Path, working_dir: &Path) -> Result<Option<(Repo
     }
     let repository = match Repository::open(&project_dir).await {
         Ok(repository) => repository,
-        Err(kira_git::Error::NotARepository(_)) => return Ok(None),
+        Err(kira_git::Error::NotARepository(_) | kira_git::Error::NotInstalled(_)) => {
+            return Ok(None);
+        }
         Err(error) => return Err(error.into()),
     };
     let found = repository

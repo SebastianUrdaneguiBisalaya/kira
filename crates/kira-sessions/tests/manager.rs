@@ -1153,3 +1153,100 @@ async fn deleting_a_session_whose_folder_is_gone_still_works() {
 
     assert!(app.storage.session(id).await.is_err());
 }
+
+fn snapshots(dir: &std::path::Path) -> String {
+    let output = std::process::Command::new("git")
+        .args(["for-each-ref", "refs/kira/"])
+        .current_dir(dir)
+        .output()
+        .expect("git runs");
+    String::from_utf8(output.stdout).expect("text")
+}
+
+#[tokio::test]
+async fn removing_a_project_removes_its_worktrees_and_snapshots() {
+    let app = App::new().await;
+    let project = Project::new(&app).await;
+    let (id, path) = project.worktree_session(&app).await;
+    let main = project.session(&app, project.folder()).await;
+    std::fs::write(project.folder().join("unsaved.txt"), "work").expect("writes");
+    for session in [&id, &main] {
+        app.manager
+            .send(session, Prompt::from("hi"))
+            .await
+            .expect("sends");
+    }
+    assert!(!snapshots(&project.folder()).is_empty());
+
+    app.manager
+        .remove_project(&project.id, Removal::Safe)
+        .await
+        .expect("removes");
+
+    assert!(!path.exists());
+    assert_eq!(snapshots(&project.folder()), "");
+    assert!(app.driver.agent(0).is_stopped() && app.driver.agent(1).is_stopped());
+    let left = app.storage.projects().await.expect("lists");
+    assert!(left.iter().all(|left| left.id != project.id));
+    assert!(app.storage.session(id).await.is_err());
+    // The project folder, its unsaved work and the branch stay.
+    assert!(project.folder().join("unsaved.txt").exists());
+    let repository = Repository::open(&project.folder()).await.expect("opens");
+    assert_eq!(repository.branches().await.expect("branches").len(), 2);
+}
+
+#[tokio::test]
+async fn a_project_with_unsaved_worktrees_is_removed_only_after_confirming() {
+    let app = App::new().await;
+    let project = Project::new(&app).await;
+    let (id, dirty) = project.worktree_session(&app).await;
+    let clean = project.base.join("clean");
+    Repository::open(&project.folder())
+        .await
+        .expect("opens")
+        .add_worktree(&clean, "clean")
+        .await
+        .expect("worktree");
+    project.session(&app, clean.clone()).await;
+    app.manager
+        .send(&id, Prompt::from("hi"))
+        .await
+        .expect("sends");
+    std::fs::write(dirty.join("unsaved.txt"), "work").expect("writes");
+
+    let refused = app.manager.remove_project(&project.id, Removal::Safe).await;
+
+    assert!(matches!(
+        refused,
+        Err(Error::Git(kira_git::Error::UncommittedChanges))
+    ));
+    // Not even the clean worktree is gone, and the agent goes on.
+    assert!(clean.exists() && dirty.join("unsaved.txt").exists());
+    assert!(!app.driver.agent(0).is_stopped());
+    assert!(app.storage.session(id).await.is_ok());
+
+    app.manager
+        .remove_project(&project.id, Removal::DiscardChanges)
+        .await
+        .expect("removes");
+    assert!(!clean.exists() && !dirty.exists());
+    let left = app.storage.projects().await.expect("lists");
+    assert!(left.iter().all(|left| left.id != project.id));
+}
+
+#[tokio::test]
+async fn a_project_whose_folder_is_gone_can_be_removed() {
+    let app = App::new().await;
+    let project = Project::new(&app).await;
+    let (id, path) = project.worktree_session(&app).await;
+    std::fs::remove_dir_all(project.folder()).expect("deletes");
+
+    app.manager
+        .remove_project(&project.id, Removal::Safe)
+        .await
+        .expect("removes");
+
+    // Nobody can tell what it holds, so it stays.
+    assert!(path.exists());
+    assert!(app.storage.session(id).await.is_err());
+}

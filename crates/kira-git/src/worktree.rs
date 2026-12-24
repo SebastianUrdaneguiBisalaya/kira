@@ -73,24 +73,9 @@ impl Repository {
     /// [`Error::UnreferencedCommits`] if work would be lost. Always fails for
     /// the main folder or a folder that is not a worktree.
     pub async fn remove_worktree(&self, path: &Path, removal: Removal) -> Result<()> {
-        let unknown = || Error::UnknownWorktree(path.to_path_buf());
-        let wanted = path.canonicalize().map_err(|_| unknown())?;
-        let worktree = self
-            .worktrees()
-            .await?
-            .into_iter()
-            .find(|tree| tree.path.canonicalize().is_ok_and(|found| found == wanted))
-            .filter(|tree| !tree.main)
-            .ok_or_else(unknown)?;
-
+        let worktree = self.linked_worktree(path).await?;
         if removal == Removal::Safe {
-            let tree = Repository::open(&worktree.path).await?;
-            if !tree.status().await?.changes.is_empty() {
-                return Err(Error::UncommittedChanges);
-            }
-            if worktree.branch.is_none() && !tree.head_is_referenced().await? {
-                return Err(Error::UnreferencedCommits);
-            }
+            loses_nothing(&worktree).await?;
         }
 
         let mut args: Vec<&OsStr> = vec!["worktree".as_ref(), "remove".as_ref()];
@@ -102,11 +87,45 @@ impl Repository {
         Ok(())
     }
 
+    /// Checks that removing a worktree loses no work, without removing it.
+    ///
+    /// # Errors
+    ///
+    /// The ones [`remove_worktree`](Self::remove_worktree) gives with
+    /// [`Removal::Safe`].
+    pub async fn check_worktree_removal(&self, path: &Path) -> Result<()> {
+        loses_nothing(&self.linked_worktree(path).await?).await
+    }
+
+    /// The worktree at `path`, which is not the main folder.
+    async fn linked_worktree(&self, path: &Path) -> Result<Worktree> {
+        let unknown = || Error::UnknownWorktree(path.to_path_buf());
+        let wanted = path.canonicalize().map_err(|_| unknown())?;
+        self.worktrees()
+            .await?
+            .into_iter()
+            .find(|tree| tree.path.canonicalize().is_ok_and(|found| found == wanted))
+            .filter(|tree| !tree.main)
+            .ok_or_else(unknown)
+    }
+
     /// Some branch or tag contains the checked out commit.
     async fn head_is_referenced(&self) -> Result<bool> {
         let args = ["for-each-ref", "--count=1", "--contains=HEAD"];
         Ok(!Run::git(&self.root, args).run().await?.stdout.is_empty())
     }
+}
+
+/// Fails if the worktree holds changes or commits that exist nowhere else.
+async fn loses_nothing(worktree: &Worktree) -> Result<()> {
+    let tree = Repository::open(&worktree.path).await?;
+    if !tree.status().await?.changes.is_empty() {
+        return Err(Error::UncommittedChanges);
+    }
+    if worktree.branch.is_none() && !tree.head_is_referenced().await? {
+        return Err(Error::UnreferencedCommits);
+    }
+    Ok(())
 }
 
 /// Parses `worktree list --porcelain -z`: attributes end with NUL and an

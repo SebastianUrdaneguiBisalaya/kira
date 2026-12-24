@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-import type { Project, ProjectId } from "./bindings";
+import type { Project, ProjectId, Removal } from "./bindings";
 
 /** The folders the user works in. */
 export const projects = {
@@ -11,6 +11,6 @@ export const projects = {
   /** Creates a folder inside `parent`. */
   create: (parent: string, name: string, initGit: boolean) =>
     invoke<Project>("create_project", { parent, name, initGit }),
-  /** Forgets the project and its history. Files are not touched. */
-  remove: (id: ProjectId) => invoke<void>("remove_project", { id }),
+  /** Forgets the project, its history and its sessions' worktrees. Its folder is not touched. */
+  remove: (id: ProjectId, removal: Removal) => invoke<void>("remove_project", { id, removal }),
 };

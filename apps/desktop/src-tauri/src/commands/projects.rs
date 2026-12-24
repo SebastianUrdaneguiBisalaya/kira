@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use kira_git::{Repository, create_project_folder};
-use kira_storage::{Project, ProjectId, SessionFilter};
+use kira_git::{Removal, Repository, create_project_folder};
+use kira_storage::{Project, ProjectId};
 use tauri::State;
 
 use crate::{
@@ -67,21 +67,13 @@ pub(super) async fn create_project(
     add(&state, path).await
 }
 
-/// Forgets a project and its history. Files on disk are not touched.
+/// Forgets a project, its history and the worktrees of its sessions. The project folder is not
+/// touched. `Removal::DiscardChanges` must only be sent after the user confirmed it.
 #[tauri::command]
-pub(super) async fn remove_project(state: State<'_, AppState>, id: ProjectId) -> CommandResult<()> {
-    // Its agents must not outlive their history.
-    let mut filter = SessionFilter {
-        project_id: Some(id.clone()),
-        ..SessionFilter::default()
-    };
-    loop {
-        let page = state.storage.sessions(filter.clone()).await?;
-        for session in page.items {
-            state.sessions.stop(&session.id).await?;
-        }
-        let Some(next) = page.next else { break };
-        filter.after = Some(next);
-    }
-    Ok(state.storage.remove_project(id).await?)
+pub(super) async fn remove_project(
+    state: State<'_, AppState>,
+    id: ProjectId,
+    removal: Removal,
+) -> CommandResult<()> {
+    Ok(state.sessions.remove_project(&id, removal).await?)
 }
