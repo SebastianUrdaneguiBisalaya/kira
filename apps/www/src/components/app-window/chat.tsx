@@ -20,25 +20,29 @@ import {
 } from "@kira/ui/components/trace";
 
 import { Composer } from "./composer";
+import { GuestChat } from "./guest-chat";
+import { DiffDialog } from "./review";
 import { project, session } from "./sample-data";
 import { StateDot } from "./state-dot";
+import type { Scene } from "./window-frame";
 
 const tools = [
   { name: "Read", summary: "src/checkout/total.ts" },
   { name: "Edit", summary: "src/checkout/coupon.ts" },
 ];
 
-/** The conversation of the open session, with a permission waiting for an answer. */
-export function Chat() {
+/** The conversation of the open session, and what `scene` puts in it or over it. */
+export function Chat({ scene }: { scene: Scene }) {
+  const working = scene === "working";
   return (
-    <div className="flex min-w-0 flex-1 flex-col">
+    <div className="relative flex min-w-0 flex-1 flex-col">
       <div
         data-part="header"
         className="flex h-9 shrink-0 items-center gap-3 overflow-hidden px-4 text-xs whitespace-nowrap text-muted-foreground"
       >
         <span className="flex items-center gap-1.5">
-          <StateDot state={session.state} />
-          Working
+          <StateDot state={working ? session.state : "done"} />
+          {working ? "Working" : "Done"}
         </span>
         <span className="flex items-center gap-1.5">
           <FolderIcon className="size-3.5" />
@@ -88,41 +92,48 @@ export function Chat() {
               </TraceLine>
             ))}
           </Trace>
-          <Message>
-            <MessageContent>
-              <Bubble variant="ghost">
-                <BubbleContent>
-                  Coupons are applied to the total, and expired codes are rejected. I will run the
-                  tests to check it.
-                </BubbleContent>
-              </Bubble>
-            </MessageContent>
-          </Message>
-          <div
-            data-part="approval"
-            className="flex flex-col gap-2 rounded-xl border bg-card p-3 text-card-foreground"
-          >
-            <div className="flex items-center gap-2 font-medium">
-              <ShieldQuestionIcon className="size-4 shrink-0 text-warning" />
-              Do you want to allow this action?
-            </div>
-            <p className="break-words">
-              <span className="font-medium">Bash</span>
-              <span className="text-muted-foreground"> bun test checkout</span>
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm">Allow</Button>
-              <Button size="sm" variant="secondary">
-                Always allow
-              </Button>
-              <Button size="sm" variant="ghost">
-                Deny
-              </Button>
-            </div>
-          </div>
+          {scene === "guest" ? (
+            <GuestChat />
+          ) : (
+            <>
+              <Message>
+                <MessageContent>
+                  <Bubble variant="ghost">
+                    <BubbleContent>
+                      Coupons are applied to the total, and expired codes are rejected. I will run
+                      the tests to check it.
+                    </BubbleContent>
+                  </Bubble>
+                </MessageContent>
+              </Message>
+              <div
+                data-part="approval"
+                className="flex flex-col gap-2 rounded-xl border bg-card p-3 text-card-foreground"
+              >
+                <div className="flex items-center gap-2 font-medium">
+                  <ShieldQuestionIcon className="size-4 shrink-0 text-warning" />
+                  Do you want to allow this action?
+                </div>
+                <p className="break-words">
+                  <span className="font-medium">Bash</span>
+                  <span className="text-muted-foreground"> bun test checkout</span>
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button size="sm">Allow</Button>
+                  <Button size="sm" variant="secondary">
+                    Always allow
+                  </Button>
+                  <Button size="sm" variant="ghost">
+                    Deny
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </div>
-      <Composer />
+      <Composer working={working} />
+      {scene === "comments" && <DiffDialog />}
     </div>
   );
 }

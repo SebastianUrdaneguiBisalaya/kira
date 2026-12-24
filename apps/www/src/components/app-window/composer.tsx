@@ -19,23 +19,25 @@ import { Progress } from "@kira/ui/components/progress";
 
 import { subagents } from "./sample-data";
 
-/** The running subagents, the usage of the session and the message box. */
-export function Composer() {
+/** The running subagents while it is `working`, the usage of the session and the message box. */
+export function Composer({ working }: { working: boolean }) {
   return (
     <div data-part="composer" className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
-      <ul data-part="subagent-bar" className="flex flex-col gap-1">
-        {subagents.map((subagent) => (
-          <li key={subagent.name} className="flex items-center gap-2 text-muted-foreground">
-            <BotIcon className="size-3.5 shrink-0" />
-            <span className="min-w-0 shimmer truncate motion-reduce:shimmer-none">
-              {subagent.name}
-            </span>
-            <Button variant="ghost" size="icon-xs" aria-label={`Stop ${subagent.name}`}>
-              <SquareIcon />
-            </Button>
-          </li>
-        ))}
-      </ul>
+      {working && (
+        <ul data-part="subagent-bar" className="flex flex-col gap-1">
+          {subagents.map((subagent) => (
+            <li key={subagent.name} className="flex items-center gap-2 text-muted-foreground">
+              <BotIcon className="size-3.5 shrink-0" />
+              <span className="min-w-0 shimmer truncate motion-reduce:shimmer-none">
+                {subagent.name}
+              </span>
+              <Button variant="ghost" size="icon-xs" aria-label={`Stop ${subagent.name}`}>
+                <SquareIcon />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="mb-1.5 flex justify-end">
         <div
           data-part="usage"
@@ -73,14 +75,16 @@ export function Composer() {
               Opus · Ask
               <ChevronDownIcon className="size-3" />
             </Button>
-            <InputGroupButton
-              size="icon-sm"
-              variant="secondary"
-              aria-label="Stop"
-              className="size-7 rounded-full"
-            >
-              <SquareIcon />
-            </InputGroupButton>
+            {working && (
+              <InputGroupButton
+                size="icon-sm"
+                variant="secondary"
+                aria-label="Stop"
+                className="size-7 rounded-full"
+              >
+                <SquareIcon />
+              </InputGroupButton>
+            )}
             <InputGroupButton
               size="icon-sm"
               variant="default"

@@ -47,7 +47,7 @@ export function FeaturePane({ pane, reversed }: { pane: Pane; reversed: boolean 
         )}
       >
         <div className="absolute inset-0">
-          <AppSpotlight parts={pane.parts} label={pane.label} focused={seen} />
+          <AppSpotlight scene={pane.scene} parts={pane.parts} label={pane.label} focused={seen} />
         </div>
       </div>
     </article>

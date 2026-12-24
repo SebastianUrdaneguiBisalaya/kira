@@ -14,7 +14,9 @@ import { Button } from "@kira/ui/components/button";
 import { Checkbox } from "@kira/ui/components/checkbox";
 import { Textarea } from "@kira/ui/components/textarea";
 
+import { AgentReview, ReviewBar } from "./review";
 import { changes, session, subagents } from "./sample-data";
+import type { Scene } from "./window-frame";
 
 function Section({ part, title, children }: { part: string; title: string; children: ReactNode }) {
   return (
@@ -25,8 +27,8 @@ function Section({ part, title, children }: { part: string; title: string; child
   );
 }
 
-/** The floating panel: where the session works, its subagents and what it changed. */
-export function Panel() {
+/** The floating panel: where the session works, its subagents, what it changed and its review. */
+export function Panel({ scene }: { scene: Scene }) {
   return (
     <aside
       data-part="panel"
@@ -47,20 +49,22 @@ export function Panel() {
           Open in editor
         </Button>
       </Section>
-      <Section part="subagents" title="Subagents">
-        <ul className="flex flex-col gap-1.5">
-          {subagents.map((subagent) => (
-            <li key={subagent.name} className="flex items-center gap-2 text-xs">
-              <BotIcon className="size-3.5 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">{subagent.name}</span>
-              <span className="text-muted-foreground tabular-nums">{subagent.elapsed}</span>
-              <Button variant="ghost" size="icon-xs" aria-label={`Stop ${subagent.name}`}>
-                <SquareIcon />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      </Section>
+      {scene === "working" && (
+        <Section part="subagents" title="Subagents">
+          <ul className="flex flex-col gap-1.5">
+            {subagents.map((subagent) => (
+              <li key={subagent.name} className="flex items-center gap-2 text-xs">
+                <BotIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">{subagent.name}</span>
+                <span className="text-muted-foreground tabular-nums">{subagent.elapsed}</span>
+                <Button variant="ghost" size="icon-xs" aria-label={`Stop ${subagent.name}`}>
+                  <SquareIcon />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
       <div data-part="git">
         <Section part="changes" title="Changes">
           <ul className="flex flex-col gap-1">
@@ -76,6 +80,12 @@ export function Panel() {
               </li>
             ))}
           </ul>
+          {scene === "guest" && (
+            <div data-part="agent-review" className="flex flex-col gap-2">
+              <AgentReview />
+              <ReviewBar ready={2} undecided={1} />
+            </div>
+          )}
           <Textarea
             readOnly
             rows={2}

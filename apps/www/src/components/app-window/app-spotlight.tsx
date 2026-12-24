@@ -8,6 +8,7 @@ import { cn } from "@kira/ui/lib/utils";
 import { cropWindow, edgeFade, placeWindow, ringAround } from "./camera";
 import { useSpotlight } from "./use-spotlight";
 import { WindowFrame } from "./window-frame";
+import type { Scene } from "./window-frame";
 
 /** How far the ring stands from the part it surrounds. */
 const margin = 4;
@@ -18,10 +19,12 @@ const margin = 4;
  * `focused`. On a wide screen its sides melt into the background.
  */
 export function AppSpotlight({
+  scene,
   parts,
   label,
   focused,
 }: {
+  scene?: Scene;
   parts: readonly string[];
   label: string;
   focused: boolean;
@@ -29,7 +32,7 @@ export function AppSpotlight({
   const stage = useRef<HTMLElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const mask = useId();
-  const { area, variant, size, holes } = useSpotlight(stage, frame, parts);
+  const { area, variant, size, holes } = useSpotlight(stage, frame, parts, scene);
   const offset = useMemo(
     () => area && holes.length > 0 && placeWindow(area, size, holes, appScale),
     [area, size, holes],
@@ -61,6 +64,7 @@ export function AppSpotlight({
         >
           <WindowFrame
             variant={variant}
+            scene={scene}
             frameRef={frame}
             style={{
               width: size.width,

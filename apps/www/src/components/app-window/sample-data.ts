@@ -36,3 +36,44 @@ export const limits = [
   { window: "5h", percent: 42 },
   { window: "7d", percent: 18 },
 ];
+
+/** Part of the change to `total.ts`, numbered as in the file it leaves, or as before if removed. */
+export const diff: {
+  path: string;
+  lines: { kind: " " | "+" | "-"; number: number; code: string }[];
+} = {
+  path: "src/checkout/total.ts",
+  lines: [
+    { kind: " ", number: 8, code: "export function total(cart: Cart, code?: string) {" },
+    { kind: "-", number: 9, code: "  return subtotal(cart) + shipping(cart);" },
+    { kind: "+", number: 9, code: "  const coupon = code ? findCoupon(code) : null;" },
+    { kind: "+", number: 10, code: "  const discount = coupon?.amount ?? 0;" },
+    { kind: "+", number: 11, code: "  return subtotal(cart) - discount + shipping(cart);" },
+    { kind: " ", number: 12, code: "}" },
+    { kind: " ", number: 13, code: "" },
+    { kind: " ", number: 14, code: "export function summary(cart: Cart, code?: string) {" },
+    { kind: "-", number: 13, code: "  const amount = total(cart);" },
+    { kind: "-", number: 14, code: "  return { amount };" },
+    { kind: "+", number: 15, code: "  const coupon = code ? findCoupon(code) : null;" },
+    { kind: "+", number: 16, code: "  const amount = total(cart, code);" },
+    { kind: "+", number: 17, code: "  return {" },
+    { kind: "+", number: 18, code: "    amount," },
+    { kind: "+", number: 19, code: "    coupon: coupon?.code," },
+    { kind: "+", number: 20, code: "  };" },
+    { kind: " ", number: 21, code: "}" },
+  ],
+};
+
+/** The comments on `diff`, each under an added line: the user's and one that Codex left. */
+export const comments = [
+  {
+    line: 11,
+    author: null,
+    body: "A coupon larger than the cart makes this negative. Never go below zero.",
+  },
+  {
+    line: 16,
+    author: "Codex",
+    body: "The coupon is looked up twice, here and in total(). Pass it instead of its code.",
+  },
+];
