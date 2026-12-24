@@ -9,6 +9,7 @@ import { useText } from "../preferences/store";
 import { useLive } from "../sessions/live";
 import { CommitForm } from "./commit-form";
 import { useDiff } from "./diff-store";
+import { ReviewAgents } from "./review-agents";
 import { ReviewBar } from "./review-bar";
 import { useReview } from "./review-store";
 import { PanelSection } from "./section";
@@ -131,6 +132,7 @@ export function ChangesSection() {
         </>
       )}
       {truncated && <p className="text-xs text-warning">{t("panel.changes.truncated")}</p>}
+      {changes.length > 0 && <ReviewAgents session={session} />}
       <ReviewBar session={session.id} />
       {changes.length > 0 && (
         <CommitForm dir={session.workingDir} selection={selection} count={included.length} />

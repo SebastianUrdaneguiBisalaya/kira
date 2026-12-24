@@ -11,6 +11,7 @@ mod guest;
 mod leftover;
 mod project;
 mod restore;
+mod review;
 mod slot;
 mod update;
 
@@ -32,10 +33,11 @@ use tokio::{sync::broadcast, task::JoinSet};
 
 pub use error::{Error, Result};
 pub use leftover::{LeftoverState, LeftoverWorktree};
+pub use review::{Finding, Review};
 pub use update::{Change, GuestUpdate, RunningGuest, RunningSubagent, SessionUpdate, Workspace};
 
 use crate::{
-    guest::Guest,
+    guest::{Guest, Task},
     slot::{Connection, MAX_QUEUED, Slot},
 };
 
@@ -63,8 +65,8 @@ struct Shared {
 #[derive(Default)]
 struct Registry {
     slots: HashMap<SessionId, Arc<Slot>>,
-    /// Guests answering now, at most one per session.
-    guests: HashMap<SessionId, Arc<Guest>>,
+    /// Guests working now, at most one per session and task.
+    guests: HashMap<(SessionId, Task), Arc<Guest>>,
     folders: HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>,
     shutting_down: bool,
 }
@@ -338,7 +340,7 @@ impl SessionManager {
     /// confirmed it.
     pub async fn delete(&self, id: &SessionId, removal: Removal) -> Result<()> {
         let record = self.shared.storage.session(id.clone()).await?;
-        self.stop_guest(id).await;
+        self.stop_guests(id).await;
         self.stop(id).await?;
         let project = self.shared.storage.projects().await?;
         let project = project
@@ -373,7 +375,7 @@ impl SessionManager {
         let working = registry.slots.values().filter(|slot| slot.is_active());
         let active: HashSet<_> = working
             .map(|slot| &slot.id)
-            .chain(registry.guests.keys())
+            .chain(registry.guests.keys().map(|(id, _)| id))
             .collect();
         active.len()
     }

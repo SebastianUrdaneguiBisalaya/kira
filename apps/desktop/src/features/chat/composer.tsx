@@ -41,12 +41,13 @@ import {
 
 import { useLayout } from "../../layouts/store";
 import { useEnabledProviders, useProviders } from "../agents/store";
+import { useGuests } from "../agents/use-guests";
 import { useDictation } from "../dictation/use-dictation";
 import { usePreferences, useText } from "../preferences/store";
 import { useProjects } from "../projects/store";
 import { useNewSessionProject, useOpenSession, useStartNew } from "../sessions/navigation";
 import { useSidebar } from "../sidebar/store";
-import { AgentName, useAgentName } from "./agent-name";
+import { AgentName } from "./agent-name";
 import { ModelMenu } from "./model-menu";
 import { askGuest, sendMessage, stopSession } from "./send";
 import { SessionUsage } from "./session-usage";
@@ -149,27 +150,10 @@ export function Composer({ session }: { session: SessionId | null }) {
   // Other agents that can answer a message of this session: one at a time, and only reading.
   const own = record?.provider ?? null;
   const answering = chat?.guest ?? null;
-  const guests = useMemo(
-    () =>
-      own === null || answering !== null
-        ? []
-        : (enabledProviders?.providers ?? [])
-            .filter(
-              (item) =>
-                item.id !== own &&
-                item.models.length > 0 &&
-                item.capabilities.permission_modes.includes("plan"),
-            )
-            .map(({ id }) => ({ id, name: enabledProviders?.names[id] ?? id })),
-    [own, answering, enabledProviders],
-  );
-  const guest = guests.find((item) => item.id === guestPick)?.id ?? null;
-  const guestName = useAgentName(guest);
-  const acceptsImages =
-    (guest
-      ? enabledProviders?.providers.find((item) => item.id === guest)?.capabilities
-      : capabilities
-    )?.images ?? false;
+  const available = useGuests(own);
+  const guests = useMemo(() => (answering === null ? available : []), [answering, available]);
+  const guest = guests.find((item) => item.id === guestPick) ?? null;
+  const acceptsImages = (guest ?? capabilities)?.images ?? false;
 
   // Suggestions for the word at the caret.
   const token = tokenAt(text, caret);
@@ -227,12 +211,6 @@ export function Composer({ session }: { session: SessionId | null }) {
     }
     const message = text.trim();
     const sent = attachments.map((item) => item.id);
-    const guestChoice = guest
-      ? defaultChoice(
-          saved,
-          (enabledProviders?.providers ?? []).filter((item) => item.id === guest),
-        )
-      : null;
     const target = project
       ? {
           project,
@@ -254,8 +232,8 @@ export function Composer({ session }: { session: SessionId | null }) {
     setAttachments([]);
     setGuestPick(null);
     const delivered =
-      session && guestChoice
-        ? askGuest(session, guestChoice, message, sent)
+      session && guest
+        ? askGuest(session, guest.choice, message, sent)
         : sendMessage(session, message, sent, session ? null : target, openSession);
     delivered.then(
       () => setSending(false),
@@ -263,7 +241,7 @@ export function Composer({ session }: { session: SessionId | null }) {
         console.error(error);
         giveBack(message);
         setAttachments((others) => [...attachments, ...others]);
-        setGuestPick(guest);
+        setGuestPick(guest?.id ?? null);
         setFailed(true);
         setSending(false);
       },
@@ -435,11 +413,11 @@ export function Composer({ session }: { session: SessionId | null }) {
           {guest && (
             <InputGroupAddon align="block-start">
               <Badge variant="secondary" className="h-6 pr-0.5">
-                <AgentName agent={guest} />
+                <AgentName agent={guest.id} />
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  aria-label={t("chat.guest.remove", { name: guestName })}
+                  aria-label={t("chat.guest.remove", { name: guest.name })}
                   className="size-4 rounded-full"
                   onClick={() => {
                     setGuestPick(null);
