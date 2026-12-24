@@ -808,6 +808,38 @@ agent: ProviderId,
  */
 text: string, };
 
+export type Finding = { 
+/**
+ * Path of the file, as the reviewer wrote it.
+ */
+path: string, 
+/**
+ * First line.
+ */
+line: number, 
+/**
+ * Last line; never before the first.
+ */
+endLine: number, 
+/**
+ * The lines are removed ones, numbered as in the old file.
+ */
+removed: boolean, 
+/**
+ * What is wrong.
+ */
+comment: string, };
+
+export type Review = { 
+/**
+ * The problems, as the reviewer ordered them.
+ */
+findings: Array<Finding>, 
+/**
+ * The changes were too long, so the reviewer was not given all of them.
+ */
+partial: boolean, };
+
 export type Workspace = "projectFolder" | "newWorktree";
 
 export type LeftoverWorktree = { 

@@ -83,6 +83,8 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         sessions::ask_guest,
         sessions::stop_guest,
         sessions::running_guest,
+        sessions::review_changes,
+        sessions::stop_review,
         sessions::restore_points,
         sessions::restore_session,
         sessions::stop_session,

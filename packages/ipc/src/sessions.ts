@@ -20,6 +20,7 @@ import type {
   ProviderId,
   ProviderInfo,
   RestorePoint,
+  Review,
   RunningGuest,
   RunningSubagent,
   SessionCursor,
@@ -114,6 +115,13 @@ export const sessions = {
   stopGuest: (id: SessionId) => invoke<void>("stop_guest", { id }),
   /** The guest agent answering now, if any. */
   guest: (id: SessionId) => invoke<RunningGuest | null>("running_guest", { id }),
+  /**
+   * Asks another agent to review the uncommitted changes, only reading. Resolves with what it found,
+   * or `null` if it was stopped.
+   */
+  review: (id: SessionId, { provider, model }: { provider: ProviderId; model: ModelId }) =>
+    invoke<Review | null>("review_changes", { id, agent: provider, model }),
+  stopReview: (id: SessionId) => invoke<void>("stop_review", { id }),
   /** Where the session can go back to, newest first. `null` without git: no undo. */
   restorePoints: (id: SessionId) => invoke<RestorePoint[] | null>("restore_points", { id }),
   /** Replaces the session's files. Ask the user to confirm first. */

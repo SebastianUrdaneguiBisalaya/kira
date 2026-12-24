@@ -11,6 +11,12 @@ The panel on the right (`⌘⌥B`) shows the session's folder, its branch, its s
 
 Click a line number to comment on that line, or drag over several. You can also select the code and press **Comment**. Comments wait, across files, until you press **Send to the agent**: they go together in one message with their file, lines and code. Comments you have not sent are lost when you quit Kira.
 
+### Review with another agent
+
+With another agent installed, **Review with Codex** (or Claude Code, in a Codex session) asks it to look for problems in the uncommitted changes. It only reads, and you can stop it.
+
+What it finds appears as comments on the lines of the diff. Nothing is sent on its own: check the ones you want, edit or discard them, and press **Send to the agent**. Very long diffs are not given whole, and Kira says so.
+
 ## Commit
 
 Select the files, write a message and press **Commit**. Your git hooks run as usual.

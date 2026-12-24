@@ -8,7 +8,7 @@ use kira_core::{
     SlashCommand, SubagentId, Usage,
 };
 use kira_git::{Removal, Repository};
-use kira_sessions::{RunningGuest, RunningSubagent, Workspace};
+use kira_sessions::{Review, RunningGuest, RunningSubagent, Workspace};
 use kira_storage::{
     ContextUse, MessageMatch, NewSession, ProjectId, ProjectSessions, ProviderLimits, RestorePoint,
     SessionChoice, SessionCursor, SessionFilter, SessionRecord, StoredMessage, TurnExtensions,
@@ -506,6 +506,25 @@ pub(super) async fn running_guest(
     id: SessionId,
 ) -> CommandResult<Option<RunningGuest>> {
     Ok(state.sessions.guest(&id))
+}
+
+/// Asks another agent to review the uncommitted changes, only reading. Resolves with what it found,
+/// or `None` if it was stopped.
+#[tauri::command]
+pub(super) async fn review_changes(
+    state: State<'_, AppState>,
+    id: SessionId,
+    agent: ProviderId,
+    model: ModelId,
+) -> CommandResult<Option<Review>> {
+    Ok(state.sessions.review(&id, &agent, model).await?)
+}
+
+/// Stops the review of a session.
+#[tauri::command]
+pub(super) async fn stop_review(state: State<'_, AppState>, id: SessionId) -> CommandResult<()> {
+    state.sessions.stop_review(&id).await;
+    Ok(())
 }
 
 /// Where the session can go back to. `None` if its folder is not under git.

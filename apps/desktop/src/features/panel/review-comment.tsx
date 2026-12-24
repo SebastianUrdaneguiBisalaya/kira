@@ -7,9 +7,11 @@ import { z } from "zod";
 
 import type { SessionId } from "@kira/ipc";
 import { Button } from "@kira/ui/components/button";
+import { Checkbox } from "@kira/ui/components/checkbox";
 import { Field, FieldError } from "@kira/ui/components/field";
 import { Textarea } from "@kira/ui/components/textarea";
 
+import { AgentName } from "../chat/agent-name";
 import { useText } from "../preferences/store";
 import { DiscardButton } from "./discard-button";
 import { placeOf } from "./review-message";
@@ -122,9 +124,15 @@ export function ReviewCommentCard({
   const t = useText();
   const edit = useReview((state) => state.edit);
   const remove = useReview((state) => state.remove);
+  const choose = useReview((state) => state.choose);
   return (
     <div className="m-2 flex flex-col gap-2 rounded-lg border bg-card p-3 font-sans text-xs text-card-foreground">
       <div className="flex min-h-6 items-center gap-1 text-muted-foreground">
+        {comment.author !== null && (
+          <span className="mr-1 flex items-center gap-1 font-medium">
+            <AgentName agent={comment.author} />
+          </span>
+        )}
         <span className="min-w-0 flex-1 truncate">
           {placeOf(comment)}
           {outdated && ` · ${t("review.outdated")}`}
@@ -150,7 +158,18 @@ export function ReviewCommentCard({
         </pre>
       )}
       {comment.draft === null ? (
-        <p className="wrap-break-word whitespace-pre-wrap">{comment.body}</p>
+        <>
+          <p className="wrap-break-word whitespace-pre-wrap">{comment.body}</p>
+          {comment.author !== null && (
+            <label className="flex w-fit items-center gap-2 text-muted-foreground">
+              <Checkbox
+                checked={comment.chosen}
+                onCheckedChange={(chosen) => choose(session, new Set([comment.id]), chosen)}
+              />
+              {t("review.choose")}
+            </label>
+          )}
+        </>
       ) : (
         <Editor session={session} comment={comment} onClose={onClose} />
       )}
