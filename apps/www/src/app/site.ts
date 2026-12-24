@@ -3,7 +3,7 @@ export const site = {
   name: "Kira",
   title: "Kira — a local-first desktop environment for coding agents",
   description:
-    "Kira is a desktop app for macOS and Windows, with Linux coming soon, that puts a chat-first interface over the coding agent you already have installed. Run parallel sessions in git worktrees, review changes, and handle issues and pull requests, with your own sign-in and no telemetry.",
+    "Kira is a desktop app for macOS and Windows, with Linux coming soon, that puts a chat-first interface over the coding agents you already have installed: Claude Code and Codex. Run parallel sessions in git worktrees, review changes, and handle issues and pull requests, with your own sign-in and no telemetry.",
   repository: "https://github.com/SebastianUrdaneguiBisalaya/kira",
   author: {
     name: "Sebastian Urdanegui Bisalaya",

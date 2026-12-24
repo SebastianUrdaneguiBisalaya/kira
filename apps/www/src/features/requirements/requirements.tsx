@@ -4,7 +4,7 @@ const lists = [
   {
     title: "What it needs",
     items: [
-      "Claude Code, installed and signed in. It is the only agent Kira supports today.",
+      "Claude Code or Codex, installed and signed in. One is enough, and both work side by side.",
       "git",
       "GitHub CLI, signed in, for issues, pull requests and Actions.",
     ],
@@ -12,7 +12,7 @@ const lists = [
   {
     title: "What to know first",
     items: [
-      "Kira never reads or stores your Claude credentials, and it has no account or telemetry of its own.",
+      "Kira never reads or stores your Claude or Codex credentials, and it has no account or telemetry of its own.",
       "It is a beta, made by one developer for daily use.",
       "It has no code editor. You keep yours.",
       "It is not signed with an Apple or Microsoft certificate, so your system will warn you the first time.",

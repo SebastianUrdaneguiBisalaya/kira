@@ -6,7 +6,7 @@ export const steps = [
   },
   {
     title: "I start a session from it",
-    text: "Claude Code gets the issue and a new worktree, so my project folder stays as it was.",
+    text: "Claude Code or Codex gets the issue and a new worktree, so my project folder stays as it was.",
   },
   {
     title: "I start the next one",

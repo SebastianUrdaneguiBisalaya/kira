@@ -18,9 +18,9 @@
 
 ---
 
-Kira is a clean interface over the coding agent you already have installed. Run several sessions side by side, follow what each agent does, review its changes and ship them, without leaving the app.
+Kira is a clean interface over the coding agents you already have installed: [Claude Code](https://code.claude.com/docs) and [Codex](https://github.com/openai/codex). Run several sessions side by side, follow what each agent does, review its changes and ship them, without leaving the app.
 
-It runs your own agent CLI ([Claude Code](https://code.claude.com/docs) first) with your own sign-in. No account, no telemetry, and your provider credentials are never read or stored.
+It runs your own agent CLIs with your own sign-in. No account, no telemetry, and your provider credentials are never read or stored.
 
 ## Features
 
@@ -28,9 +28,10 @@ It runs your own agent CLI ([Claude Code](https://code.claude.com/docs) first) w
 
 - Parallel sessions across projects, each in the project folder or in its own git worktree
 - Live view of subagents, with the option to stop them
+- Claude and Codex sessions at the same time
 - Per-session model and permission mode: ask, auto-accept edits or plan
 - `@` file mentions, `/` commands and skills, and image attachments
-- Token and cost usage per session
+- Tokens, context window and account limits, and the cost when the agent reports it
 - System notifications when an agent finishes or needs your approval
 
 **Git and GitHub**
@@ -62,7 +63,7 @@ Linux (AppImage and `.deb`) is coming soon.
 
 ### Requirements
 
-- [Claude Code](https://code.claude.com/docs), installed and signed in
+- [Claude Code](https://code.claude.com/docs) or [Codex](https://github.com/openai/codex), installed and signed in. One is enough
 - `git`
 - [GitHub CLI](https://cli.github.com) (`gh`), signed in, for GitHub features
 

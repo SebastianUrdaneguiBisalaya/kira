@@ -69,7 +69,7 @@ export function DownloadFooter() {
               {site.author.name}
             </a>
             . Apache 2.0 with the Commons Clause: use it, change it and share it, but don’t sell it.
-            Kira is independent and not affiliated with or endorsed by Anthropic.
+            Kira is independent and not affiliated with or endorsed by Anthropic or OpenAI.
           </p>
           <nav aria-label="Project" className="flex flex-wrap gap-x-6 gap-y-2">
             <Link href="/docs" className="py-1.5 underline underline-offset-4">

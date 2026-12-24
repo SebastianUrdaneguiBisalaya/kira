@@ -19,14 +19,14 @@ export const panes: Pane[] = [
   {
     id: "permissions",
     title: "You decide how much it asks",
-    text: "Every session has its own model and permission mode. Ask waits for your approval, Auto-accept edits lets file changes through, and Plan only proposes.",
+    text: "Every session has its own model, from Claude or Codex, and its own permission mode. Ask waits for your approval, Auto-accept edits lets file changes through, and Plan only proposes.",
     parts: ["approval"],
     label: "A request to run the tests, with Allow, Always allow and Deny",
   },
   {
     id: "subagents",
     title: "Subagents in plain sight",
-    text: "When Claude splits the work, you see what each subagent is doing and for how long. Stop one without stopping the session.",
+    text: "When the agent splits the work, you see what each subagent is doing and for how long. Stop one without stopping the session.",
     parts: ["subagents"],
     label: "Two running subagents with their time and a button to stop each",
   },
@@ -40,7 +40,7 @@ export const panes: Pane[] = [
   {
     id: "restore",
     title: "A way back",
-    text: "Restore the files of a session to how they were before any message. Tokens, cost and the space left in the context window stay visible while you work.",
+    text: "Restore the files of a session to how they were before any message. Tokens, the space left in the context window and, with Claude, the cost stay visible while you work.",
     parts: ["restore", "usage"],
     label: "The button that restores files under a message, and the usage of the session",
   },

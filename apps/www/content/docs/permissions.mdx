@@ -3,7 +3,7 @@ title: Models and permissions
 description: Choose the model, the effort and how much the agent asks.
 ---
 
-Every session has its own model, effort and permission mode, chosen from the button in the message box.
+Every session has its own model, effort and permission mode, chosen from the button in the message box. The model decides the agent, Claude or Codex, which stays the same for the whole session.
 
 ## Permission modes
 
@@ -13,7 +13,21 @@ Every session has its own model, effort and permission mode, chosen from the but
 | **Auto-accept edits** | File changes go through without asking. |
 | **Plan** | The agent only proposes. |
 
-Press `⇧Tab` to switch mode. Your own Claude Code settings still apply, since Kira runs your CLI.
+Press `⇧Tab` to switch mode.
+
+### With Claude
+
+Your own Claude Code settings still apply, since Kira runs your CLI.
+
+### With Codex
+
+Kira always starts Codex in its read-only sandbox, whatever your own Codex settings say, so it has to ask for every change:
+
+- Commands that only read run without asking, in every mode.
+- **Auto-accept edits** accepts changes to files inside the session's folder. Changes outside it or in `.git`, `.codex` and `.agents`, and commands that write or need the network, are still asked for.
+- Tools of MCP servers run outside the sandbox. Codex asks for them unless the server marks them as read-only; in **Plan** only those run.
+
+Sometimes the model tries a command that writes without asking first. The sandbox blocks it: tell the agent to ask for permission and try again.
 
 ## Approving a request
 
@@ -27,6 +41,9 @@ A request nobody answers is denied after one hour.
 
 ## Model and effort
 
-The models are Opus, Sonnet, Haiku and Fable; each name points to the latest version your CLI offers. **Effort** sets how much the agent thinks: more is slower and costs more.
+- **Claude**: Opus, Sonnet, Haiku and Fable. Each name points to the latest version your CLI offers.
+- **Codex**: the models your CLI lists for your account.
+
+**Effort** sets how much the agent thinks: more is slower and costs more. The levels depend on the model.
 
 The model, effort and mode cannot change while the agent is working. A change applies from your next message.

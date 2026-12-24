@@ -21,7 +21,7 @@ Priorities, in order: data safety (never lose or damage the user's code), perfor
 - No provider-specific type or assumption outside its driver crate. Drivers declare capabilities; the UI hides what is unsupported.
 - Run the user's installed, unmodified CLI. Never offer a provider login, never read, store or forward provider credentials, never disable a CLI auth method.
 - Never use a provider's name or logo as part of Kira's brand. Showing them to identify a model is fine.
-- Terms: <https://code.claude.com/docs/en/legal-and-compliance>.
+- Claude's terms: <https://code.claude.com/docs/en/legal-and-compliance>.
 
 ## Stack
 
