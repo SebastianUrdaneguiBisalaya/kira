@@ -2,8 +2,10 @@ import { useMemo, useState } from "react";
 
 import { ChoiceSelect } from "#components/choice-select";
 import type { Choice } from "#components/choice-select";
-import type { ModelChoice, ModelGroup } from "#components/model-groups";
+import type { ModelGroup } from "#components/model-groups";
 import { useOnMount } from "#hooks/use-on-mount";
+import { findModel } from "#lib/models";
+import type { ModelChoice } from "#lib/models";
 import { sessions } from "@kira/ipc";
 import type { AgentCli, Effort, PermissionMode, ProviderInfo } from "@kira/ipc";
 
@@ -54,7 +56,7 @@ export function SessionsSection() {
     () => permissionModes.map((value) => ({ value, label: t(`permissionMode.${value}`) })),
     [t],
   );
-  const efforts = providers.find((info) => info.id === provider)?.capabilities.efforts;
+  const efforts = findModel(providers, choice)?.efforts;
   const effortItems = useMemo(
     (): Choice<Effort | null>[] => [
       { value: null, label: t("chat.effort.default") },
@@ -64,14 +66,14 @@ export function SessionsSection() {
   );
 
   const chooseModel = (next: ModelChoice) => {
-    const found = providers.find((info) => info.id === next.provider);
+    const found = findModel(providers, next);
     if (!found) {
       return;
     }
-    // Effort levels belong to a provider: keep the saved one only if the new provider has it.
-    const keeps = effort !== null && found.capabilities.efforts.includes(effort);
+    // Effort levels belong to a model: keep the saved one only if the new model has it.
+    const keeps = effort !== null && found.efforts.includes(effort);
     save({
-      sessionProvider: found.id,
+      sessionProvider: next.provider,
       sessionModel: next.model,
       sessionEffort: keeps ? effort : null,
     });

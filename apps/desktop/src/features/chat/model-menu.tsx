@@ -2,8 +2,9 @@ import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
 
 import { ModelGroups } from "#components/model-groups";
-import type { ModelChoice } from "#components/model-groups";
 import { ProviderIcon } from "#components/provider-icon";
+import { findModel } from "#lib/models";
+import type { ModelChoice } from "#lib/models";
 import type { Effort, PermissionMode, ProviderId } from "@kira/ipc";
 import { Button } from "@kira/ui/components/button";
 import { Command, CommandGroup, CommandItem, CommandList } from "@kira/ui/components/command";
@@ -11,8 +12,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@kira/ui/components/pop
 
 import { useText } from "../preferences/store";
 import type { Providers } from "./use-providers";
-
-export type { ModelChoice };
 
 /**
  * The model, its effort and the permission mode, behind one button that reads like "Opus 4.6 High".
@@ -24,7 +23,6 @@ export function ModelMenu({
   providers,
   only,
   effort,
-  efforts,
   mode,
   modes,
   disabled,
@@ -37,8 +35,6 @@ export function ModelMenu({
   /** Keeps a started session on its own provider. */
   only?: ProviderId;
   effort: Effort | null;
-  /** What the provider accepts; none hides the section. */
-  efforts: Effort[];
   mode: PermissionMode;
   modes: PermissionMode[];
   disabled?: boolean;
@@ -55,9 +51,8 @@ export function ModelMenu({
       name: providers.names[provider.id] ?? provider.id,
       models: provider.models,
     }));
-  const current = providers.providers
-    .find((provider) => provider.id === choice?.provider)
-    ?.models.find((model) => model.id === choice?.model);
+  const current = findModel(providers.providers, choice);
+  const efforts = current?.efforts ?? [];
   const label = [current?.name, effort ? t(`chat.effort.${effort}`) : null]
     .filter(Boolean)
     .join(" ");

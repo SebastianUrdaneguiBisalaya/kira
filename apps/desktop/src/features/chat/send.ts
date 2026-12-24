@@ -1,7 +1,7 @@
+import type { ModelChoice } from "#lib/models";
 import { sessions } from "@kira/ipc";
 import type { Effort, PermissionMode, ProjectId, SessionId, Workspace } from "@kira/ipc";
 
-import type { ModelChoice } from "./model-menu";
 import { useChat } from "./store";
 
 /** What a new session needs, chosen in the message box before its first message. */

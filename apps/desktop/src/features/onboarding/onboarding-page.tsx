@@ -2,9 +2,11 @@ import { useState } from "react";
 
 import { KiraLogo } from "#components/kira-logo";
 import { useOnMount } from "#hooks/use-on-mount";
+import { firstChoice } from "#lib/models";
+import type { ModelChoice } from "#lib/models";
 import { localeNames, locales } from "@kira/i18n";
-import { editors, notifications, sessions } from "@kira/ipc";
-import type { Editor, ModelId, PermissionMode, ProviderId, ProviderInfo, Theme } from "@kira/ipc";
+import { editors, notifications } from "@kira/ipc";
+import type { Editor, PermissionMode, Theme } from "@kira/ipc";
 import { Button } from "@kira/ui/components/button";
 import {
   Field,
@@ -37,11 +39,6 @@ import { useDetection } from "./use-detection";
 const themes: Theme[] = ["system", "dark", "light"];
 const permissionModes: PermissionMode[] = ["ask", "acceptEdits", "plan"];
 
-interface ModelChoice {
-  provider: ProviderId;
-  model: ModelId;
-}
-
 /** One select value for a provider's model. Ids never contain a newline. */
 const modelKey = (choice: ModelChoice) => `${choice.provider}\n${choice.model}`;
 
@@ -49,9 +46,8 @@ const modelKey = (choice: ModelChoice) => `${choice.provider}\n${choice.model}`;
 export function OnboardingPage() {
   const t = useText();
   const { theme, locale, saved, change } = usePreferences();
-  const { agents, tools, detect } = useDetection();
+  const { agents, tools, providers: allProviders, detect } = useDetection();
   const [installedEditors, setInstalledEditors] = useState<Editor[]>([]);
-  const [allProviders, setAllProviders] = useState<ProviderInfo[]>([]);
   // `undefined` until the user picks one; until then the first found is shown.
   const [pickedEditor, setEditor] = useState<string | null | undefined>(saved?.editor ?? undefined);
   const [pickedModel, setModel] = useState<ModelChoice | null>(
@@ -66,13 +62,8 @@ export function OnboardingPage() {
   const [blocked, setBlocked] = useState(false);
 
   useOnMount(async () => {
-    const [foundEditors, foundProviders, allowed] = await Promise.all([
-      editors.list(),
-      sessions.providers(),
-      notifications.isAllowed(),
-    ]);
+    const [foundEditors, allowed] = await Promise.all([editors.list(), notifications.isAllowed()]);
     setInstalledEditors(foundEditors);
-    setAllProviders(foundProviders);
     setNotify(allowed && (saved?.notifications ?? true));
   });
 
@@ -82,11 +73,7 @@ export function OnboardingPage() {
     (agents ?? []).filter((agent) => agent.supported && agent.installed).map((agent) => agent.id),
   );
   const providers = allProviders.filter((provider) => usable.has(provider.id));
-  const firstProvider = providers.find((provider) => provider.models.length > 0);
-  const firstModel = firstProvider?.models[0];
-  const model =
-    pickedModel ??
-    (firstProvider && firstModel ? { provider: firstProvider.id, model: firstModel.id } : null);
+  const model = pickedModel ?? firstChoice(providers);
 
   const toggleNotifications = async (on: boolean) => {
     if (!on) {

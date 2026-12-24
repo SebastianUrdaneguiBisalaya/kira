@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 
+import { ProviderIcon } from "#components/provider-icon";
 import { useOnMount } from "#hooks/use-on-mount";
 import type { UsageLimit } from "@kira/ipc";
 import { Progress } from "@kira/ui/components/progress";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kira/ui/components/tooltip";
 
+import { useProviders } from "../chat/use-providers";
 import { useText } from "../preferences/store";
 import { useLive } from "../sessions/live";
 import { loadLimits, useLimits } from "./store";
@@ -25,7 +27,7 @@ function useNow() {
   return now;
 }
 
-function LimitBar({ limit, now }: { limit: UsageLimit; now: number }) {
+function LimitBar({ limit, agent, now }: { limit: UsageLimit; agent: string; now: number }) {
   const t = useText();
   const days = limit.windowMinutes / (24 * 60);
   const window = Number.isInteger(days)
@@ -34,7 +36,7 @@ function LimitBar({ limit, now }: { limit: UsageLimit; now: number }) {
   // A window that already started over says nothing until the provider reports it again.
   const expired = limit.resetsAt !== null && limit.resetsAt <= now;
   const percent = expired ? null : Math.min(100, Math.round(limit.usedPercent));
-  const label = t("limits.label", { window });
+  const label = `${agent} · ${t("limits.label", { window })}`;
   return (
     <Tooltip>
       <TooltipTrigger
@@ -68,13 +70,22 @@ function LimitBar({ limit, now }: { limit: UsageLimit; now: number }) {
 export function LimitBars() {
   const provider = useLive((state) => state.session?.provider);
   const providers = useLimits((state) => state.providers);
+  const names = useProviders()?.names;
   const now = useNow();
   useOnMount(loadLimits);
   return providers
-    .filter((item) => !provider || item.provider === provider)
-    .flatMap((item) =>
-      item.limits.map((limit) => (
-        <LimitBar key={`${item.provider}:${limit.windowMinutes}`} limit={limit} now={now} />
-      )),
-    );
+    .filter((item) => item.limits.length > 0 && (!provider || item.provider === provider))
+    .map((item) => (
+      <div key={item.provider} className="flex items-center gap-3">
+        <ProviderIcon provider={item.provider} className="size-3.5 shrink-0" />
+        {item.limits.map((limit) => (
+          <LimitBar
+            key={limit.windowMinutes}
+            limit={limit}
+            agent={names?.[item.provider] ?? item.provider}
+            now={now}
+          />
+        ))}
+      </div>
+    ));
 }

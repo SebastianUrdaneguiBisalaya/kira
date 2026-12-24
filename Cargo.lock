@@ -2245,6 +2245,7 @@ name = "kira-desktop"
 version = "0.1.5"
 dependencies = [
  "kira-claude",
+ "kira-codex",
  "kira-core",
  "kira-git",
  "kira-sessions",

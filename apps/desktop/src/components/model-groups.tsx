@@ -1,12 +1,7 @@
 import { ProviderIcon } from "#components/provider-icon";
+import type { ModelChoice } from "#lib/models";
 import type { ModelId, ProviderId } from "@kira/ipc";
 import { CommandGroup, CommandItem } from "@kira/ui/components/command";
-
-/** A model and the provider that serves it. */
-export interface ModelChoice {
-  provider: ProviderId;
-  model: ModelId;
-}
 
 /** The models of one provider, under its name. */
 export interface ModelGroup {

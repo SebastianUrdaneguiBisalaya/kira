@@ -80,9 +80,9 @@ pub(crate) struct NewSessionRequest {
 pub(super) async fn providers(state: State<'_, AppState>) -> CommandResult<Vec<ProviderInfo>> {
     let mut providers = Vec::with_capacity(state.drivers.len());
     for driver in &state.drivers {
-        let (models, problem) = match driver.models().await {
+        let (models, problem) = match state.cancellable(driver.models()).await {
             Ok(models) => (models, None),
-            Err(error) => (Vec::new(), Some(error.into())),
+            Err(problem) => (Vec::new(), Some(problem)),
         };
         providers.push(ProviderInfo {
             id: driver.id(),
@@ -241,7 +241,7 @@ pub(super) async fn create_session(
 }
 
 /// What the user chose, completed with the saved defaults. A saved effort the
-/// provider no longer accepts is left out rather than failing the session.
+/// model does not accept is left out rather than failing the session.
 ///
 /// # Errors
 ///
@@ -259,13 +259,15 @@ async fn session_choice(
         .await?
         .session_choice(provider, model, permission_mode, effort)
         .ok_or_else(|| CommandError::other("choose a model for the session"))?;
-    let capabilities = state.driver(&choice.provider)?.capabilities();
+    let driver = state.driver(&choice.provider)?;
     if effort.is_none()
-        && choice
-            .effort
-            .is_some_and(|saved| !capabilities.efforts.contains(&saved))
+        && let Some(saved) = choice.effort
     {
-        choice.effort = None;
+        let models = state.cancellable(driver.models()).await?;
+        let accepted = models
+            .iter()
+            .any(|model| model.id == choice.model && model.efforts.contains(&saved));
+        choice.effort = accepted.then_some(saved);
     }
     Ok(choice)
 }

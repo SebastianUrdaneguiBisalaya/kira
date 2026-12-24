@@ -15,6 +15,7 @@ tauri-build.workspace = true
 
 [dependencies]
 kira-claude.workspace = true
+kira-codex.workspace = true
 kira-core.workspace = true
 kira-git.workspace = true
 kira-sessions.workspace = true
