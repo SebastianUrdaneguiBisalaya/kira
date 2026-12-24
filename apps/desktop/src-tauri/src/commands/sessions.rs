@@ -325,8 +325,7 @@ pub(super) async fn start_issue_session(
 /// Where Kira keeps the worktree of a branch.
 fn worktree_path(state: &AppState, project: &ProjectId, branch: &str) -> PathBuf {
     state
-        .data_dir
-        .join("worktrees")
+        .worktrees_dir()
         .join(&project.0)
         .join(branch.replace(['/', '\\'], "-"))
 }

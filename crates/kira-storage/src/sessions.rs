@@ -9,7 +9,7 @@ use kira_core::{
 use rusqlite::{Connection, Row, ToSql, params, types::Type};
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, ProjectId, Result, Storage, projects::path_text};
+use crate::{Error, ProjectId, Result, Storage, projects::path_text, reclaim};
 
 /// What is needed to create a session.
 #[derive(Clone, Debug)]
@@ -465,7 +465,9 @@ impl Storage {
     /// [`Error::NotFound`] if there is no such session.
     pub async fn delete_session(&self, id: SessionId) -> Result<()> {
         self.run(move |connection| {
-            found(connection.execute("DELETE FROM sessions WHERE id = ?1", [id.as_str()])?)
+            found(connection.execute("DELETE FROM sessions WHERE id = ?1", [id.as_str()])?)?;
+            reclaim(connection);
+            Ok(())
         })
         .await
     }

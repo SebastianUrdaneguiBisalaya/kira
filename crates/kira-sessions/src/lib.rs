@@ -7,6 +7,8 @@
 
 mod branch;
 mod error;
+mod leftover;
+mod project;
 mod restore;
 mod slot;
 mod update;
@@ -28,6 +30,7 @@ use kira_storage::{NewSession, ProjectId, SessionRecord, Storage};
 use tokio::{sync::broadcast, task::JoinSet};
 
 pub use error::{Error, Result};
+pub use leftover::{LeftoverState, LeftoverWorktree};
 pub use update::{Change, RunningSubagent, SessionUpdate, Workspace};
 
 use crate::slot::{Connection, MAX_QUEUED, Slot};
@@ -507,7 +510,9 @@ async fn own_worktree(project: &Path, working_dir: &Path) -> Result<Option<(Repo
     }
     let repository = match Repository::open(&project_dir).await {
         Ok(repository) => repository,
-        Err(kira_git::Error::NotARepository(_)) => return Ok(None),
+        Err(kira_git::Error::NotARepository(_) | kira_git::Error::NotInstalled(_)) => {
+            return Ok(None);
+        }
         Err(error) => return Err(error.into()),
     };
     let found = repository

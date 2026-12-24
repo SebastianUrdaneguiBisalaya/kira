@@ -304,9 +304,13 @@ export const en = {
   "projects.publish.visibility": "Visibility",
   "projects.remove.confirm": "Remove",
   "projects.remove.description":
-    "Kira forgets {name}, its sessions and their history, and stops the ones that are working. The files stay on disk.",
+    "Kira forgets {name}, its sessions and their history, and stops the ones that are working. The worktrees of its sessions are deleted. The project folder, its branches and their commits stay.",
+  "projects.remove.discard": "Remove and discard changes",
   "projects.remove.failed": "The project could not be removed.",
   "projects.remove.title": "Remove project",
+  "projects.remove.unsaved.description":
+    "At least one worktree of {name} has uncommitted changes or commits that are on no branch. Removing the project loses them for good.",
+  "projects.remove.unsaved.title": "Unsaved work in the worktrees",
   "projects.repository.confirm": "Delete repository",
   "projects.repository.description":
     "{name} is deleted on GitHub for good, with its issues and pull requests. This cannot be undone. Your local files stay.",
@@ -439,6 +443,18 @@ export const en = {
   "settings.sessions.effort.hint": "How much the agent thinks. More is slower and costs more.",
   "settings.sessions.model.hint": "The model new sessions start with.",
   "settings.sessions.permissionMode.hint": "How tool calls are approved in new sessions.",
+  "settings.storage": "Storage",
+  "settings.storage.empty": "There are no unused worktrees.",
+  "settings.storage.remove.clean":
+    "The folder of {name} is deleted, with the files Git ignores, such as .env. Its branch and commits are kept.",
+  "settings.storage.remove.unknown":
+    "The repository of {name} cannot be read, so Kira cannot tell whether it has unsaved work. If its project is on a disconnected drive, connect it first. The folder is deleted for good.",
+  "settings.storage.size": "{size} MB",
+  "settings.storage.unknown": "Repository not found",
+  "settings.storage.unsaved": "Unsaved work",
+  "settings.storage.worktrees": "Unused worktrees",
+  "settings.storage.worktrees.hint":
+    "Folders Kira created for sessions that no longer exist, such as those of removed projects.",
   "settings.title": "Settings",
   "settings.tools": "Tools",
   "settings.tools.check": "Check again",

@@ -2,7 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
 
 import { projects } from "@kira/ipc";
-import type { Project } from "@kira/ipc";
+import type { CommandError, Project } from "@kira/ipc";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -13,6 +13,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@kira/ui/components/alert-dialog";
+import { Field, FieldLabel } from "@kira/ui/components/field";
+import { Input } from "@kira/ui/components/input";
 
 import { useText } from "../preferences/store";
 import { useLive } from "../sessions/live";
@@ -24,6 +26,9 @@ function RemoveBody({ project }: { project: Project }) {
   const t = useText();
   const navigate = useNavigate();
   const close = useProjectDialog((state) => state.close);
+  // Set when a worktree holds work that would be lost: the user must then type the project's name.
+  const [unsaved, setUnsaved] = useState(false);
+  const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -31,7 +36,7 @@ function RemoveBody({ project }: { project: Project }) {
     setBusy(true);
     setFailed(false);
     try {
-      await projects.remove(project.id);
+      await projects.remove(project.id, unsaved ? "discardChanges" : "safe");
       useSessions.getState().touch();
       // The terminals of its sessions end with them.
       useTerminals.getState().dropProject(project.id);
@@ -41,21 +46,44 @@ function RemoveBody({ project }: { project: Project }) {
       }
       close();
     } catch (error) {
-      console.error(error);
-      setFailed(true);
+      const code = (error as CommandError | null)?.code;
+      if (code === "uncommittedChanges" || code === "unreferencedCommits") {
+        setUnsaved(true);
+      } else {
+        console.error(error);
+        setFailed(true);
+      }
     } finally {
       setBusy(false);
     }
-  }, [project.id, navigate, close]);
+  }, [project.id, unsaved, navigate, close]);
 
   return (
     <AlertDialogContent>
       <AlertDialogHeader>
-        <AlertDialogTitle>{t("projects.remove.title")}</AlertDialogTitle>
+        <AlertDialogTitle>
+          {t(unsaved ? "projects.remove.unsaved.title" : "projects.remove.title")}
+        </AlertDialogTitle>
         <AlertDialogDescription>
-          {t("projects.remove.description", { name: project.name })}
+          {t(unsaved ? "projects.remove.unsaved.description" : "projects.remove.description", {
+            name: project.name,
+          })}
         </AlertDialogDescription>
       </AlertDialogHeader>
+      {unsaved && (
+        <Field>
+          <FieldLabel htmlFor="project-typed-name">
+            {t("session.delete.type", { name: project.name })}
+          </FieldLabel>
+          <Input
+            id="project-typed-name"
+            required
+            autoComplete="off"
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+          />
+        </Field>
+      )}
       {failed && (
         <p role="alert" className="text-sm text-destructive">
           {t("projects.remove.failed")}
@@ -65,21 +93,21 @@ function RemoveBody({ project }: { project: Project }) {
         <AlertDialogCancel>{t("session.cancel")}</AlertDialogCancel>
         <AlertDialogAction
           variant="destructive"
-          disabled={busy}
+          disabled={busy || (unsaved && typed !== project.name)}
           onClick={(event) => {
             // Stays open until the project is removed, or shows why it was not.
             event.preventDefault();
             void remove();
           }}
         >
-          {t("projects.remove.confirm")}
+          {t(unsaved ? "projects.remove.discard" : "projects.remove.confirm")}
         </AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>
   );
 }
 
-/** Confirms forgetting a project. Its files are never touched. */
+/** Confirms forgetting a project. Its folder is never touched. */
 export function RemoveDialog() {
   const project = useProjectDialog((state) =>
     state.dialog?.kind === "remove" ? state.dialog.project : null,

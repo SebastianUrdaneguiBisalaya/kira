@@ -306,9 +306,13 @@ export const es: Messages = {
   "projects.publish.visibility": "Visibilidad",
   "projects.remove.confirm": "Quitar",
   "projects.remove.description":
-    "Kira olvida {name}, sus sesiones y su historial, y detiene las que están trabajando. Los archivos siguen en el disco.",
+    "Kira olvida {name}, sus sesiones y su historial, y detiene las que están trabajando. Los worktrees de sus sesiones se borran. La carpeta del proyecto, sus ramas y sus commits se conservan.",
+  "projects.remove.discard": "Quitar y descartar los cambios",
   "projects.remove.failed": "No se pudo quitar el proyecto.",
   "projects.remove.title": "Quitar proyecto",
+  "projects.remove.unsaved.description":
+    "Al menos un worktree de {name} tiene cambios sin commit o commits que no están en ninguna rama. Al quitar el proyecto se pierden para siempre.",
+  "projects.remove.unsaved.title": "Trabajo sin guardar en los worktrees",
   "projects.repository.confirm": "Borrar repositorio",
   "projects.repository.description":
     "{name} se borra de GitHub para siempre, con sus issues y pull requests. No se puede deshacer. Tus archivos locales se quedan.",
@@ -444,6 +448,18 @@ export const es: Messages = {
   "settings.sessions.model.hint": "El modelo con el que empiezan las sesiones nuevas.",
   "settings.sessions.permissionMode.hint":
     "Cómo se aprueban las herramientas en las sesiones nuevas.",
+  "settings.storage": "Almacenamiento",
+  "settings.storage.empty": "No hay worktrees sin usar.",
+  "settings.storage.remove.clean":
+    "Se borra la carpeta de {name}, con los archivos que Git ignora, como .env. Su rama y sus commits se conservan.",
+  "settings.storage.remove.unknown":
+    "No se puede leer el repositorio de {name}, así que Kira no sabe si tiene trabajo sin guardar. Si su proyecto está en un disco desconectado, conéctalo primero. La carpeta se borra para siempre.",
+  "settings.storage.size": "{size} MB",
+  "settings.storage.unknown": "Repositorio no encontrado",
+  "settings.storage.unsaved": "Trabajo sin guardar",
+  "settings.storage.worktrees": "Worktrees sin usar",
+  "settings.storage.worktrees.hint":
+    "Carpetas que Kira creó para sesiones que ya no existen, como las de proyectos quitados.",
   "settings.title": "Ajustes",
   "settings.tools": "Herramientas",
   "settings.tools.check": "Volver a comprobar",
