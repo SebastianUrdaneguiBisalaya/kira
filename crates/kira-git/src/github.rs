@@ -151,6 +151,9 @@ pub struct PullRequestDetail {
     /// CI results of the latest commit.
     #[serde(rename(deserialize = "statusCheckRollup"))]
     pub checks: Vec<Check>,
+    /// Someone reviewed it, so it may have comments on its lines.
+    #[serde(default, rename(deserialize = "reviews"), deserialize_with = "any")]
+    pub reviewed: bool,
 }
 
 /// One CI job or status.
@@ -198,6 +201,12 @@ impl From<RawCheck> for Check {
             result,
         }
     }
+}
+
+/// Whether a list has entries.
+fn any<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<bool, D::Error> {
+    let entries = Vec::<serde::de::IgnoredAny>::deserialize(deserializer)?;
+    Ok(!entries.is_empty())
 }
 
 fn login<'de, D: Deserializer<'de>>(
@@ -332,7 +341,7 @@ impl GitHub {
     /// exist.
     pub async fn pull_request(&self, number: u64) -> Result<PullRequestDetail> {
         let fields = format!(
-            "--json={PULL_REQUEST_FIELDS},body,comments,additions,deletions,statusCheckRollup"
+            "--json={PULL_REQUEST_FIELDS},body,comments,additions,deletions,statusCheckRollup,reviews"
         );
         let number = number.to_string();
         let mut detail: PullRequestDetail = self.query(["pr", "view", &number, &fields]).await?;
@@ -435,7 +444,8 @@ mod tests {
                 {"__typename": "CheckRun", "name": "test", "status": "COMPLETED", "conclusion": "SUCCESS"},
                 {"__typename": "CheckRun", "name": "lint", "status": "IN_PROGRESS", "conclusion": ""},
                 {"__typename": "StatusContext", "context": "deploy", "state": "FAILURE"}
-            ]
+            ],
+            "reviews": [{"author": {"login": "octo"}, "body": "", "state": "COMMENTED"}]
         }"#;
 
         let detail: PullRequestDetail = serde_json::from_str(json).expect("parses");
@@ -447,6 +457,7 @@ mod tests {
         assert_eq!(detail.pull_request.head_ref_name, "feat/x");
         assert_eq!(detail.pull_request.head_commit, "abc");
         assert_eq!(detail.comments[0].author, None);
+        assert!(detail.reviewed);
         let checks: Vec<_> = detail
             .checks
             .iter()

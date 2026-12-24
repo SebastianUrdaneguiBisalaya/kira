@@ -234,6 +234,22 @@ export const en = {
     "Push the latest commits first, with the button in the Branch section.",
   "panel.pr.draft": "Draft",
   "panel.pr.failed": "It could not be done. Check the connection to GitHub.",
+  "panel.pr.fix": "Fix with the agent",
+  "panel.pr.fix.check": "Failed check: {name}",
+  "panel.pr.fix.comment": "Comment from {author}",
+  "panel.pr.fix.comments": "Comments",
+  "panel.pr.fix.description": "Choose what to send to the agent of this session.",
+  "panel.pr.fix.empty": "There is nothing to fix: no failed checks and no open comments.",
+  "panel.pr.fix.failed": "It could not be sent.",
+  "panel.pr.fix.failures": "Failed checks",
+  "panel.pr.fix.loading": "Reading the checks and comments…",
+  "panel.pr.fix.message":
+    "Fix what is pending in pull request #{number}. These are its failed checks and what others commented on GitHub; check that each one applies before changing anything.",
+  "panel.pr.fix.noLog": "Its log is not available.",
+  "panel.pr.fix.threads": "Comments on lines",
+  "panel.pr.fix.truncated": "Some comments are not listed: there are too many.",
+  "panel.pr.fix.unreadable":
+    "The checks and comments could not be read. Check the connection to GitHub.",
   "panel.pr.merge": "Merge",
   "panel.pr.merge.confirm": "Merge",
   "panel.pr.merge.description":

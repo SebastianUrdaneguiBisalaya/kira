@@ -13,6 +13,7 @@ import { useText } from "../../preferences/store";
 import { useLive } from "../../sessions/live";
 import { PanelSection } from "../section";
 import { CreateForm } from "./create-form";
+import { FixDialog } from "./fix-dialog";
 import { MergeDialog } from "./merge-dialog";
 import { usePullRequest } from "./use-pull-request";
 
@@ -29,6 +30,7 @@ function summarize(checks: Check[]) {
 function Body({ dir, branch }: { dir: string; branch: string }) {
   const t = useText();
   const { detail, reload } = usePullRequest(dir, branch);
+  const session = useLive((state) => state.session?.id ?? null);
   const target = useMemo((): GitHubTarget => ({ kind: "folder", path: dir }), [dir]);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -66,6 +68,7 @@ function Body({ dir, branch }: { dir: string; branch: string }) {
     );
   }
   const open = detail.state === "open";
+  const fixable = open && (checks.failed > 0 || detail.comments.length > 0 || detail.reviewed);
   return (
     <PanelSection title={t("panel.pr")}>
       <Button
@@ -80,6 +83,7 @@ function Body({ dir, branch }: { dir: string; branch: string }) {
           {t(`panel.pr.state.${detail.state}`)}
         </Badge>
       </Button>
+      {session && fixable && <FixDialog session={session} target={target} number={detail.number} />}
       <Dialog open={shown} onOpenChange={setShown}>
         <DialogContent className="flex max-h-[90vh] flex-col gap-3 overflow-auto sm:max-w-3xl">
           <DialogHeader>
