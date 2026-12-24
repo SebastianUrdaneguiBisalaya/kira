@@ -27,7 +27,7 @@ use rusqlite::Connection;
 pub use error::{Error, Result};
 pub use extensions::{MAX_EXTENSIONS, TurnExtensions};
 pub use limits::ProviderLimits;
-pub use messages::StoredMessage;
+pub use messages::{Fragment, MessageMatch, StoredMessage};
 pub use projects::{Project, ProjectId};
 pub use restore_points::{MAX_RESTORE_POINTS, RestorePoint};
 pub use sessions::{NewSession, ProjectSessions, SessionCursor, SessionFilter, SessionRecord};
