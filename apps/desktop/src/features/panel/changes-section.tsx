@@ -1,3 +1,4 @@
+import { MessageSquareIcon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 
 import type { FileChange, Selection } from "@kira/ipc";
@@ -8,6 +9,8 @@ import { useText } from "../preferences/store";
 import { useLive } from "../sessions/live";
 import { CommitForm } from "./commit-form";
 import { useDiff } from "./diff-store";
+import { ReviewBar } from "./review-bar";
+import { useReview } from "./review-store";
 import { PanelSection } from "./section";
 
 const letters = {
@@ -44,6 +47,12 @@ export function ChangesSection() {
   const truncated = useLive((state) => state.truncated);
   const openPath = useDiff((state) => state.shown?.path);
   const showDiff = useDiff((state) => state.show);
+  const comments = useReview((state) => (session ? state.comments[session.id] : undefined));
+  // Files with comments that wait to be sent, unfinished ones included.
+  const commented = useMemo(
+    () => new Set(comments?.filter((item) => item.body || item.draft).map((item) => item.path)),
+    [comments],
+  );
   // Files left out, so a file that appears is included by default.
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set());
 
@@ -108,6 +117,9 @@ export function ChangesSection() {
                     {letters[change.kind]}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-left">{change.path}</span>
+                  {commented.has(change.path) && (
+                    <MessageSquareIcon aria-label={t("review.commented")} />
+                  )}
                   {change.added !== null && <span className="text-success">+{change.added}</span>}
                   {change.removed !== null && (
                     <span className="text-destructive">−{change.removed}</span>
@@ -119,6 +131,7 @@ export function ChangesSection() {
         </>
       )}
       {truncated && <p className="text-xs text-warning">{t("panel.changes.truncated")}</p>}
+      <ReviewBar session={session.id} />
       {changes.length > 0 && (
         <CommitForm dir={session.workingDir} selection={selection} count={included.length} />
       )}
