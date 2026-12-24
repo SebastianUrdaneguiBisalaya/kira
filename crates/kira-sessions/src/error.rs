@@ -28,6 +28,10 @@ pub enum Error {
     #[error("the session is busy; stop it first")]
     Busy,
 
+    /// The folder is not a worktree Kira created, or a session uses it.
+    #[error("the folder is not an unused worktree")]
+    NotLeftover,
+
     /// No session can start while the app is quitting.
     #[error("Kira is quitting")]
     ShuttingDown,

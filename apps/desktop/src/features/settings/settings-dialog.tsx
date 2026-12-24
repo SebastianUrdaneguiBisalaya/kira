@@ -3,6 +3,7 @@ import {
   BellIcon,
   CodeIcon,
   GitPullRequestIcon,
+  HardDriveIcon,
   InfoIcon,
   MessageSquareIcon,
   MicIcon,
@@ -28,6 +29,7 @@ import { EditorSection } from "./sections/editor-section";
 import { GitHubSection } from "./sections/github-section";
 import { NotificationsSection } from "./sections/notifications-section";
 import { SessionsSection } from "./sections/sessions-section";
+import { StorageSection } from "./sections/storage-section";
 import { ToolsSection } from "./sections/tools-section";
 
 interface Section {
@@ -102,6 +104,14 @@ const sections: Section[] = [
     terms: ["onboarding.tools.git", "onboarding.tools.gh"],
     icon: WrenchIcon,
     Content: ToolsSection,
+  },
+  {
+    id: "storage",
+    group: 2,
+    title: "settings.storage",
+    terms: ["settings.storage.worktrees"],
+    icon: HardDriveIcon,
+    Content: StorageSection,
   },
   {
     id: "about",

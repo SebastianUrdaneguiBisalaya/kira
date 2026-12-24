@@ -443,6 +443,18 @@ export const en = {
   "settings.sessions.effort.hint": "How much the agent thinks. More is slower and costs more.",
   "settings.sessions.model.hint": "The model new sessions start with.",
   "settings.sessions.permissionMode.hint": "How tool calls are approved in new sessions.",
+  "settings.storage": "Storage",
+  "settings.storage.empty": "There are no unused worktrees.",
+  "settings.storage.remove.clean":
+    "The folder of {name} is deleted, with the files Git ignores, such as .env. Its branch and commits are kept.",
+  "settings.storage.remove.unknown":
+    "The repository of {name} cannot be read, so Kira cannot tell whether it has unsaved work. If its project is on a disconnected drive, connect it first. The folder is deleted for good.",
+  "settings.storage.size": "{size} MB",
+  "settings.storage.unknown": "Repository not found",
+  "settings.storage.unsaved": "Unsaved work",
+  "settings.storage.worktrees": "Unused worktrees",
+  "settings.storage.worktrees.hint":
+    "Folders Kira created for sessions that no longer exist, such as those of removed projects.",
   "settings.title": "Settings",
   "settings.tools": "Tools",
   "settings.tools.check": "Check again",

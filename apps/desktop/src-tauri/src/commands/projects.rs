@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use kira_git::{Removal, Repository, create_project_folder};
+use kira_sessions::LeftoverWorktree;
 use kira_storage::{Project, ProjectId};
 use tauri::State;
 
@@ -76,4 +77,29 @@ pub(super) async fn remove_project(
     removal: Removal,
 ) -> CommandResult<()> {
     Ok(state.sessions.remove_project(&id, removal).await?)
+}
+
+/// The worktrees Kira created that no session uses anymore.
+#[tauri::command]
+pub(super) async fn leftover_worktrees(
+    state: State<'_, AppState>,
+) -> CommandResult<Vec<LeftoverWorktree>> {
+    let root = state.worktrees_dir();
+    state
+        .cancellable(state.sessions.leftover_worktrees(&root))
+        .await
+}
+
+/// `Removal::DiscardChanges` must only be sent after the user confirmed it.
+#[tauri::command]
+pub(super) async fn remove_leftover_worktree(
+    state: State<'_, AppState>,
+    path: PathBuf,
+    removal: Removal,
+) -> CommandResult<()> {
+    let root = state.worktrees_dir();
+    Ok(state
+        .sessions
+        .remove_leftover_worktree(&root, &path, removal)
+        .await?)
 }

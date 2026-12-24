@@ -725,6 +725,30 @@ elapsed: { secs: number, nanos: number }, };
 
 export type Workspace = "projectFolder" | "newWorktree";
 
+export type LeftoverWorktree = { 
+/**
+ * Its folder.
+ */
+path: string, 
+/**
+ * Its branch, or its folder's name when it has none.
+ */
+name: string, 
+/**
+ * Name of the folder of the repository it belongs to, if it can be read.
+ */
+project: string | null, 
+/**
+ * Space its files take, in bytes.
+ */
+size: number, 
+/**
+ * What deleting it would lose.
+ */
+state: LeftoverState, };
+
+export type LeftoverState = "clean" | "unsaved" | "unknown";
+
 export type Status = { 
 /**
  * Checked out branch, or `None` when on a detached commit.

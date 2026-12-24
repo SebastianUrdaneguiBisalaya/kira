@@ -12,7 +12,7 @@ use kira_core::{
     SessionId, SessionState, Subagent, SubagentId, Usage,
 };
 use kira_git::{Removal, Repository};
-use kira_sessions::{Change, Error, SessionManager, SessionUpdate, Workspace};
+use kira_sessions::{Change, Error, LeftoverState, SessionManager, SessionUpdate, Workspace};
 use kira_storage::{NewSession, ProjectId, Storage};
 use tokio::sync::{broadcast, mpsc};
 
@@ -1249,4 +1249,125 @@ async fn a_project_whose_folder_is_gone_can_be_removed() {
     // Nobody can tell what it holds, so it stays.
     assert!(path.exists());
     assert!(app.storage.session(id).await.is_err());
+}
+
+/// Adds a worktree where Kira keeps them, `<root>/<project>/<name>`.
+async fn kept_worktree(project: &Project, name: &str) -> std::path::PathBuf {
+    let path = project.base.join("worktrees/p1").join(name);
+    Repository::open(&project.folder())
+        .await
+        .expect("opens")
+        .add_worktree(&path, name)
+        .await
+        .expect("worktree");
+    path
+}
+
+#[tokio::test]
+async fn lists_and_removes_only_worktrees_no_session_uses() {
+    let app = App::new().await;
+    let project = Project::new(&app).await;
+    let root = project.base.join("worktrees");
+    assert!(
+        app.manager
+            .leftover_worktrees(&root)
+            .await
+            .expect("no folder yet")
+            .is_empty()
+    );
+    let clean = kept_worktree(&project, "clean").await;
+    let dirty = kept_worktree(&project, "dirty").await;
+    std::fs::write(dirty.join("unsaved.txt"), "work").expect("writes");
+    let used = kept_worktree(&project, "used").await;
+    project.session(&app, used.clone()).await;
+
+    let found = app.manager.leftover_worktrees(&root).await.expect("lists");
+
+    let summary: Vec<_> = found
+        .iter()
+        .map(|tree| (tree.path.clone(), tree.name.as_str(), tree.state))
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            (clean.clone(), "clean", LeftoverState::Clean),
+            (dirty.clone(), "dirty", LeftoverState::Unsaved),
+        ]
+    );
+    assert_eq!(found[0].project.as_deref(), Some("repo"));
+    assert!(found[1].size > found[0].size);
+
+    let remove = async |path: &std::path::Path, removal| {
+        app.manager
+            .remove_leftover_worktree(&root, path, removal)
+            .await
+    };
+    // Neither a session's worktree nor any other folder can be deleted from here.
+    for refused in [
+        used.as_path(),
+        &project.folder(),
+        &root.join("p1"),
+        &root.join("p1/clean/../../../repo"),
+    ] {
+        assert!(matches!(
+            remove(refused, Removal::DiscardChanges).await,
+            Err(Error::NotLeftover)
+        ));
+    }
+    assert!(matches!(
+        remove(&dirty, Removal::Safe).await,
+        Err(Error::Git(kira_git::Error::UncommittedChanges))
+    ));
+    assert!(dirty.join("unsaved.txt").exists() && used.exists());
+
+    remove(&clean, Removal::Safe).await.expect("removes");
+    remove(&dirty, Removal::DiscardChanges)
+        .await
+        .expect("removes");
+    assert!(!clean.exists() && !dirty.exists() && used.exists());
+}
+
+#[tokio::test]
+async fn a_worktree_without_its_repository_is_deleted_only_after_confirming() {
+    let app = App::new().await;
+    let project = Project::new(&app).await;
+    let root = project.base.join("worktrees");
+    let path = kept_worktree(&project, "lost").await;
+    std::fs::remove_dir_all(project.folder()).expect("deletes");
+
+    let found = app.manager.leftover_worktrees(&root).await.expect("lists");
+    assert_eq!(found[0].state, LeftoverState::Unknown);
+    assert_eq!((found[0].name.as_str(), &found[0].project), ("lost", &None));
+
+    let refused = app
+        .manager
+        .remove_leftover_worktree(&root, &path, Removal::Safe)
+        .await;
+    assert!(matches!(
+        refused,
+        Err(Error::Git(kira_git::Error::NotARepository(_)))
+    ));
+    assert!(path.join("a.txt").exists());
+
+    app.manager
+        .remove_leftover_worktree(&root, &path, Removal::DiscardChanges)
+        .await
+        .expect("deletes");
+    // The project's folder goes with its last worktree.
+    assert!(!root.join("p1").exists());
+}
+
+#[tokio::test]
+async fn a_folder_inside_another_repository_is_not_taken_for_its_worktree() {
+    let app = App::new().await;
+    let project = Project::new(&app).await;
+    // The data folder itself may live in a repository, such as one for dotfiles.
+    let root = project.folder().join("worktrees");
+    let stray = root.join("p1/stray");
+    std::fs::create_dir_all(&stray).expect("folder");
+    std::fs::write(stray.join("unsaved.txt"), "work").expect("writes");
+
+    let found = app.manager.leftover_worktrees(&root).await.expect("lists");
+
+    assert_eq!(found[0].state, LeftoverState::Unknown);
 }

@@ -55,6 +55,8 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         projects::add_project,
         projects::create_project,
         projects::remove_project,
+        projects::leftover_worktrees,
+        projects::remove_leftover_worktree,
         sessions::providers,
         sessions::slash_commands,
         sessions::search_files,

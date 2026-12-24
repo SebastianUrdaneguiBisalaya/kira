@@ -103,6 +103,11 @@ impl AppState {
         })
     }
 
+    /// Where Kira keeps the worktrees it creates, in one folder per project.
+    pub(crate) fn worktrees_dir(&self) -> PathBuf {
+        self.data_dir.join("worktrees")
+    }
+
     /// An id for a terminal or an image.
     pub(crate) fn next_id(&self) -> u32 {
         let mut id = lock(&self.next_id);

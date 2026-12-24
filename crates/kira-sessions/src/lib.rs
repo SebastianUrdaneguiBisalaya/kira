@@ -7,6 +7,7 @@
 
 mod branch;
 mod error;
+mod leftover;
 mod project;
 mod restore;
 mod slot;
@@ -29,6 +30,7 @@ use kira_storage::{NewSession, ProjectId, SessionRecord, Storage};
 use tokio::{sync::broadcast, task::JoinSet};
 
 pub use error::{Error, Result};
+pub use leftover::{LeftoverState, LeftoverWorktree};
 pub use update::{Change, RunningSubagent, SessionUpdate, Workspace};
 
 use crate::slot::{Connection, MAX_QUEUED, Slot};
