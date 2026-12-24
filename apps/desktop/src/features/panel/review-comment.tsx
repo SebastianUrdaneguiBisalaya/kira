@@ -83,12 +83,12 @@ function Editor({
     >
       <Field>
         <Textarea
-          rows={2}
+          rows={1}
           required
           aria-label={t("comment.label")}
           placeholder={t("comment.label")}
           aria-invalid={problem !== undefined}
-          className="min-h-0 resize-none text-xs md:text-xs"
+          className="max-h-48 min-h-0 resize-none overflow-y-auto text-xs md:text-xs"
           {...register("body")}
         />
         {problem && <FieldError>{t(problem as Parameters<typeof t>[0])}</FieldError>}
@@ -123,7 +123,7 @@ export function ReviewCommentCard({
   const edit = useReview((state) => state.edit);
   const remove = useReview((state) => state.remove);
   return (
-    <div className="m-2 flex max-w-2xl flex-col gap-2 rounded-lg border bg-card p-3 font-sans text-xs text-card-foreground">
+    <div className="m-2 flex flex-col gap-2 rounded-lg border bg-card p-3 font-sans text-xs text-card-foreground">
       <div className="flex min-h-6 items-center gap-1 text-muted-foreground">
         <span className="min-w-0 flex-1 truncate">
           {placeOf(comment)}

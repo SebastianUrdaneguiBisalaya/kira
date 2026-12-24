@@ -3,12 +3,13 @@ import type { SessionId } from "@kira/ipc";
 
 import { sendMessage } from "../chat/send";
 import { text } from "../preferences/store";
+import type { CodeRange } from "./code-range";
 import { useDiff } from "./diff-store";
 import { isReady, useReview } from "./review-store";
 import type { ReviewComment } from "./review-store";
 
 /** "Line 4", "Lines 4–8", or the same for removed lines. */
-export function placeOf({ from, to, removed }: ReviewComment) {
+export function placeOf({ from, to, removed }: Pick<CodeRange, "from" | "to" | "removed">) {
   if (from === to) {
     return text(removed ? "review.place.removedLine" : "review.place.line", { line: from });
   }

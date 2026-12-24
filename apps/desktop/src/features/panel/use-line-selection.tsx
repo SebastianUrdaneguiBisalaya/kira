@@ -70,6 +70,7 @@ export function useLineSelection(
         }
         // Dragging selects lines, not text.
         event.preventDefault();
+        window.getSelection()?.removeAllRanges();
         select({ lines, anchor: index, head: index });
         const drag = new AbortController();
         dragging.current = drag;
@@ -144,7 +145,11 @@ export function useLineSelection(
           // The mouse is handled by the whole cell; this is only Enter and Space.
           onClick={(event) => event.detail === 0 && onPress(index)}
         >
-          {inHoverState ? <PlusIcon className="size-[1.5em]" /> : renderDefault()}
+          {inHoverState ? (
+            <PlusIcon className="size-[1.5em] rounded-sm bg-primary text-primary-foreground" />
+          ) : (
+            renderDefault()
+          )}
         </button>
       );
     },

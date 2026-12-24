@@ -11,6 +11,7 @@ import type { DiffLine } from "./code-range";
 import { ReviewCommentCard } from "./review-comment";
 import { useReview } from "./review-store";
 import type { ReviewComment } from "./review-store";
+import { SelectedCodeButton } from "./selected-code-button";
 import { useLineSelection } from "./use-line-selection";
 
 import "react-diff-view/style/index.css";
@@ -127,23 +128,25 @@ export default function DiffView({
         />
       ))}
       {file && file.hunks.length > 0 ? (
-        <div
-          ref={table}
-          className="kira-diff [scrollbar-gutter:stable] overflow-x-auto rounded-md border text-xs"
-        >
-          <Diff
-            viewType="unified"
-            diffType={file.type}
-            hunks={file.hunks}
-            widgets={widgets}
-            selectedChanges={highlighted}
-            gutterEvents={gutterEvents}
-            codeEvents={codeEvents}
-            renderGutter={renderGutter}
+        <SelectedCodeButton lines={lines} indexes={indexes} onSelect={comment}>
+          <div
+            ref={table}
+            className="kira-diff [scrollbar-gutter:stable] overflow-x-auto rounded-md border text-xs"
           >
-            {(hunks) => hunks.map((hunk) => <Hunk key={hunk.content} hunk={hunk} />)}
-          </Diff>
-        </div>
+            <Diff
+              viewType="unified"
+              diffType={file.type}
+              hunks={file.hunks}
+              widgets={widgets}
+              selectedChanges={highlighted}
+              gutterEvents={gutterEvents}
+              codeEvents={codeEvents}
+              renderGutter={renderGutter}
+            >
+              {(hunks) => hunks.map((hunk) => <Hunk key={hunk.content} hunk={hunk} />)}
+            </Diff>
+          </div>
+        </SelectedCodeButton>
       ) : (
         <p className="text-xs text-muted-foreground">{t("panel.diff.empty")}</p>
       )}
