@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 
+import { DiffArea } from "../panel/diff-area";
 import { useSelectedSession } from "../sessions/navigation";
 import { Composer } from "./composer";
 import { EmptyState } from "./empty-state";
@@ -26,16 +27,18 @@ export function ChatPage() {
   }, [selected, prune]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <SessionHeader />
-      <div className="min-h-0 flex-1">
-        {selected && chat ? (
-          <Timeline id={selected} chat={chat} />
-        ) : selected ? null : (
-          <EmptyState />
-        )}
+    <DiffArea>
+      <div className="flex h-full min-h-0 flex-col">
+        <SessionHeader />
+        <div className="min-h-0 flex-1">
+          {selected && chat ? (
+            <Timeline id={selected} chat={chat} />
+          ) : selected ? null : (
+            <EmptyState />
+          )}
+        </div>
+        <Composer session={selected} />
       </div>
-      <Composer session={selected} />
-    </div>
+    </DiffArea>
   );
 }
