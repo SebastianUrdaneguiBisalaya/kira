@@ -1,29 +1,23 @@
 import { useCallback, useState } from "react";
 
 import { useOnMount } from "#hooks/use-on-mount";
-import { git, sessions } from "@kira/ipc";
-import type { AgentCli, ProviderInfo, Tools } from "@kira/ipc";
+import { git } from "@kira/ipc";
+import type { Tools } from "@kira/ipc";
 
-/** The agent CLIs and developer tools installed, `null` while looking, and the agents' models. */
+import { detectAgents, useAgents } from "../agents/store";
+
+/** The agent CLIs and developer tools installed; `null` while looking. */
 export function useDetection() {
-  const [agents, setAgents] = useState<AgentCli[] | null>(null);
+  const agents = useAgents((state) => (state.looking ? null : state.agents));
   const [tools, setTools] = useState<Tools | null>(null);
-  const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const load = useCallback(async () => {
-    const [foundAgents, foundTools, foundProviders] = await Promise.all([
-      sessions.agentClis(),
-      git.tools(),
-      sessions.providers(),
-    ]);
-    setAgents(foundAgents);
+    const [foundTools] = await Promise.all([git.tools(), detectAgents()]);
     setTools(foundTools);
-    setProviders(foundProviders);
   }, []);
   useOnMount(load);
   const detect = () => {
-    setAgents(null);
     setTools(null);
     load().catch((error: unknown) => console.error(error));
   };
-  return { agents, tools, providers, detect };
+  return { agents, tools, detect };
 }

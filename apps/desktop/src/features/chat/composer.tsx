@@ -12,7 +12,7 @@ import {
 import { useCallback, useRef, useState } from "react";
 import type { ClipboardEvent, KeyboardEvent } from "react";
 
-import { findModel, firstChoice } from "#lib/models";
+import { defaultChoice, findModel } from "#lib/models";
 import type { ModelChoice } from "#lib/models";
 import { dialogs, sessions } from "@kira/ipc";
 import type { Effort, PermissionMode, ProjectId, SessionId, Workspace } from "@kira/ipc";
@@ -32,6 +32,7 @@ import {
 } from "@kira/ui/components/input-group";
 
 import { useLayout } from "../../layouts/store";
+import { useEnabledProviders, useProviders } from "../agents/store";
 import { useDictation } from "../dictation/use-dictation";
 import { usePreferences, useText } from "../preferences/store";
 import { useProjects } from "../projects/store";
@@ -46,7 +47,6 @@ import { Suggestions } from "./suggestions";
 import { TargetRow } from "./target-row";
 import { thumbnail } from "./thumbnail";
 import { useSessionRecord, useSuggestedWorkspace } from "./use-composer-data";
-import { useProviders } from "./use-providers";
 import { tokenAt, useSuggestions } from "./use-suggestions";
 import type { Suggestion } from "./use-suggestions";
 
@@ -69,7 +69,10 @@ export function Composer({ session }: { session: SessionId | null }) {
   const sidebarProject = useSidebar((state) => state.project);
   const chat = useChat((state) => (session ? state.chats[session] : undefined));
   const [record, setRecord] = useSessionRecord(session);
-  const providers = useProviders();
+  // One turned off is not offered to new sessions, but its own go on.
+  const allProviders = useProviders();
+  const enabledProviders = useEnabledProviders();
+  const providers = session ? allProviders : enabledProviders;
   const projects = useProjects((state) => state.available);
 
   const [text, setText] = useState("");
@@ -115,18 +118,12 @@ export function Composer({ session }: { session: SessionId | null }) {
     "projectFolder";
 
   // The model and the mode: the session's own, or the defaults of a new one.
-  const savedChoice: ModelChoice | null =
-    saved?.sessionProvider && saved.sessionModel
-      ? { provider: saved.sessionProvider, model: saved.sessionModel }
-      : null;
-  // The saved one may be gone, such as when its agent was uninstalled.
-  const defaultChoice =
-    !providers || findModel(providers.providers, savedChoice)
-      ? savedChoice
-      : firstChoice(providers.providers);
+  const offered = providers?.providers ?? null;
   const choice: ModelChoice | null = record
     ? { provider: record.provider, model: record.model }
-    : (choicePick ?? defaultChoice);
+    : choicePick && findModel(offered ?? [], choicePick)
+      ? choicePick
+      : defaultChoice(saved, offered);
   const mode: PermissionMode =
     record?.permissionMode ?? modePick ?? saved?.sessionPermissionMode ?? "ask";
   const effort: Effort | null = record ? record.effort : effortPick;
@@ -189,7 +186,7 @@ export function Composer({ session }: { session: SessionId | null }) {
       ? {
           project,
           workspace,
-          choice: choicePick ?? defaultChoice,
+          choice,
           mode: modePick ?? mode,
           effort: effortPick,
         }
@@ -230,7 +227,7 @@ export function Composer({ session }: { session: SessionId | null }) {
     const model = next.choice ?? choice;
     const permission = next.mode ?? mode;
     // Efforts belong to a model: another one keeps the chosen level only if it has it.
-    const accepted = findModel(providers?.providers ?? [], model)?.efforts ?? [];
+    const accepted = findModel(offered ?? [], model)?.efforts ?? [];
     const kept = !next.choice || (effort && accepted.includes(effort)) ? effort : null;
     const level = next.effort === undefined ? kept : next.effort;
     if (!record || !model) {

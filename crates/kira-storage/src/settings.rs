@@ -244,6 +244,9 @@ pub struct Settings {
     /// Effort new sessions of `session_provider` start with. `None` leaves
     /// it to the provider.
     pub session_effort: Option<Effort>,
+    /// Agents not offered for new sessions. The sessions they already have
+    /// stay and can go on.
+    pub disabled_agents: Vec<ProviderId>,
     /// Language dictation listens for.
     pub dictation_language: DictationLanguage,
     /// Onboarding was completed, so it is not shown again.
@@ -269,6 +272,7 @@ impl Default for Settings {
             session_model: None,
             session_permission_mode: PermissionMode::Ask,
             session_effort: None,
+            disabled_agents: Vec::new(),
             dictation_language: DictationLanguage::default(),
             onboarded: false,
         }
@@ -326,7 +330,7 @@ impl Storage {
                             session_provider, session_model, session_permission_mode, onboarded,
                             session_effort, dictation_language,
                             interface_font, code_font, font_size, heatmap_palette,
-                            heading_font, tint, tint_strength
+                            heading_font, tint, tint_strength, disabled_agents
                      FROM settings",
                     [],
                     |row| {
@@ -352,6 +356,7 @@ impl Storage {
                             heading_font: row.get(15)?,
                             tint: row.get(16)?,
                             tint_strength: row.get(17)?,
+                            disabled_agents: agents_from_text(&row.get::<_, String>(18)?),
                         })
                     },
                 )
@@ -374,9 +379,9 @@ impl Storage {
                       session_provider, session_model, session_permission_mode, onboarded,
                       session_effort, dictation_language,
                       interface_font, code_font, font_size, heatmap_palette,
-                      heading_font, tint, tint_strength)
+                      heading_font, tint, tint_strength, disabled_agents)
                  VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                         ?17, ?18)",
+                         ?17, ?18, ?19)",
                 params![
                     settings.notifications,
                     settings.github_check,
@@ -395,13 +400,27 @@ impl Storage {
                     settings.heatmap_palette,
                     settings.heading_font,
                     settings.tint,
-                    settings.tint_strength
+                    settings.tint_strength,
+                    agents_text(&settings.disabled_agents)
                 ],
             )?;
             Ok(())
         })
         .await
     }
+}
+
+/// Provider ids are Kira's own short words, so a comma separates them.
+fn agents_text(agents: &[ProviderId]) -> String {
+    let ids: Vec<_> = agents.iter().map(ProviderId::as_str).collect();
+    ids.join(",")
+}
+
+fn agents_from_text(text: &str) -> Vec<ProviderId> {
+    text.split(',')
+        .filter(|id| !id.is_empty())
+        .map(ProviderId::new)
+        .collect()
 }
 
 fn language_text(language: DictationLanguage) -> &'static str {
@@ -510,7 +529,7 @@ mod tests {
 
         assert_eq!((look.tint, look.tint_strength), (Tint::Neutral, 100));
 
-        for (editor, theme, locale, model, mode, effort, language) in [
+        for (editor, theme, locale, model, mode, effort, language, disabled) in [
             (
                 "zed",
                 Theme::Light,
@@ -519,6 +538,7 @@ mod tests {
                 PermissionMode::Plan,
                 Some(Effort::XHigh),
                 DictationLanguage::Spanish,
+                &["claude", "codex"][..],
             ),
             (
                 "cursor",
@@ -528,6 +548,7 @@ mod tests {
                 PermissionMode::Ask,
                 None,
                 DictationLanguage::Auto,
+                &[],
             ),
             (
                 "vscode",
@@ -537,6 +558,7 @@ mod tests {
                 PermissionMode::AcceptEdits,
                 Some(Effort::Low),
                 DictationLanguage::English,
+                &["codex"],
             ),
         ] {
             let chosen = Settings {
@@ -549,6 +571,7 @@ mod tests {
                 session_model: model.map(ModelId::new),
                 session_permission_mode: mode,
                 session_effort: effort,
+                disabled_agents: disabled.iter().copied().map(ProviderId::new).collect(),
                 dictation_language: language,
                 // Every choice differs from the default, so none is lost on the way.
                 interface_font: InterfaceFont::Geist,

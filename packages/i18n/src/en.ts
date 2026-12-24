@@ -370,6 +370,11 @@ export const en = {
   "settings.about.updates.view": "View update",
   "settings.about.version": "Version",
   "settings.about.website": "Kira website",
+  "settings.agents": "Agents",
+  "settings.agents.check.hint": "After installing an agent CLI.",
+  "settings.agents.hint":
+    "Turn off an agent to stop offering it for new sessions. Its sessions stay and can go on. At least one stays on.",
+  "settings.agents.use": "Use {agent}",
   "settings.appearance": "Appearance",
   "settings.appearance.codeFont": "Code font",
   "settings.appearance.codeFont.hint": "The font of code and the terminal.",

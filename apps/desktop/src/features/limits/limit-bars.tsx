@@ -6,8 +6,8 @@ import type { UsageLimit } from "@kira/ipc";
 import { Progress } from "@kira/ui/components/progress";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kira/ui/components/tooltip";
 
-import { useProviders } from "../chat/use-providers";
-import { useText } from "../preferences/store";
+import { useProviders } from "../agents/store";
+import { usePreferences, useText } from "../preferences/store";
 import { useLive } from "../sessions/live";
 import { loadLimits, useLimits } from "./store";
 
@@ -64,17 +64,22 @@ function LimitBar({ limit, agent, now }: { limit: UsageLimit; agent: string; now
 }
 
 /**
- * The limits of the open session's provider, or of every provider when none is open. Nothing for
- * a provider that reports none.
+ * The limits of the open session's provider or, when none is open, of every provider that is not
+ * turned off. Nothing for a provider that reports none.
  */
 export function LimitBars() {
   const provider = useLive((state) => state.session?.provider);
   const providers = useLimits((state) => state.providers);
   const names = useProviders()?.names;
+  const disabled = usePreferences((state) => state.saved?.disabledAgents);
   const now = useNow();
   useOnMount(loadLimits);
   return providers
-    .filter((item) => item.limits.length > 0 && (!provider || item.provider === provider))
+    .filter(
+      (item) =>
+        item.limits.length > 0 &&
+        (provider ? item.provider === provider : !disabled?.includes(item.provider)),
+    )
     .map((item) => (
       <div key={item.provider} className="flex items-center gap-3">
         <ProviderIcon provider={item.provider} className="size-3.5 shrink-0" />

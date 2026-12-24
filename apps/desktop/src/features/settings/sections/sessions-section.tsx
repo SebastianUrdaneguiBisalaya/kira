@@ -1,14 +1,13 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { ChoiceSelect } from "#components/choice-select";
 import type { Choice } from "#components/choice-select";
 import type { ModelGroup } from "#components/model-groups";
-import { useOnMount } from "#hooks/use-on-mount";
-import { findModel } from "#lib/models";
+import { defaultChoice, findModel } from "#lib/models";
 import type { ModelChoice } from "#lib/models";
-import { sessions } from "@kira/ipc";
-import type { AgentCli, Effort, PermissionMode, ProviderInfo } from "@kira/ipc";
+import type { Effort, PermissionMode } from "@kira/ipc";
 
+import { useEnabledProviders } from "../../agents/store";
 import { save, usePreferences, useText } from "../../preferences/store";
 import { ModelPicker } from "../model-picker";
 import { SettingRow, SettingsSection } from "../setting-row";
@@ -18,45 +17,29 @@ const permissionModes: PermissionMode[] = ["ask", "acceptEdits", "plan"];
 /** What new sessions start with: the model, the permission mode and the effort. */
 export function SessionsSection() {
   const t = useText();
-  const provider = usePreferences((state) => state.saved?.sessionProvider ?? null);
-  const model = usePreferences((state) => state.saved?.sessionModel ?? null);
-  const mode = usePreferences((state) => state.saved?.sessionPermissionMode ?? "ask");
-  const effort = usePreferences((state) => state.saved?.sessionEffort ?? null);
-  const [providers, setProviders] = useState<ProviderInfo[]>([]);
-  const [agents, setAgents] = useState<AgentCli[]>([]);
+  const saved = usePreferences((state) => state.saved);
+  const mode = saved?.sessionPermissionMode ?? "ask";
+  const enabled = useEnabledProviders();
 
-  useOnMount(async () => {
-    const [foundProviders, foundAgents] = await Promise.all([
-      sessions.providers(),
-      sessions.agentClis(),
-    ]);
-    setProviders(foundProviders);
-    setAgents(foundAgents);
-  });
-
-  // Models only of the supported agents that are installed, one group per agent.
+  // One group per agent.
   const modelGroups = useMemo(
     (): ModelGroup[] =>
-      providers
-        .filter((info) =>
-          agents.some((agent) => agent.id === info.id && agent.supported && agent.installed),
-        )
-        .map((info) => ({
-          id: info.id,
-          name: agents.find((agent) => agent.id === info.id)?.name ?? info.id,
-          models: info.models,
-        })),
-    [providers, agents],
+      (enabled?.providers ?? []).map((info) => ({
+        id: info.id,
+        name: enabled?.names[info.id] ?? info.id,
+        models: info.models,
+      })),
+    [enabled],
   );
-  const choice = useMemo(
-    (): ModelChoice | null => (provider && model ? { provider, model } : null),
-    [provider, model],
-  );
+  const choice = useMemo(() => defaultChoice(saved, enabled?.providers ?? null), [saved, enabled]);
   const modeItems = useMemo(
     () => permissionModes.map((value) => ({ value, label: t(`permissionMode.${value}`) })),
     [t],
   );
-  const efforts = findModel(providers, choice)?.efforts;
+  const efforts = findModel(enabled?.providers ?? [], choice)?.efforts;
+  // The saved effort is for the saved model, which may not be the one shown.
+  const effort =
+    saved?.sessionEffort && choice?.provider === saved.sessionProvider ? saved.sessionEffort : null;
   const effortItems = useMemo(
     (): Choice<Effort | null>[] => [
       { value: null, label: t("chat.effort.default") },
@@ -66,7 +49,7 @@ export function SessionsSection() {
   );
 
   const chooseModel = (next: ModelChoice) => {
-    const found = findModel(providers, next);
+    const found = findModel(enabled?.providers ?? [], next);
     if (!found) {
       return;
     }
@@ -110,7 +93,13 @@ export function SessionsSection() {
             label={t("settings.sessions.effort")}
             value={effort}
             items={effortItems}
-            onChange={(value) => save({ sessionEffort: value })}
+            onChange={(value) =>
+              save({
+                sessionProvider: choice?.provider,
+                sessionModel: choice?.model,
+                sessionEffort: value,
+              })
+            }
           />
         </SettingRow>
       )}

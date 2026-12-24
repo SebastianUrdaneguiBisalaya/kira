@@ -1,6 +1,7 @@
 /** The settings dialog: sections on the left, the chosen one on the right. Every change saves at once. */
 import {
   BellIcon,
+  BotIcon,
   CodeIcon,
   GitPullRequestIcon,
   HardDriveIcon,
@@ -23,6 +24,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kira/ui/components/ta
 import { useLayout } from "../../layouts/store";
 import { useText } from "../preferences/store";
 import { AboutSection } from "./sections/about-section";
+import { AgentsSection } from "./sections/agents-section";
 import { AppearanceSection } from "./sections/appearance-section";
 import { DictationSection } from "./sections/dictation-section";
 import { EditorSection } from "./sections/editor-section";
@@ -72,6 +74,14 @@ const sections: Section[] = [
     terms: ["settings.github.check"],
     icon: GitPullRequestIcon,
     Content: GitHubSection,
+  },
+  {
+    id: "agents",
+    group: 1,
+    title: "settings.agents",
+    terms: ["onboarding.checkAgain"],
+    icon: BotIcon,
+    Content: AgentsSection,
   },
   {
     id: "sessions",

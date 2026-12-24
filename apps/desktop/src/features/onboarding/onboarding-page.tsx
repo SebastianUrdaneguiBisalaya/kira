@@ -31,8 +31,9 @@ import {
 import { Switch } from "@kira/ui/components/switch";
 import { ToggleGroup, ToggleGroupItem } from "@kira/ui/components/toggle-group";
 
+import { AgentChip } from "../agents/agent-chip";
+import { useAgents } from "../agents/store";
 import { usePreferences, useText } from "../preferences/store";
-import { AgentChip } from "./components/agent-chip";
 import { ToolStatus } from "./components/tool-status";
 import { useDetection } from "./use-detection";
 
@@ -46,7 +47,8 @@ const modelKey = (choice: ModelChoice) => `${choice.provider}\n${choice.model}`;
 export function OnboardingPage() {
   const t = useText();
   const { theme, locale, saved, change } = usePreferences();
-  const { agents, tools, providers: allProviders, detect } = useDetection();
+  const { agents, tools, detect } = useDetection();
+  const usable = useAgents((state) => state.usable);
   const [installedEditors, setInstalledEditors] = useState<Editor[]>([]);
   // `undefined` until the user picks one; until then the first found is shown.
   const [pickedEditor, setEditor] = useState<string | null | undefined>(saved?.editor ?? undefined);
@@ -68,11 +70,7 @@ export function OnboardingPage() {
   });
 
   const editor = pickedEditor === undefined ? (installedEditors[0]?.id ?? null) : pickedEditor;
-  // Models only of the supported agents that are installed.
-  const usable = new Set(
-    (agents ?? []).filter((agent) => agent.supported && agent.installed).map((agent) => agent.id),
-  );
-  const providers = allProviders.filter((provider) => usable.has(provider.id));
+  const providers = usable?.providers ?? [];
   const model = pickedModel ?? firstChoice(providers);
 
   const toggleNotifications = async (on: boolean) => {
@@ -109,7 +107,7 @@ export function OnboardingPage() {
   // One group per provider, named as the detected agent.
   const modelGroups = providers.map((provider) => ({
     id: provider.id,
-    name: agents?.find((agent) => agent.id === provider.id)?.name ?? provider.id,
+    name: usable?.names[provider.id] ?? provider.id,
     items: provider.models.map((item) => ({
       value: modelKey({ provider: provider.id, model: item.id }),
       label: item.name,

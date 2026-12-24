@@ -373,6 +373,11 @@ export const es: Messages = {
   "settings.about.updates.view": "Ver actualización",
   "settings.about.version": "Versión",
   "settings.about.website": "Sitio web de Kira",
+  "settings.agents": "Agentes",
+  "settings.agents.check.hint": "Después de instalar la CLI de un agente.",
+  "settings.agents.hint":
+    "Desactiva un agente para dejar de ofrecerlo en sesiones nuevas. Sus sesiones se conservan y pueden continuar. Al menos uno queda activado.",
+  "settings.agents.use": "Usar {agent}",
   "settings.appearance": "Apariencia",
   "settings.appearance.codeFont": "Fuente del código",
   "settings.appearance.codeFont.hint": "La fuente del código y la terminal.",
