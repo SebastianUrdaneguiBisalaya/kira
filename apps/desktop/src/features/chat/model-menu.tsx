@@ -10,8 +10,8 @@ import { Button } from "@kira/ui/components/button";
 import { Command, CommandGroup, CommandItem, CommandList } from "@kira/ui/components/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@kira/ui/components/popover";
 
+import type { Providers } from "../agents/store";
 import { useText } from "../preferences/store";
-import type { Providers } from "./use-providers";
 
 /**
  * The model, its effort and the permission mode, behind one button that reads like "Opus 4.6 High".

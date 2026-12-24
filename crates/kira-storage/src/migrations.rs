@@ -121,6 +121,9 @@ const MIGRATIONS: &[&str] = &[
     // 16: the color that tints the interface, and how strong it is.
     "ALTER TABLE settings ADD COLUMN tint TEXT NOT NULL DEFAULT 'neutral';
     ALTER TABLE settings ADD COLUMN tint_strength INTEGER NOT NULL DEFAULT 100;",
+    // 17: agents the user turned off, by provider id. Those not listed are on, so one installed
+    // later can be used without asking.
+    "ALTER TABLE settings ADD COLUMN disabled_agents TEXT NOT NULL DEFAULT '';",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.
@@ -212,6 +215,11 @@ mod tests {
             })
             .expect("reads");
         assert_eq!(tint, ("neutral".into(), 100));
+
+        let disabled: String = connection
+            .query_row("SELECT disabled_agents FROM settings", [], |row| row.get(0))
+            .expect("reads");
+        assert_eq!(disabled, "");
     }
 
     #[test]

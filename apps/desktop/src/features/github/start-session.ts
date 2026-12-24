@@ -1,8 +1,11 @@
+import { defaultChoice } from "#lib/models";
 import { sessions } from "@kira/ipc";
 import type { ProjectId, SessionId } from "@kira/ipc";
 
+import { enabledProviders } from "../agents/store";
 import { sendMessage } from "../chat/send";
 import { useChat } from "../chat/store";
+import { usePreferences } from "../preferences/store";
 import { useSessions } from "../sessions/store";
 
 /**
@@ -18,11 +21,12 @@ export async function startIssueSession(
   number: number,
   open: (id: SessionId) => void,
 ) {
+  const choice = defaultChoice(usePreferences.getState().saved, await enabledProviders());
   const { session, firstMessage } = await sessions.startFromIssue({
     projectId,
     number,
-    provider: null,
-    model: null,
+    provider: choice?.provider ?? null,
+    model: choice?.model ?? null,
     permissionMode: null,
   });
   useSessions.getState().touch();

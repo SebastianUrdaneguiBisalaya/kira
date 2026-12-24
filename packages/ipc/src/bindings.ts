@@ -621,6 +621,11 @@ sessionPermissionMode: PermissionMode,
  */
 sessionEffort: Effort | null, 
 /**
+ * Agents not offered for new sessions. The sessions they already have
+ * stay and can go on.
+ */
+disabledAgents: Array<ProviderId>, 
+/**
  * Language dictation listens for.
  */
 dictationLanguage: DictationLanguage, 

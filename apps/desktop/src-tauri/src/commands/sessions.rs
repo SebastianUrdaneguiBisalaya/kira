@@ -245,7 +245,7 @@ pub(super) async fn create_session(
 ///
 /// # Errors
 ///
-/// Fails without a model to use or when the provider is unknown.
+/// Fails without a model to use, or when the provider is unknown or turned off.
 async fn session_choice(
     state: &AppState,
     provider: Option<ProviderId>,
@@ -253,12 +253,13 @@ async fn session_choice(
     permission_mode: Option<PermissionMode>,
     effort: Option<Effort>,
 ) -> CommandResult<SessionChoice> {
-    let mut choice = state
-        .storage
-        .settings()
-        .await?
+    let settings = state.storage.settings().await?;
+    let mut choice = settings
         .session_choice(provider, model, permission_mode, effort)
         .ok_or_else(|| CommandError::other("choose a model for the session"))?;
+    if settings.disabled_agents.contains(&choice.provider) {
+        return Err(CommandError::other("the agent is turned off"));
+    }
     let driver = state.driver(&choice.provider)?;
     if effort.is_none()
         && let Some(saved) = choice.effort

@@ -6,13 +6,13 @@ import {
   OpenCodeDark,
   OpenCodeLight,
 } from "@ridemountainpig/svgl-react";
-import type { ComponentType, SVGProps } from "react";
+import type { ComponentType, ReactNode, SVGProps } from "react";
 
 import type { MessageKey } from "@kira/i18n";
 import type { AgentCli } from "@kira/ipc";
 import { Badge } from "@kira/ui/components/badge";
 
-import { useText } from "../../preferences/store";
+import { useText } from "../preferences/store";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -24,8 +24,8 @@ const agentIcons: Record<string, { light: Icon; dark: Icon }> = {
   gemini: { light: Gemini, dark: Gemini },
 };
 
-/** An agent CLI, dimmed when it cannot be used yet. */
-export function AgentChip({ agent }: { agent: AgentCli }) {
+/** An agent CLI, dimmed when it cannot be used yet, and any control for it. */
+export function AgentChip({ agent, children }: { agent: AgentCli; children?: ReactNode }) {
   const t = useText();
   const icons = agentIcons[agent.id];
   const status: MessageKey = !agent.supported
@@ -49,6 +49,7 @@ export function AgentChip({ agent }: { agent: AgentCli }) {
       <Badge variant={agent.supported && agent.installed ? "secondary" : "outline"}>
         {t(status)}
       </Badge>
+      {children}
     </li>
   );
 }

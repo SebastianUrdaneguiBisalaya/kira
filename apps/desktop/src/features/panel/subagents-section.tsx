@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { sessions } from "@kira/ipc";
 import { Button } from "@kira/ui/components/button";
 
+import { useProviders } from "../agents/store";
 import { useChat } from "../chat/store";
-import { useProviders } from "../chat/use-providers";
 import { useText } from "../preferences/store";
 import { useLive } from "../sessions/live";
 import { PanelSection } from "./section";
