@@ -2219,9 +2219,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "kira-codex"
+version = "0.1.5"
+dependencies = [
+ "kira-core",
+ "libc",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "kira-core"
 version = "0.1.5"
 dependencies = [
+ "libc",
  "serde",
  "thiserror 2.0.21",
  "tokio",

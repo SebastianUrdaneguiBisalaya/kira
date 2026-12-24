@@ -17,7 +17,7 @@ Priorities, in order: data safety (never lose or damage the user's code), perfor
 
 ## Providers
 
-- Business logic is provider-agnostic. A provider is a driver behind the trait in `kira-core`; the first one is Claude (`kira-claude`).
+- Business logic is provider-agnostic. A provider is a driver behind the trait in `kira-core`; there is one for Claude (`kira-claude`) and one for Codex (`kira-codex`).
 - No provider-specific type or assumption outside its driver crate. Drivers declare capabilities; the UI hides what is unsupported.
 - Run the user's installed, unmodified CLI. Never offer a provider login, never read, store or forward provider credentials, never disable a CLI auth method.
 - Never use a provider's name or logo as part of Kira's brand. Showing them to identify a model is fine.
@@ -47,6 +47,7 @@ apps/
 crates/             # Rust business logic, no Tauri dependency
   kira-core/        # shared types, errors, agent driver trait, pagination
   kira-claude/      # Claude driver
+  kira-codex/       # Codex driver
   kira-storage/     # SQLite: projects, sessions, history, usage
   kira-sessions/    # concurrent session manager
   kira-git/         # git, worktrees, GitHub through gh

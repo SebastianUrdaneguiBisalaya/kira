@@ -114,6 +114,7 @@ All business logic lives in Rust crates that know nothing about the UI. Provider
 | `packages/i18n` | English and Spanish translations |
 | `crates/kira-core` | Shared types and the agent driver trait |
 | `crates/kira-claude` | Claude Code driver |
+| `crates/kira-codex` | Codex driver |
 | `crates/kira-sessions` | Concurrent session manager |
 | `crates/kira-storage` | Local database |
 | `crates/kira-git` | Git, worktrees and GitHub |
