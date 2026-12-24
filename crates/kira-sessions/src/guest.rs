@@ -13,7 +13,7 @@ use kira_core::{
     AgentDriver, AgentEvent, Message, ModelId, PermissionDecision, PermissionMode, Prompt,
     ProviderId, Role, SessionConfig, SessionHandle, SessionId,
 };
-use kira_storage::StoredMessage;
+use kira_storage::{SessionRecord, StoredMessage};
 use tokio::sync::watch;
 
 use crate::{
@@ -27,7 +27,26 @@ const CONTEXT_CHARS: usize = 4_000;
 /// Bytes after which the rest of an answer is dropped, so memory stays bounded.
 const MAX_ANSWER: usize = 1024 * 1024;
 
-/// A guest that is answering.
+/// What a guest was asked to do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Task {
+    /// Answer a message of the chat.
+    Answer,
+    /// Review the changes.
+    Review,
+}
+
+/// A guest that was given its place in the registry.
+pub(crate) struct Entered {
+    pub(crate) guest: Arc<Guest>,
+    /// Its place, to be removed when it ends.
+    pub(crate) key: (SessionId, Task),
+    stopped: watch::Receiver<bool>,
+    /// Tells that it ended by being dropped.
+    _ending: watch::Sender<()>,
+}
+
+/// A guest that is working.
 pub(crate) struct Guest {
     agent: ProviderId,
     answer: Mutex<Answer>,
@@ -40,6 +59,11 @@ pub(crate) struct Guest {
 impl Guest {
     fn answer(&self) -> MutexGuard<'_, Answer> {
         self.answer.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What it wrote, leaving nothing behind.
+    pub(crate) fn take_answer(&self) -> String {
+        std::mem::take(&mut self.answer().text)
     }
 
     /// Stops it and waits until nothing of it is left running.
@@ -112,6 +136,31 @@ impl SessionManager {
         prompt: Prompt,
     ) -> Result<i64> {
         let record = self.shared.storage.session(id.clone()).await?;
+        let driver = self.guest_driver(&record, agent, !prompt.images().is_empty())?;
+        let entered = self.enter(id, Task::Answer, agent)?;
+        let (question, prompt) = match self.record_question(&record, agent, prompt).await {
+            Ok(asked) => asked,
+            Err(error) => {
+                self.shared.registry().guests.remove(&entered.key);
+                return Err(error);
+            }
+        };
+
+        let shared = Arc::clone(&self.shared);
+        tokio::spawn(async move {
+            let outcome = run(&shared, &entered, driver.as_ref(), &record, model, &prompt).await;
+            finish(&shared, &entered, outcome.map(drop)).await;
+        });
+        Ok(question)
+    }
+
+    /// The driver of a guest for this session.
+    pub(crate) fn guest_driver(
+        &self,
+        record: &SessionRecord,
+        agent: &ProviderId,
+        images: bool,
+    ) -> Result<Arc<dyn AgentDriver>> {
         if agent == &record.provider {
             return Err(Error::OwnAgent);
         }
@@ -123,11 +172,16 @@ impl SessionManager {
         {
             return Err(kira_core::Error::UnsupportedPermissionMode(PermissionMode::Plan).into());
         }
-        if !prompt.images().is_empty() && !capabilities.images {
+        if images && !capabilities.images {
             return Err(kira_core::Error::ImagesUnsupported.into());
         }
+        Ok(driver)
+    }
 
-        let (stop, mut stopped) = watch::channel(false);
+    /// Takes the place of a guest, so there is one per session and task, and
+    /// quitting finds it.
+    pub(crate) fn enter(&self, id: &SessionId, task: Task, agent: &ProviderId) -> Result<Entered> {
+        let (stop, stopped) = watch::channel(false);
         let (ending, ended) = watch::channel(());
         let guest = Arc::new(Guest {
             agent: agent.clone(),
@@ -135,66 +189,47 @@ impl SessionManager {
             stop,
             ended,
         });
-        {
-            let mut registry = self.shared.registry();
-            if registry.shutting_down {
-                return Err(Error::ShuttingDown);
-            }
-            if registry.guests.contains_key(id) {
-                return Err(Error::Busy);
-            }
-            registry.guests.insert(id.clone(), Arc::clone(&guest));
+        let key = (id.clone(), task);
+        let mut registry = self.shared.registry();
+        if registry.shutting_down {
+            return Err(Error::ShuttingDown);
         }
-        let asked = self.record_question(id, &record.provider, &guest, prompt);
-        let (question, prompt) = match asked.await {
-            Ok(asked) => asked,
-            Err(error) => {
-                self.shared.registry().guests.remove(id);
-                return Err(error);
-            }
-        };
-
-        let config = SessionConfig {
-            working_dir: record.working_dir,
-            model,
-            permission_mode: PermissionMode::Plan,
-            effort: None,
-            spent_usd: 0.0,
-        };
-        let shared = Arc::clone(&self.shared);
-        let id = id.clone();
-        tokio::spawn(async move {
-            let mut handle = None;
-            let answered = tokio::select! {
-                () = async { let _ = stopped.wait_for(|stop| *stop).await; } => Ok(()),
-                answered = converse(
-                    &shared, &id, &guest, driver.as_ref(), config, &prompt, &mut handle,
-                ) => answered,
-            };
-            let closed = match handle {
-                Some(handle) => handle.stop().await,
-                // Dropping a start halfway ends its process.
-                None => Ok(()),
-            };
-            let outcome = answered.and(closed.map_err(Error::from));
-            finish(&shared, &id, &guest, outcome).await;
-            drop(ending);
-        });
-        Ok(question)
+        if registry.guests.contains_key(&key) {
+            return Err(Error::Busy);
+        }
+        registry.guests.insert(key.clone(), Arc::clone(&guest));
+        Ok(Entered {
+            guest,
+            key,
+            stopped,
+            _ending: ending,
+        })
     }
 
-    /// Stops the guest of a session, keeping what it wrote. Does nothing if
-    /// there is none.
+    /// Stops the guest answering in a session, keeping what it wrote. Does
+    /// nothing if there is none.
     pub async fn stop_guest(&self, id: &SessionId) {
-        let guest = self.shared.registry().guests.get(id).cloned();
+        self.stop_task(id, Task::Answer).await;
+    }
+
+    pub(crate) async fn stop_task(&self, id: &SessionId, task: Task) {
+        let key = (id.clone(), task);
+        let guest = self.shared.registry().guests.get(&key).cloned();
         if let Some(guest) = guest {
             guest.stop().await;
         }
     }
 
+    /// Stops every guest of a session.
+    pub(crate) async fn stop_guests(&self, id: &SessionId) {
+        self.stop_task(id, Task::Answer).await;
+        self.stop_task(id, Task::Review).await;
+    }
+
     /// The guest answering in a session, if any.
     pub fn guest(&self, id: &SessionId) -> Option<RunningGuest> {
-        let guest = self.shared.registry().guests.get(id).cloned()?;
+        let key = (id.clone(), Task::Answer);
+        let guest = self.shared.registry().guests.get(&key).cloned()?;
         let text = guest.answer().text.clone();
         Some(RunningGuest {
             agent: guest.agent.clone(),
@@ -206,27 +241,47 @@ impl SessionManager {
     /// told, which includes the chat before it.
     async fn record_question(
         &self,
-        id: &SessionId,
-        own: &ProviderId,
-        guest: &Guest,
+        record: &SessionRecord,
+        agent: &ProviderId,
         mut prompt: Prompt,
     ) -> Result<(i64, Prompt)> {
-        let storage = &self.shared.storage;
-        let latest = storage.messages(id.clone(), None, CONTEXT_MESSAGES).await?;
+        // Read first, so the question is not among the messages before it.
+        let told = briefing_for(self, record, &prompt.text).await?;
         let message = Message {
             role: Role::User,
             text: history_text(&prompt),
         };
-        let stored = storage
-            .append_guest_message(id.clone(), message, guest.agent.clone())
+        let stored = self
+            .shared
+            .storage
+            .append_guest_message(record.id.clone(), message, agent.clone())
             .await?;
-        let name = |agent: &ProviderId| {
-            self.driver(agent)
-                .map_or_else(|_| agent.as_str().to_owned(), |driver| driver.name())
-        };
-        prompt.text = briefing(&name(own), &latest.items, name, &prompt.text);
+        prompt.text = told;
         Ok((stored.id, prompt))
     }
+}
+
+/// What a guest of this session is told to answer `question`.
+pub(crate) async fn briefing_for(
+    manager: &SessionManager,
+    record: &SessionRecord,
+    question: &str,
+) -> Result<String> {
+    let storage = &manager.shared.storage;
+    let latest = storage
+        .messages(record.id.clone(), None, CONTEXT_MESSAGES)
+        .await?;
+    let name = |agent: &ProviderId| {
+        manager
+            .driver(agent)
+            .map_or_else(|_| agent.as_str().to_owned(), |driver| driver.name())
+    };
+    Ok(briefing(
+        &name(&record.provider),
+        &latest.items,
+        name,
+        question,
+    ))
 }
 
 /// What a guest is told: its role, the latest messages and the question.
@@ -262,23 +317,64 @@ fn briefing(
     text
 }
 
-/// Runs the guest until its turn ends, collecting what it writes.
+/// Runs a guest from start to end, leaving no process. Returns whether it
+/// ended its turn, and not because it was stopped.
+pub(crate) async fn run(
+    shared: &Shared,
+    entered: &Entered,
+    driver: &dyn AgentDriver,
+    record: &SessionRecord,
+    model: ModelId,
+    prompt: &Prompt,
+) -> Result<bool> {
+    let config = SessionConfig {
+        working_dir: record.working_dir.clone(),
+        model,
+        permission_mode: PermissionMode::Plan,
+        effort: None,
+        spent_usd: 0.0,
+    };
+    let mut stopped = entered.stopped.clone();
+    let mut handle = None;
+    let outcome = tokio::select! {
+        () = async { let _ = stopped.wait_for(|stop| *stop).await; } => Ok(false),
+        ended = converse(shared, entered, driver, config, prompt, &mut handle) => {
+            ended.map(|()| true)
+        }
+    };
+    let closed = match handle {
+        Some(handle) => handle.stop().await,
+        // Dropping a start halfway ends its process.
+        None => Ok(()),
+    };
+    let completed = outcome?;
+    closed?;
+    Ok(completed)
+}
+
+/// Talks to the guest until its turn ends, collecting what it writes.
 async fn converse(
     shared: &Shared,
-    id: &SessionId,
-    guest: &Guest,
+    entered: &Entered,
     driver: &dyn AgentDriver,
     config: SessionConfig,
     prompt: &Prompt,
     handle: &mut Option<Box<dyn SessionHandle>>,
 ) -> Result<()> {
+    let (id, task) = &entered.key;
+    let guest = &entered.guest;
     let session = driver.start(config).await?;
     let mut events = session.events;
     // Left with the caller, who stops it however this ends.
     let handle = handle.insert(session.handle);
     handle.send(prompt).await?;
 
-    let publish = |update| shared.publish(id, Change::Guest { update });
+    // Only an answer is part of the chat.
+    let publish = |update| {
+        if *task == Task::Answer {
+            shared.publish(id, Change::Guest { update });
+        }
+    };
     let mut follows = false;
     while let Some(event) = events.recv().await {
         match event {
@@ -320,8 +416,10 @@ async fn converse(
 }
 
 /// Saves the answer, forgets the guest and announces the end.
-async fn finish(shared: &Shared, id: &SessionId, guest: &Guest, outcome: Result<()>) {
-    let text = std::mem::take(&mut guest.answer().text);
+async fn finish(shared: &Shared, entered: &Entered, outcome: Result<()>) {
+    let (id, _) = &entered.key;
+    let guest = &entered.guest;
+    let text = guest.take_answer();
     let mut error = outcome.err().map(|error| error.to_string());
     let mut answer = None;
     if !text.trim().is_empty() {
@@ -337,7 +435,7 @@ async fn finish(shared: &Shared, id: &SessionId, guest: &Guest, outcome: Result<
             Err(failure) => error = Some(failure.to_string()),
         }
     }
-    shared.registry().guests.remove(id);
+    shared.registry().guests.remove(&entered.key);
     let update = GuestUpdate::Finished { answer, error };
     shared.publish(id, Change::Guest { update });
 }

@@ -13,7 +13,7 @@ use kira_core::{
 };
 use kira_git::{Removal, Repository};
 use kira_sessions::{
-    Change, Error, GuestUpdate, LeftoverState, SessionManager, SessionUpdate, Workspace,
+    Change, Error, GuestUpdate, LeftoverState, Review, SessionManager, SessionUpdate, Workspace,
 };
 use kira_storage::{NewSession, ProjectId, Storage};
 use tokio::sync::{broadcast, mpsc};
@@ -265,6 +265,11 @@ impl App {
             )
             .await
             .expect("asks");
+        self.guest_at(index).await
+    }
+
+    /// Waits until the other provider's agent at `index` has its message.
+    async fn guest_at(&self, index: usize) -> Agent {
         tokio::time::timeout(Duration::from_secs(5), async {
             loop {
                 let agent = self.other.agents.lock().expect("lock").get(index).cloned();
@@ -1242,6 +1247,79 @@ fn git(dir: &std::path::Path, args: &[&str]) {
         .status()
         .expect("git runs");
     assert!(status.success());
+}
+
+/// Starts a review and waits until the reviewer was told what to do.
+async fn start_review(
+    app: &App,
+    id: &SessionId,
+) -> (
+    Agent,
+    tokio::task::JoinHandle<Result<Option<Review>, Error>>,
+) {
+    let index = app.other.agents.lock().expect("lock").len();
+    let (manager, id) = (app.manager.clone(), id.clone());
+    let review = tokio::spawn(async move {
+        let agent = ProviderId::new("other");
+        manager.review(&id, &agent, ModelId::new("m")).await
+    });
+    (app.guest_at(index).await, review)
+}
+
+#[tokio::test]
+async fn a_guest_reviews_the_changes_without_writing_in_the_chat() {
+    let app = App::new().await;
+    let project = Project::new(&app).await;
+    let (id, path) = project.worktree_session(&app).await;
+    let agent = ProviderId::new("other");
+    let clean = app.manager.review(&id, &agent, ModelId::new("m")).await;
+    assert!(matches!(clean, Err(Error::NothingToReview)));
+    std::fs::write(path.join("new.txt"), "one\ntwo\n").expect("writes");
+
+    let (guest, review) = start_review(&app, &id).await;
+    assert_eq!(guest.mode, PermissionMode::Plan);
+    let told = guest.prompts.lock().expect("lock")[0].clone();
+    assert!(told.contains("### new.txt\n    1 +one\n    2 +two\n"));
+    assert_eq!(app.manager.active_sessions(), 1);
+    // It is no answer of the chat.
+    assert!(app.manager.guest(&id).is_none());
+    let answer = r#"{"findings": [{"path": "new.txt", "line": 2, "comment": "Typo"}]}"#;
+    guest.emit(reply(answer)).await;
+    guest.emit(AgentEvent::TurnCompleted).await;
+
+    let found = review.await.expect("joins").expect("reviews");
+    let found = found.expect("was not stopped");
+    assert_eq!(found.findings.len(), 1);
+    assert_eq!(found.findings[0].comment, "Typo");
+    assert!(!found.partial);
+    assert!(guest.is_stopped());
+    assert_eq!(app.manager.active_sessions(), 0);
+    assert!(app.history(&id).await.is_empty());
+
+    // Something else than findings is an error, not a clean review.
+    let (guest, review) = start_review(&app, &id).await;
+    guest.emit(reply("Looks good")).await;
+    guest.emit(AgentEvent::TurnCompleted).await;
+    let unread = review.await.expect("joins");
+    assert!(matches!(unread, Err(Error::UnreadableReview)));
+}
+
+#[tokio::test]
+async fn a_review_can_be_stopped_and_ends_when_quitting() {
+    let app = App::new().await;
+    let project = Project::new(&app).await;
+    let (id, path) = project.worktree_session(&app).await;
+    std::fs::write(path.join("new.txt"), "one\n").expect("writes");
+
+    let (guest, review) = start_review(&app, &id).await;
+    app.manager.stop_review(&id).await;
+    assert!(guest.is_stopped());
+    assert_eq!(review.await.expect("joins").expect("stops"), None);
+
+    let (guest, review) = start_review(&app, &id).await;
+    app.manager.shutdown().await.expect("shuts down");
+    assert!(guest.is_stopped());
+    assert_eq!(review.await.expect("joins").expect("stops"), None);
 }
 
 #[tokio::test]

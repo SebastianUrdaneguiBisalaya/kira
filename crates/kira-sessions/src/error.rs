@@ -32,6 +32,14 @@ pub enum Error {
     #[error("{0}")]
     Guest(String),
 
+    /// No text file of the session changed.
+    #[error("there are no changes to review")]
+    NothingToReview,
+
+    /// The reviewer did not answer in the form it was asked for.
+    #[error("the review could not be read")]
+    UnreadableReview,
+
     /// Settings and files cannot change in the middle of a turn.
     #[error("the session is busy; stop it first")]
     Busy,
