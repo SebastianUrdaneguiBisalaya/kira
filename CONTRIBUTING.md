@@ -38,7 +38,7 @@ git remote add upstream https://github.com/SebastianUrdaneguiBisalaya/kira.git
 | [Bun](https://bun.sh) | CI builds with 1.4.2 |
 | [CMake](https://cmake.org) | Builds the dictation engine |
 | `git` and [`gh`](https://cli.github.com) | `gh auth login` for GitHub features |
-| [Claude Code](https://code.claude.com/docs) | Installed and signed in, to use the app |
+| [Claude Code](https://code.claude.com/docs) or [Codex](https://github.com/openai/codex) | Installed and signed in, to use the app |
 
 You also need the [Tauri prerequisites](https://tauri.app/start/prerequisites/) of your system:
 

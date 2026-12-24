@@ -16,6 +16,7 @@ export const metadata: Metadata = {
     "coding agent",
     "agentic development environment",
     "Claude Code desktop app",
+    "Codex desktop app",
     "git worktrees",
     "local-first",
     "GitHub pull requests",
@@ -39,7 +40,9 @@ export const viewport: Viewport = { themeColor: "#0a0a0a", colorScheme: "dark" }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="dark">
+    // Browser extensions add attributes to this element before React loads, which is not a mismatch
+    // of ours. This covers only the element itself, not what is inside.
+    <html lang="en" className="dark" suppressHydrationWarning>
       <body className="antialiased">{children}</body>
     </html>
   );

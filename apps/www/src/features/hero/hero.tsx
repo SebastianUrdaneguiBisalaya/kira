@@ -1,6 +1,6 @@
 "use client";
 
-import { ClaudeAI } from "@ridemountainpig/svgl-react";
+import { ClaudeAI, CodexDark } from "@ridemountainpig/svgl-react";
 import Link from "next/link";
 import { useRef } from "react";
 import type { ReactNode } from "react";
@@ -50,11 +50,15 @@ export function Hero({ children }: { children?: ReactNode }) {
             <ClaudeAI aria-hidden="true" className="inline-block size-[0.82em] align-[-0.06em]" />{" "}
             Claude
           </span>{" "}
-          Code
+          Code and{" "}
+          <span className="whitespace-nowrap">
+            <CodexDark aria-hidden="true" className="inline-block size-[0.82em] align-[-0.06em]" />{" "}
+            Codex
+          </span>
         </h1>
         <p className="mt-7 max-w-[31em] text-lg text-[#d0ccc7]">
           I built Kira around my own workflow: one issue, one worktree, one session, and several of
-          them at once. It runs the Claude Code you already have installed.
+          them at once. It runs the Claude Code and the Codex you already have installed.
         </p>
         <div className="mt-[34px] flex flex-wrap items-center gap-[26px]">
           <a
