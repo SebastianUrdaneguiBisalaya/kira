@@ -47,7 +47,7 @@ pub(crate) fn show(app: &AppHandle, labels: &MenuLabels) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, QUIT, &labels.quit, true, Some("CmdOrCtrl+Q"))?;
     let kira = Submenu::with_items(
         app,
-        "Kira",
+        &app.package_info().name,
         true,
         &[
             &PredefinedMenuItem::about(app, Some(&labels.about), None)?,
