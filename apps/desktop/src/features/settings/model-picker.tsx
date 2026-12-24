@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { ModelGroups } from "#components/model-groups";
 import type { ModelGroup } from "#components/model-groups";
 import { ProviderIcon } from "#components/provider-icon";
+import { useIgnoreStillPointer } from "#hooks/use-ignore-still-pointer";
 import type { ModelChoice } from "#lib/models";
 import { Button } from "@kira/ui/components/button";
 import { Command, CommandList } from "@kira/ui/components/command";
@@ -24,6 +25,7 @@ export function ModelPicker({
   disabled?: boolean;
   onChoice: (choice: ModelChoice) => void;
 }) {
+  const ignoreStillPointer = useIgnoreStillPointer();
   const [open, setOpen] = useState(false);
   const current = groups
     .find((group) => group.id === choice?.provider)
@@ -55,7 +57,7 @@ export function ModelPicker({
         <ChevronDownIcon className="size-4 text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent align="end" className="w-56 gap-0 p-0 text-xs">
-        <Command>
+        <Command onPointerMoveCapture={ignoreStillPointer}>
           <CommandList className="max-h-80">
             <ModelGroups groups={groups} choice={choice} onChoice={choose} />
           </CommandList>

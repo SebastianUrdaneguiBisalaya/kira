@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { ModelGroups } from "#components/model-groups";
 import { ProviderIcon } from "#components/provider-icon";
+import { useIgnoreStillPointer } from "#hooks/use-ignore-still-pointer";
 import { findModel } from "#lib/models";
 import type { ModelChoice } from "#lib/models";
 import type { Effort, PermissionMode, ProviderId } from "@kira/ipc";
@@ -43,6 +44,7 @@ export function ModelMenu({
   onMode: (mode: PermissionMode) => void;
 }) {
   const t = useText();
+  const ignoreStillPointer = useIgnoreStillPointer();
   const [open, setOpen] = useState(false);
   const groups = providers.providers
     .filter((provider) => !only || provider.id === only)
@@ -75,7 +77,7 @@ export function ModelMenu({
         <ChevronDownIcon className="size-3" />
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="w-56 gap-0 p-0 text-xs">
-        <Command>
+        <Command onPointerMoveCapture={ignoreStillPointer}>
           <CommandList className="max-h-80">
             <ModelGroups
               groups={groups}
