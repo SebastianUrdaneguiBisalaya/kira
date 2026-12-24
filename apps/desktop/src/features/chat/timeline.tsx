@@ -14,6 +14,7 @@ import {
 import { useText } from "../preferences/store";
 import { ApprovalCard } from "./approval-card";
 import { ExtensionChips } from "./extension-chips";
+import { GuestAnswer, LiveGuest } from "./guest-answer";
 import { ItemRow, PendingRow } from "./item-row";
 import { RestoreButton } from "./restore-button";
 import { RevealMessage } from "./reveal-message";
@@ -49,6 +50,10 @@ function RestoreAction({
   );
 }
 
+/** What was said to a guest agent or by one, which is no part of the turns of the session's own. */
+const isAside = (item: Item | undefined) =>
+  (item?.kind === "user" || item?.kind === "assistant") && item.guest !== null;
+
 /** The conversation: history by pages, the live turn, approvals, following the end as text streams. */
 export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
   const t = useText();
@@ -69,12 +74,24 @@ export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
   const rows = useMemo(() => {
     const result: { item: Item; uses?: ExtensionUse[] }[] = [];
     let turn: number | null = null;
+    // The next item of the session's own agent or for it, found from the end.
+    const following: (Item | undefined)[] = [];
+    let next: Item | undefined;
+    for (let index = chat.items.length - 1; index >= 0; index -= 1) {
+      following[index] = next;
+      const item = chat.items[index];
+      next = isAside(item) ? next : item;
+    }
     chat.items.forEach((item, index) => {
+      if (isAside(item)) {
+        result.push({ item });
+        return;
+      }
       if (item.kind === "user") {
         turn = item.messageId;
       }
-      const next = chat.items[index + 1];
-      const ends = next === undefined || next.kind === "user";
+      const after = following[index];
+      const ends = after === undefined || after.kind === "user";
       const uses = ends && turn !== null ? chat.extensions[turn] : undefined;
       result.push({ item, uses: uses && uses.length > 0 ? uses : undefined });
     });
@@ -122,7 +139,11 @@ export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
             {rows.map(({ item, uses }) => (
               <Fragment key={item.key}>
                 <MessageScrollerItem messageId={item.key} className={REAL_HEIGHT}>
-                  <ItemRow item={item} />
+                  {item.kind === "assistant" && item.guest !== null ? (
+                    <GuestAnswer session={id} agent={item.guest} text={item.text} />
+                  ) : (
+                    <ItemRow item={item} />
+                  )}
                   {item.kind === "user" && item.messageId !== null && (
                     <RestoreAction
                       session={id}
@@ -142,6 +163,11 @@ export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
             {pending && (
               <MessageScrollerItem messageId="pending">
                 <PendingRow />
+              </MessageScrollerItem>
+            )}
+            {chat.guest && (
+              <MessageScrollerItem messageId="guest" className={REAL_HEIGHT}>
+                <LiveGuest session={id} guest={chat.guest} />
               </MessageScrollerItem>
             )}
             {chat.permissions.map((request) => (

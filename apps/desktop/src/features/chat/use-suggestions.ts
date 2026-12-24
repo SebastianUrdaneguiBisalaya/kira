@@ -9,8 +9,8 @@ const FILES = 8;
 
 /** One thing the user can pick while typing `@` or `/`. */
 export interface Suggestion {
-  kind: "file" | "command";
-  /** What replaces the typed word. */
+  kind: "agent" | "file" | "command";
+  /** What replaces the typed word, or the id of the agent. */
   value: string;
   /** Short help, such as what a command does. */
   hint: string;
@@ -40,7 +40,7 @@ export function tokenAt(text: string, caret: number): Token | null {
 }
 
 /**
- * Files of the working folder and the provider's commands that match the word at the caret. `ready`
+ * Agents that can be asked, files of the working folder and the provider's commands that match the word at the caret. `ready`
  * is false while they are being read, so "no matches" is only said once it is true.
  */
 export function useSuggestions(
@@ -48,6 +48,8 @@ export function useSuggestions(
   dir: string | null,
   provider: ProviderId | null,
   commandsSupported: boolean,
+  /** The agents to offer, with their names. */
+  agents: { id: ProviderId; name: string }[],
 ): { items: Suggestion[]; ready: boolean } {
   const query = useDebounced(token?.kind === "file" ? token.query : null, 120);
   const [files, setFiles] = useState<{ key: string; paths: string[] }>({ key: "", paths: [] });
@@ -100,8 +102,12 @@ export function useSuggestions(
   if (token?.kind === "file") {
     // Results of an older word are not shown for the new one.
     const fresh = files.key === filesKey ? files.paths : [];
-    const items: Suggestion[] = fresh.map((path) => ({ kind: "file", value: path, hint: "" }));
-    return { items, ready: files.key === filesKey };
+    const needle = token.query.toLowerCase();
+    const asked: Suggestion[] = agents
+      .filter(({ id, name }) => id.includes(needle) || name.toLowerCase().includes(needle))
+      .map(({ id }) => ({ kind: "agent", value: id, hint: "" }));
+    const paths: Suggestion[] = fresh.map((path) => ({ kind: "file", value: path, hint: "" }));
+    return { items: [...asked, ...paths], ready: files.key === filesKey };
   }
   if (token?.kind === "command" && commandsSupported) {
     if (commands.key !== commandsKey) {

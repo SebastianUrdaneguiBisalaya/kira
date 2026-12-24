@@ -9,14 +9,22 @@ import {
   SquareIcon,
   XIcon,
 } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { ClipboardEvent, KeyboardEvent } from "react";
 
 import { defaultChoice, findModel } from "#lib/models";
 import type { ModelChoice } from "#lib/models";
 import { dialogs, sessions } from "@kira/ipc";
-import type { Effort, PermissionMode, ProjectId, SessionId, Workspace } from "@kira/ipc";
+import type {
+  Effort,
+  PermissionMode,
+  ProjectId,
+  ProviderId,
+  SessionId,
+  Workspace,
+} from "@kira/ipc";
 import { Alert, AlertAction, AlertDescription } from "@kira/ui/components/alert";
+import { Badge } from "@kira/ui/components/badge";
 import { Button } from "@kira/ui/components/button";
 import {
   DropdownMenu,
@@ -38,8 +46,9 @@ import { usePreferences, useText } from "../preferences/store";
 import { useProjects } from "../projects/store";
 import { useNewSessionProject, useOpenSession, useStartNew } from "../sessions/navigation";
 import { useSidebar } from "../sidebar/store";
+import { AgentName, useAgentName } from "./agent-name";
 import { ModelMenu } from "./model-menu";
-import { sendMessage, stopSession } from "./send";
+import { askGuest, sendMessage, stopSession } from "./send";
 import { SessionUsage } from "./session-usage";
 import { useChat } from "./store";
 import { SubagentBar } from "./subagent-bar";
@@ -79,6 +88,8 @@ export function Composer({ session }: { session: SessionId | null }) {
   const setSettingsOpen = useLayout((state) => state.setSettingsOpen);
   const [caret, setCaret] = useState(0);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  // Another agent the next message is for.
+  const [guestPick, setGuestPick] = useState<ProviderId | null>(null);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
   const [active, setActive] = useState(0);
@@ -135,6 +146,31 @@ export function Composer({ session }: { session: SessionId | null }) {
   const busy = state !== "done";
   const dir = record?.workingDir ?? projects.find((item) => item.id === project)?.path ?? null;
 
+  // Other agents that can answer a message of this session: one at a time, and only reading.
+  const own = record?.provider ?? null;
+  const answering = chat?.guest ?? null;
+  const guests = useMemo(
+    () =>
+      own === null || answering !== null
+        ? []
+        : (enabledProviders?.providers ?? [])
+            .filter(
+              (item) =>
+                item.id !== own &&
+                item.models.length > 0 &&
+                item.capabilities.permission_modes.includes("plan"),
+            )
+            .map(({ id }) => ({ id, name: enabledProviders?.names[id] ?? id })),
+    [own, answering, enabledProviders],
+  );
+  const guest = guests.find((item) => item.id === guestPick)?.id ?? null;
+  const guestName = useAgentName(guest);
+  const acceptsImages =
+    (guest
+      ? enabledProviders?.providers.find((item) => item.id === guest)?.capabilities
+      : capabilities
+    )?.images ?? false;
+
   // Suggestions for the word at the caret.
   const token = tokenAt(text, caret);
   const { items: suggestions, ready } = useSuggestions(
@@ -142,6 +178,7 @@ export function Composer({ session }: { session: SessionId | null }) {
     dir,
     choice?.provider ?? null,
     capabilities?.commands ?? false,
+    guests,
   );
   const open = token !== null && closedAt !== token.start;
   // Said once the search ended, so the list does not flash "no matches" while it is read.
@@ -159,6 +196,14 @@ export function Composer({ session }: { session: SessionId | null }) {
 
   const pick = (item: Suggestion) => {
     if (!token) {
+      return;
+    }
+    if (item.kind === "agent") {
+      setGuestPick(item.value);
+      setText(text.slice(0, token.start) + text.slice(caret));
+      setCaret(token.start);
+      setActive(0);
+      box.current?.focus();
       return;
     }
     const inserted = `${item.kind === "command" ? "/" : "@"}${item.value} `;
@@ -182,6 +227,12 @@ export function Composer({ session }: { session: SessionId | null }) {
     }
     const message = text.trim();
     const sent = attachments.map((item) => item.id);
+    const guestChoice = guest
+      ? defaultChoice(
+          saved,
+          (enabledProviders?.providers ?? []).filter((item) => item.id === guest),
+        )
+      : null;
     const target = project
       ? {
           project,
@@ -201,12 +252,18 @@ export function Composer({ session }: { session: SessionId | null }) {
     setText("");
     setCaret(0);
     setAttachments([]);
-    sendMessage(session, message, sent, session ? null : target, openSession).then(
+    setGuestPick(null);
+    const delivered =
+      session && guestChoice
+        ? askGuest(session, guestChoice, message, sent)
+        : sendMessage(session, message, sent, session ? null : target, openSession);
+    delivered.then(
       () => setSending(false),
       (error: unknown) => {
         console.error(error);
         giveBack(message);
         setAttachments((others) => [...attachments, ...others]);
+        setGuestPick(guest);
         setFailed(true);
         setSending(false);
       },
@@ -216,6 +273,8 @@ export function Composer({ session }: { session: SessionId | null }) {
   const stop = () => {
     if (session && busy) {
       stopSession(session).then(giveBack, (error: unknown) => console.error(error));
+    } else if (session && answering) {
+      sessions.stopGuest(session).catch((error: unknown) => console.error(error));
     }
   };
 
@@ -311,6 +370,12 @@ export function Composer({ session }: { session: SessionId | null }) {
         return;
       }
     }
+    const { selectionStart, selectionEnd } = event.currentTarget;
+    if (event.key === "Backspace" && guest && selectionStart === 0 && selectionEnd === 0) {
+      event.preventDefault();
+      setGuestPick(null);
+      return;
+    }
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       submit();
@@ -319,7 +384,7 @@ export function Composer({ session }: { session: SessionId | null }) {
 
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
     const images = [...event.clipboardData.files].filter((file) => file.type.startsWith("image/"));
-    if (images.length > 0 && capabilities?.images) {
+    if (images.length > 0 && acceptsImages) {
       event.preventDefault();
       attach(images);
     }
@@ -367,6 +432,25 @@ export function Composer({ session }: { session: SessionId | null }) {
           </div>
         )}
         <InputGroup className="rounded-xl">
+          {guest && (
+            <InputGroupAddon align="block-start">
+              <Badge variant="secondary" className="h-6 pr-0.5">
+                <AgentName agent={guest} />
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={t("chat.guest.remove", { name: guestName })}
+                  className="size-4 rounded-full"
+                  onClick={() => {
+                    setGuestPick(null);
+                    box.current?.focus();
+                  }}
+                >
+                  <XIcon className="size-3" />
+                </Button>
+              </Badge>
+            </InputGroupAddon>
+          )}
           {attachments.length > 0 && (
             <InputGroupAddon align="block-start" className="flex-wrap">
               {attachments.map((item) => (
@@ -425,7 +509,7 @@ export function Composer({ session }: { session: SessionId | null }) {
                 <PaperclipIcon />
               </DropdownMenuTrigger>
               <DropdownMenuContent side="top" align="start" className="text-xs">
-                {capabilities?.images && (
+                {acceptsImages && (
                   <DropdownMenuItem onClick={() => files.current?.click()}>
                     <ImageIcon />
                     {t("chat.attach.image")}
@@ -478,8 +562,8 @@ export function Composer({ session }: { session: SessionId | null }) {
                 <InputGroupButton
                   size="icon-sm"
                   variant="default"
-                  aria-label={busy ? t("chat.send.queue") : t("chat.send")}
-                  title={busy ? t("chat.send.queue") : undefined}
+                  aria-label={busy && !guest ? t("chat.send.queue") : t("chat.send")}
+                  title={busy && !guest ? t("chat.send.queue") : undefined}
                   disabled={!canSend}
                   className="size-7 rounded-full"
                   onClick={submit}

@@ -81,6 +81,8 @@ fn generate() -> String {
         kira_sessions::SessionUpdate,
         kira_sessions::Change,
         kira_sessions::RunningSubagent,
+        kira_sessions::GuestUpdate,
+        kira_sessions::RunningGuest,
         kira_sessions::Workspace,
         kira_sessions::LeftoverWorktree,
         kira_sessions::LeftoverState,

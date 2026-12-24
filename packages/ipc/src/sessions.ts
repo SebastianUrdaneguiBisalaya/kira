@@ -20,6 +20,7 @@ import type {
   ProviderId,
   ProviderInfo,
   RestorePoint,
+  RunningGuest,
   RunningSubagent,
   SessionCursor,
   SessionFilter,
@@ -99,6 +100,20 @@ export const sessions = {
    */
   send: (id: SessionId, text: string, images: number[] = []) =>
     invoke<number>("send_message", { id, text, images }),
+  /**
+   * Asks another agent to answer one message, only reading. Its answer comes as `guest` changes.
+   * Resolves to the id the message was stored with.
+   */
+  askGuest: (
+    id: SessionId,
+    { provider, model }: { provider: ProviderId; model: ModelId },
+    text: string,
+    images: number[],
+  ) => invoke<number>("ask_guest", { id, agent: provider, model, text, images }),
+  /** Stops the guest agent, keeping what it wrote. */
+  stopGuest: (id: SessionId) => invoke<void>("stop_guest", { id }),
+  /** The guest agent answering now, if any. */
+  guest: (id: SessionId) => invoke<RunningGuest | null>("running_guest", { id }),
   /** Where the session can go back to, newest first. `null` without git: no undo. */
   restorePoints: (id: SessionId) => invoke<RestorePoint[] | null>("restore_points", { id }),
   /** Replaces the session's files. Ask the user to confirm first. */

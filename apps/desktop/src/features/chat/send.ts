@@ -77,6 +77,24 @@ export async function sendMessage(
 }
 
 /**
+ * Asks a guest agent to answer a message of an open session, next to the session's own agent.
+ *
+ * # Errors
+ *
+ * Rejects if the message cannot be sent.
+ */
+export async function askGuest(id: SessionId, guest: ModelChoice, text: string, images: number[]) {
+  const chat = useChat.getState();
+  const key = chat.addQuestion(id, guest.provider, text, images.length);
+  try {
+    chat.attachMessage(id, key, await sessions.askGuest(id, guest, text, images));
+  } catch (error) {
+    chat.dropQuestion(id, key);
+    throw error;
+  }
+}
+
+/**
  * Stops the agent. Resolves to the text of the messages it had not read, for the user to keep.
  *
  * # Errors

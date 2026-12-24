@@ -6,7 +6,9 @@ import type {
   AgentEvent,
   ContextUse,
   ExtensionUse,
+  GuestUpdate,
   PermissionRequest,
+  ProviderId,
   RestorePoint,
   SessionId,
   SessionState,
@@ -19,8 +21,17 @@ import type {
 /** One thing in the timeline. `key` is stable, so lists keep their rows while text streams in. */
 export type Item =
   /** `messageId` is the id the history stored it with; `null` until the send answers. */
-  | { kind: "user"; key: string; text: string; images: number; messageId: number | null }
-  | { kind: "assistant"; key: string; text: string; streaming: boolean }
+  | {
+      kind: "user";
+      key: string;
+      text: string;
+      images: number;
+      messageId: number | null;
+      /** The guest agent it was for; `null` for the session's own. */
+      guest: ProviderId | null;
+    }
+  /** `guest` is the guest agent that wrote it; `null` for the session's own. */
+  | { kind: "assistant"; key: string; text: string; streaming: boolean; guest: ProviderId | null }
   | { kind: "reasoning"; key: string; text: string; startedAt: number; seconds: number | null }
   | {
       kind: "tool";
@@ -52,6 +63,15 @@ export interface Totals {
   context: number;
 }
 
+/** Another agent, answering one message of the session. */
+export interface Guest {
+  agent: ProviderId;
+  /** Its answer so far. */
+  text: string;
+  /** The tool it used last, while it writes nothing. */
+  tool: string | null;
+}
+
 export interface Chat {
   items: Item[];
   /** Messages sent during the turn that the agent has not read yet, oldest first. */
@@ -64,6 +84,8 @@ export interface Chat {
   state: SessionState;
   permissions: PermissionRequest[];
   subagents: Subagent[];
+  /** The guest agent answering now, next to the session's own. */
+  guest: Guest | null;
   /** When each running subagent started, in milliseconds since the Unix epoch. */
   subagentSince: Record<string, number>;
   totals: Totals;
@@ -101,10 +123,56 @@ function markRead(chat: Chat, ids: number[], now: number): Chat {
 const waitingIds = (chat: Chat) =>
   chat.queued.flatMap((item) => (item.messageId === null ? [] : [item.messageId]));
 
-const fromStored = ({ id, message }: StoredMessage): Item =>
+const fromStored = ({ id, message, agent }: StoredMessage): Item =>
   message.role === "user"
-    ? { kind: "user", key: `stored-${id}`, text: message.text, images: 0, messageId: id }
-    : { kind: "assistant", key: `stored-${id}`, text: message.text, streaming: false };
+    ? {
+        kind: "user",
+        key: `stored-${id}`,
+        text: message.text,
+        images: 0,
+        messageId: id,
+        guest: agent,
+      }
+    : {
+        kind: "assistant",
+        key: `stored-${id}`,
+        text: message.text,
+        streaming: false,
+        guest: agent,
+      };
+
+/**
+ * Adds something that is not of the session's agent. What that agent is writing stays last: the
+ * next piece of it goes to the last item, and it is saved when it ends, so the history has it later.
+ */
+function addAside(items: Item[], added: Item[]): Item[] {
+  const last = items.at(-1);
+  const writing =
+    (last?.kind === "assistant" && last.streaming) ||
+    (last?.kind === "reasoning" && last.seconds === null);
+  return writing ? [...items.slice(0, -1), ...added, last] : [...items, ...added];
+}
+
+/** The chat after something its guest did. */
+function reduceGuest(chat: Chat, update: GuestUpdate): Chat {
+  switch (update.type) {
+    case "text":
+      return chat.guest
+        ? { ...chat, guest: { ...chat.guest, text: chat.guest.text + update.text, tool: null } }
+        : chat;
+    case "tool": {
+      const tool = `${update.name} ${update.summary}`.trim();
+      return chat.guest ? { ...chat, guest: { ...chat.guest, tool } } : chat;
+    }
+    case "finished": {
+      const added: Item[] = update.answer ? [fromStored(update.answer)] : [];
+      if (update.error !== null) {
+        added.push({ kind: "failure", key: nextKey(), message: update.error });
+      }
+      return { ...chat, guest: null, items: addAside(chat.items, added) };
+    }
+  }
+}
 
 function totalsOf(usage: Usage, context: ContextUse): Totals {
   return {
@@ -208,7 +276,13 @@ function reduce(chat: Chat, event: AgentEvent, now: number): Chat {
         const grown = { ...last, text: last.text + event.text };
         return { ...chat, items: [...items.slice(0, -1), grown] };
       }
-      const answer: Item = { kind: "assistant", key: nextKey(), text: event.text, streaming: true };
+      const answer: Item = {
+        kind: "assistant",
+        key: nextKey(),
+        text: event.text,
+        streaming: true,
+        guest: null,
+      };
       return { ...chat, items: [...items, answer] };
     }
     case "message": {
@@ -226,6 +300,7 @@ function reduce(chat: Chat, event: AgentEvent, now: number): Chat {
         key: nextKey(),
         text: event.message.text,
         streaming: false,
+        guest: null,
       };
       return { ...chat, items: [...items, answer] };
     }
@@ -333,6 +408,12 @@ interface ChatState {
    * there anymore.
    */
   reveal: (id: SessionId, messageId: number) => Promise<string | null>;
+  /** Applies what the guest did. */
+  applyGuest: (id: SessionId, update: GuestUpdate) => void;
+  /** Shows a message being sent to a guest, which starts to answer. Returns its key. */
+  addQuestion: (id: SessionId, agent: ProviderId, text: string, images: number) => string;
+  /** Removes a message that could not be sent to a guest. */
+  dropQuestion: (id: SessionId, key: string) => void;
   /** Applies what the agent did. Ignored for sessions that were never opened. */
   apply: (id: SessionId, event: AgentEvent) => void;
   setState: (id: SessionId, state: SessionState) => void;
@@ -371,7 +452,7 @@ export const useChat = create<ChatState>()((set, get) => {
       if (get().chats[id]) {
         return;
       }
-      const [page, record, usage, context, permissions, running, points, queued] =
+      const [page, record, usage, context, permissions, running, points, queued, guest] =
         await Promise.all([
           sessions.messages(id, null, PAGE),
           sessions.get(id),
@@ -381,6 +462,7 @@ export const useChat = create<ChatState>()((set, get) => {
           sessions.subagents(id),
           sessions.restorePoints(id),
           sessions.queued(id),
+          sessions.guest(id),
         ]);
       const extensions = await turnExtensions(id, page.items);
       // Another call may have opened it while this one was reading.
@@ -399,6 +481,7 @@ export const useChat = create<ChatState>()((set, get) => {
         state: record.state,
         permissions,
         subagents: running.map((item) => item.subagent),
+        guest: guest && { ...guest, tool: null },
         subagentSince: Object.fromEntries(
           running.map((item) => [item.subagent.id, Date.now() - item.elapsed.secs * 1000]),
         ),
@@ -407,6 +490,13 @@ export const useChat = create<ChatState>()((set, get) => {
         points: pointsOf(points),
       };
       set((state) => ({ chats: { ...state.chats, [id]: chat } }));
+      // It may have ended while the rest was read, and nobody would say so again.
+      if (guest && !(await sessions.guest(id)) && get().chats[id]?.guest) {
+        const chats = { ...get().chats };
+        delete chats[id];
+        set({ chats });
+        await get().open(id);
+      }
     },
 
     loadOlder: async (id) => {
@@ -465,6 +555,26 @@ export const useChat = create<ChatState>()((set, get) => {
       return live;
     },
 
+    applyGuest: (id, change) => update(id, (chat) => reduceGuest(chat, change)),
+
+    addQuestion: (id, agent, text, images) => {
+      const key = nextKey();
+      const item: Item = { kind: "user", key, text, images, messageId: null, guest: agent };
+      update(id, (chat) => ({
+        ...chat,
+        items: addAside(chat.items, [item]),
+        guest: { agent, text: "", tool: null },
+      }));
+      return key;
+    },
+
+    dropQuestion: (id, key) =>
+      update(id, (chat) => ({
+        ...chat,
+        items: chat.items.filter((item) => item.key !== key),
+        guest: null,
+      })),
+
     apply: (id, event) => update(id, (chat) => reduce(chat, event, Date.now())),
 
     setState: (id, state) =>
@@ -477,7 +587,7 @@ export const useChat = create<ChatState>()((set, get) => {
     addUser: (id, text, images) => {
       const key = nextKey();
       const waits = (get().chats[id]?.state ?? "done") !== "done";
-      const item: UserItem = { kind: "user", key, text, images, messageId: null };
+      const item: UserItem = { kind: "user", key, text, images, messageId: null, guest: null };
       update(id, (chat) =>
         waits
           ? { ...chat, queued: [...chat.queued, item] }
@@ -544,7 +654,7 @@ export const useChat = create<ChatState>()((set, get) => {
     prune: (keep) =>
       set((state) => {
         const idle = Object.entries(state.chats).filter(
-          ([id, chat]) => id !== keep && chat.state === "done",
+          ([id, chat]) => id !== keep && chat.state === "done" && chat.guest === null,
         );
         const dropped = idle.slice(0, Math.max(0, idle.length - KEPT)).map(([id]) => id);
         if (dropped.length === 0) {
