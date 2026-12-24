@@ -10,6 +10,7 @@ repository = "https://github.com/SebastianUrdaneguiBisalaya/kira"
 [workspace.dependencies]
 cpal = "=0.18.2"
 kira-claude = { path = "crates/kira-claude" }
+kira-codex = { path = "crates/kira-codex" }
 kira-core = { path = "crates/kira-core" }
 kira-git = { path = "crates/kira-git" }
 kira-sessions = { path = "crates/kira-sessions" }

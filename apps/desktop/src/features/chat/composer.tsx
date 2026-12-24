@@ -12,6 +12,8 @@ import {
 import { useCallback, useRef, useState } from "react";
 import type { ClipboardEvent, KeyboardEvent } from "react";
 
+import { findModel, firstChoice } from "#lib/models";
+import type { ModelChoice } from "#lib/models";
 import { dialogs, sessions } from "@kira/ipc";
 import type { Effort, PermissionMode, ProjectId, SessionId, Workspace } from "@kira/ipc";
 import { Alert, AlertAction, AlertDescription } from "@kira/ui/components/alert";
@@ -36,7 +38,6 @@ import { useProjects } from "../projects/store";
 import { useNewSessionProject, useOpenSession, useStartNew } from "../sessions/navigation";
 import { useSidebar } from "../sidebar/store";
 import { ModelMenu } from "./model-menu";
-import type { ModelChoice } from "./model-menu";
 import { sendMessage, stopSession } from "./send";
 import { SessionUsage } from "./session-usage";
 import { useChat } from "./store";
@@ -114,14 +115,15 @@ export function Composer({ session }: { session: SessionId | null }) {
     "projectFolder";
 
   // The model and the mode: the session's own, or the defaults of a new one.
-  const firstProvider = providers?.providers.find((item) => item.models.length > 0);
-  const firstModel = firstProvider?.models[0];
-  const defaultChoice: ModelChoice | null =
+  const savedChoice: ModelChoice | null =
     saved?.sessionProvider && saved.sessionModel
       ? { provider: saved.sessionProvider, model: saved.sessionModel }
-      : firstProvider && firstModel
-        ? { provider: firstProvider.id, model: firstModel.id }
-        : null;
+      : null;
+  // The saved one may be gone, such as when its agent was uninstalled.
+  const defaultChoice =
+    !providers || findModel(providers.providers, savedChoice)
+      ? savedChoice
+      : firstChoice(providers.providers);
   const choice: ModelChoice | null = record
     ? { provider: record.provider, model: record.model }
     : (choicePick ?? defaultChoice);
@@ -227,7 +229,10 @@ export function Composer({ session }: { session: SessionId | null }) {
   }) => {
     const model = next.choice ?? choice;
     const permission = next.mode ?? mode;
-    const level = next.effort === undefined ? effort : next.effort;
+    // Efforts belong to a model: another one keeps the chosen level only if it has it.
+    const accepted = findModel(providers?.providers ?? [], model)?.efforts ?? [];
+    const kept = !next.choice || (effort && accepted.includes(effort)) ? effort : null;
+    const level = next.effort === undefined ? kept : next.effort;
     if (!record || !model) {
       if (next.choice) {
         setChoicePick(next.choice);
@@ -235,9 +240,7 @@ export function Composer({ session }: { session: SessionId | null }) {
       if (next.mode) {
         setModePick(next.mode);
       }
-      if (next.effort !== undefined) {
-        setEffortPick(next.effort);
-      }
+      setEffortPick(level);
       return;
     }
     sessions.setSettings(record.id, model.model, permission, level).then(
@@ -454,7 +457,6 @@ export function Composer({ session }: { session: SessionId | null }) {
                   providers={providers}
                   only={record?.provider}
                   effort={effort}
-                  efforts={capabilities.efforts}
                   mode={mode}
                   modes={capabilities.permission_modes}
                   disabled={busy}

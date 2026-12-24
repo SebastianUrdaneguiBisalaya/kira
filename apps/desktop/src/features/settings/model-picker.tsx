@@ -2,8 +2,9 @@ import { ChevronDownIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import { ModelGroups } from "#components/model-groups";
-import type { ModelChoice, ModelGroup } from "#components/model-groups";
+import type { ModelGroup } from "#components/model-groups";
 import { ProviderIcon } from "#components/provider-icon";
+import type { ModelChoice } from "#lib/models";
 import { Button } from "@kira/ui/components/button";
 import { Command, CommandList } from "@kira/ui/components/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@kira/ui/components/popover";

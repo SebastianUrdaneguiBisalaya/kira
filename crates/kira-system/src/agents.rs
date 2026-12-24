@@ -23,8 +23,7 @@ pub struct AgentCli {
 }
 
 /// CLIs Kira has no driver for yet: id, name and executable.
-const UNSUPPORTED: [(&str, &str, &str); 3] = [
-    ("codex", "Codex", "codex"),
+const UNSUPPORTED: [(&str, &str, &str); 2] = [
     ("opencode", "OpenCode", "opencode"),
     ("gemini", "Gemini CLI", "gemini"),
 ];
@@ -37,10 +36,6 @@ pub fn agent_clis(supported: Vec<AgentCli>) -> Vec<AgentCli> {
 
 fn with_others(mut clis: Vec<AgentCli>, folders: &[PathBuf]) -> Vec<AgentCli> {
     for (id, name, program) in UNSUPPORTED {
-        // A driver, once written, takes over its CLI.
-        if clis.iter().any(|cli| cli.id == id) {
-            continue;
-        }
         clis.push(AgentCli {
             id: id.to_owned(),
             name: name.to_owned(),
@@ -93,7 +88,11 @@ mod tests {
         let root = env::temp_dir().join(format!("kira-agents-{}", std::process::id()));
         let bin = root.join("bin");
         fs::create_dir_all(&bin).expect("folder");
-        let program = if cfg!(windows) { "codex.cmd" } else { "codex" };
+        let program = if cfg!(windows) {
+            "opencode.cmd"
+        } else {
+            "opencode"
+        };
         fs::write(bin.join(program), "").expect("file");
         // A folder with the name is not a program.
         fs::create_dir_all(bin.join("gemini")).expect("folder");
@@ -115,30 +114,9 @@ mod tests {
             found,
             [
                 cli("claude", false, true),
-                cli("codex", true, false),
-                cli("opencode", false, false),
+                cli("opencode", true, false),
                 cli("gemini", false, false),
             ]
-        );
-    }
-
-    #[test]
-    fn a_driver_replaces_its_entry() {
-        let codex = AgentCli {
-            id: "codex".into(),
-            name: "Codex".into(),
-            installed: true,
-            supported: true,
-        };
-
-        let found = with_others(vec![codex.clone()], &[]);
-
-        assert_eq!(found.iter().filter(|cli| cli.id == "codex").count(), 1);
-        assert_eq!(found[0], codex);
-        assert!(
-            found[1..]
-                .iter()
-                .all(|cli| !cli.installed && !cli.supported)
         );
     }
 }
