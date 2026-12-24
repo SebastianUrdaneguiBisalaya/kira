@@ -1,6 +1,10 @@
 /** What else the app does, with its shortcut when it has one. */
 export const parts: { name: string; text: string; keys?: string }[] = [
-  { name: "Command palette", text: "Find sessions and run actions.", keys: "⌘ K" },
+  {
+    name: "Command palette",
+    text: "Find sessions, search inside their messages and run actions.",
+    keys: "⌘ K",
+  },
   { name: "Terminal", text: "Opens inside the window.", keys: "⌘ J" },
   { name: "New session", text: "In any project, from anywhere.", keys: "⌘ N" },
   { name: "Stop", text: "Ends what the session is doing.", keys: "⌘ ." },

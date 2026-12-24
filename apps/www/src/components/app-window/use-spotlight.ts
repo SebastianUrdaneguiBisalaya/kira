@@ -1,10 +1,13 @@
 import type { RefObject } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+
+import { appScale } from "#hooks/use-fit-scale";
 
 import type { Box } from "./camera";
+import type { Scene } from "./window-frame";
 
 /** Parts that the narrow window has, so a phone can show them without cropping. */
-const chatParts = new Set(["approval", "restore", "usage"]);
+const chatParts = new Set(["approval", "restore", "usage", "comment", "guest"]);
 
 const sizes = {
   full: { width: 1180, height: 720 },
@@ -13,12 +16,13 @@ const sizes = {
 
 /**
  * Measures the stage, picks the window that goes in it and finds the parts to point out, in the
- * window's own pixels. `parts` has to be a stable array.
+ * window's own pixels. The narrow window shows only those it has. `parts` has to be a stable array.
  */
 export function useSpotlight(
   stage: RefObject<HTMLElement | null>,
   frame: RefObject<HTMLDivElement | null>,
   parts: readonly string[],
+  scene?: Scene,
 ) {
   const [area, setArea] = useState<{ width: number; height: number } | null>(null);
   const [holes, setHoles] = useState<Box[]>([]);
@@ -34,7 +38,7 @@ export function useSpotlight(
   }, [stage]);
 
   const variant: keyof typeof sizes =
-    area && area.width < 620 && parts.every((part) => chatParts.has(part)) ? "narrow" : "full";
+    area && area.width < 620 && parts.some((part) => chatParts.has(part)) ? "narrow" : "full";
   const shown = area !== null;
 
   useEffect(() => {
@@ -66,5 +70,12 @@ export function useSpotlight(
     return () => observer.disconnect();
   }, [frame, parts, shown, variant]);
 
-  return { area, variant, size: sizes[variant], holes };
+  // Without its sidebar, the window can shrink to the stage and show its parts whole.
+  const room = scene === "guest" && area ? area.width / appScale : Infinity;
+  const size = useMemo(
+    () => ({ width: Math.min(sizes[variant].width, room), height: sizes[variant].height }),
+    [variant, room],
+  );
+
+  return { area, variant, size, holes };
 }

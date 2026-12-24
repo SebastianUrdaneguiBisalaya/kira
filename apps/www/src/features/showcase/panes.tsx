@@ -1,12 +1,29 @@
+import { ClaudeAI, OpenAIDark } from "@ridemountainpig/svgl-react";
+import type { ComponentType, ReactNode, SVGProps } from "react";
+
+import type { Scene } from "#components/app-window/window-frame";
+import { Badge } from "@kira/ui/components/badge";
+
 /** One feature of the app: what it says and which part of the window shows it. */
 export type Pane = {
   id: string;
   title: string;
-  text: string;
+  text: ReactNode;
+  /** What the app window shows; the agent working unless given. */
+  scene?: Scene;
   /** `data-part` names of the app window. */
   parts: readonly string[];
   label: string;
 };
+
+/** An agent as it is mentioned in a message, inside a sentence. */
+function Mention({ name, Icon }: { name: string; Icon: ComponentType<SVGProps<SVGSVGElement>> }) {
+  return (
+    <Badge variant="secondary" className="h-6 align-middle text-sm">
+      <Icon aria-hidden="true" />@{name}
+    </Badge>
+  );
+}
 
 export const panes: Pane[] = [
   {
@@ -33,9 +50,32 @@ export const panes: Pane[] = [
   {
     id: "git",
     title: "From the diff to the merge, in one window",
-    text: "Review, commit, push and open the pull request beside the conversation. Follow GitHub Actions and re-run the jobs that failed.",
+    text: "Review, commit, push and open the pull request beside the conversation. Follow GitHub Actions and re-run the jobs that failed, or send the failed checks and the comments to the agent.",
     parts: ["git"],
     label: "The changed files, the commit message, the branch and its pull request",
+  },
+  {
+    id: "comments",
+    title: "Comment right on the diff",
+    text: "Pick a line, or several, and write what should change. Your comments wait until you send them together, and the agent gets each one with its file, its lines and the code.",
+    scene: "comments",
+    parts: ["comment", "review-bar"],
+    label: "A comment under a line of a diff, and the button that sends the comments to the agent",
+  },
+  {
+    id: "second-opinion",
+    title: "A second opinion, in the same session",
+    text: (
+      <>
+        Mention <Mention name="codex" Icon={OpenAIDark} /> or{" "}
+        <Mention name="claude" Icon={ClaudeAI} /> to ask the other agent, which can read the project
+        but not change it. Or have it review the whole diff, and choose which of its comments go to
+        yours.
+      </>
+    ),
+    scene: "guest",
+    parts: ["guest", "agent-review"],
+    label: "Codex answering a question in a session of Claude, and its review of the changes",
   },
   {
     id: "restore",

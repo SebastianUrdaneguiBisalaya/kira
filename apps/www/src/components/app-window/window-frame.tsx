@@ -9,18 +9,23 @@ import { Panel } from "./panel";
 import { Sidebar } from "./sidebar";
 import { StatusBar } from "./status-bar";
 
+/** What the window shows: the agent working, a comment on its diff, or the answer of another agent. */
+export type Scene = "working" | "comments" | "guest";
+
 /**
  * The window itself, at a logical size, placed by `style`. It is a picture: nothing in it takes
  * focus or input. `children` are drawn over it.
  */
 export function WindowFrame({
   variant,
+  scene = "working",
   style,
   frameRef,
   className,
   children,
 }: {
   variant: WindowVariant;
+  scene?: Scene;
   style: CSSProperties;
   frameRef?: Ref<HTMLDivElement>;
   className?: string;
@@ -46,9 +51,10 @@ export function WindowFrame({
     >
       <MenuBar compact={narrow} />
       <div className="flex min-h-0 flex-1">
-        {!narrow && <Sidebar />}
-        <Chat />
-        {variant === "full" && <Panel />}
+        {/* Hidden to have the conversation and the panel side by side in less room. */}
+        {!narrow && scene !== "guest" && <Sidebar />}
+        <Chat scene={scene} />
+        {variant === "full" && <Panel scene={scene} />}
       </div>
       <StatusBar narrow={narrow} />
       {children}
