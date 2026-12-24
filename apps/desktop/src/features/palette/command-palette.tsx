@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from "react";
 
 import { ShortcutHint } from "#components/shortcut-hint";
 import { useDebounced } from "#hooks/use-debounced";
+import { useIgnoreStillPointer } from "#hooks/use-ignore-still-pointer";
 import { useLoadNearEnd } from "#hooks/use-load-near-end";
 import { usePagedList } from "#hooks/use-paged-list";
 import { sessions } from "@kira/ipc";
@@ -157,6 +158,7 @@ function Body() {
 /** Search and quick navigation: sessions, projects, pages and actions in one dialog. */
 export function CommandPalette() {
   const t = useText();
+  const ignoreStillPointer = useIgnoreStillPointer();
   const open = usePalette((state) => state.open);
   const setOpen = usePalette((state) => state.setOpen);
   return (
@@ -168,7 +170,7 @@ export function CommandPalette() {
     >
       {/* The input and the list need the `Command` context, which the dialog does not give. */}
       {open && (
-        <Command>
+        <Command onPointerMoveCapture={ignoreStillPointer}>
           <Body />
         </Command>
       )}
