@@ -6,6 +6,7 @@
 
 #![warn(missing_docs)]
 
+mod base64;
 mod command;
 mod console;
 mod dictation;
@@ -15,9 +16,11 @@ mod event;
 #[cfg(any(test, feature = "test-util"))]
 pub mod fake;
 mod id;
+mod locate;
 mod model;
 mod page;
 mod permission;
+mod process;
 mod prompt;
 mod session;
 mod tool;
@@ -30,9 +33,11 @@ pub use driver::{AgentDriver, AgentSession, DriverFuture, EVENT_BUFFER, SessionH
 pub use error::{Error, Result};
 pub use event::{AgentEvent, Message, Role, Subagent, UsageLimit};
 pub use id::{ModelId, PermissionId, ProviderId, ResumeToken, SessionId, SubagentId, ToolCallId};
+pub use locate::find_program;
 pub use model::{Capabilities, Model};
 pub use page::{MAX_PAGE, Page, page_size};
 pub use permission::{PermissionDecision, PermissionRequest};
+pub use process::{EXIT_GRACE, ProcessTree, agent_command, tail};
 pub use prompt::{Image, ImageType, MAX_IMAGE_BYTES, MAX_IMAGES, Prompt};
 pub use session::{Effort, PermissionMode, SessionConfig, SessionState};
 pub use tool::{ExtensionUse, ToolKind};

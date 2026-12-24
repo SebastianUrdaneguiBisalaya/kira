@@ -72,6 +72,7 @@ impl AgentDriver for FakeDriver {
             Ok(vec![Model {
                 id: ModelId::new(FAKE_MODEL),
                 name: "Fake".to_owned(),
+                efforts: Vec::new(),
             }])
         })
     }

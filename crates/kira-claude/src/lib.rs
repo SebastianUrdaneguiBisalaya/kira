@@ -6,9 +6,7 @@
 
 #![warn(missing_docs)]
 
-mod base64;
 mod commands;
-mod locate;
 mod parser;
 mod process;
 mod tools;
@@ -23,7 +21,8 @@ use std::{
 
 use kira_core::{
     AgentDriver, AgentSession, Capabilities, DriverFuture, Effort, Error, Model, ModelId,
-    PermissionMode, ProviderId, Result, ResumeToken, SessionConfig, SlashCommand, hide_console,
+    PermissionMode, ProviderId, Result, ResumeToken, SessionConfig, SlashCommand, find_program,
+    hide_console,
 };
 use tokio::{process::Command, time::timeout};
 
@@ -40,6 +39,15 @@ const MODELS: [(&str, &str); 4] = [
     ("sonnet", "Sonnet"),
     ("haiku", "Haiku"),
     ("fable", "Fable"),
+];
+
+/// Every model accepts all of them.
+const EFFORTS: [Effort; 5] = [
+    Effort::Low,
+    Effort::Medium,
+    Effort::High,
+    Effort::XHigh,
+    Effort::Max,
 ];
 
 /// The Claude provider.
@@ -87,7 +95,7 @@ impl ClaudeDriver {
     fn program(&self) -> Result<PathBuf> {
         self.program
             .clone()
-            .or_else(|| locate::find(PROGRAM))
+            .or_else(|| find_program(PROGRAM, &[".claude/local"]))
             .ok_or_else(not_installed)
     }
 
@@ -171,13 +179,7 @@ impl AgentDriver for ClaudeDriver {
                 PermissionMode::AcceptEdits,
                 PermissionMode::Plan,
             ],
-            efforts: vec![
-                Effort::Low,
-                Effort::Medium,
-                Effort::High,
-                Effort::XHigh,
-                Effort::Max,
-            ],
+            efforts: EFFORTS.to_vec(),
         }
     }
 
@@ -189,6 +191,7 @@ impl AgentDriver for ClaudeDriver {
                 .map(|(id, name)| Model {
                     id: ModelId::new(*id),
                     name: (*name).to_owned(),
+                    efforts: EFFORTS.to_vec(),
                 })
                 .collect())
         })

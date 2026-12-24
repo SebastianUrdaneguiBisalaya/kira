@@ -1,4 +1,4 @@
-//! Base64, which the CLI expects for images. Too small to need a dependency.
+//! Base64, which agents expect for images. Too small to need a dependency.
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
