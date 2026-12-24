@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { confirmQuit, dialogs, notifications, sessions, settings } from "@kira/ipc";
 import type { Feed, SessionId, SessionState } from "@kira/ipc";
 
-import { enqueueEvent } from "../chat/feed";
+import { enqueueEvent, enqueueGuest } from "../chat/feed";
 import { useChat } from "../chat/store";
 import { loadLimits } from "../limits/store";
 import { useNotifications } from "../notifications/store";
@@ -58,6 +58,8 @@ async function handle(message: Feed) {
     if (message.update.change.event.type === "limits") {
       await loadLimits();
     }
+  } else if (message.type === "update" && message.update.change.kind === "guest") {
+    enqueueGuest(message.update.sessionId, message.update.change.update);
   } else if (message.type === "update" && message.update.change.kind === "extensions") {
     useChat.getState().setExtensions(message.update.sessionId, message.update.change.extensions);
   } else if (message.type === "update" && message.update.change.kind === "state") {

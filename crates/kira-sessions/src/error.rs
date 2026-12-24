@@ -24,6 +24,14 @@ pub enum Error {
     #[error("unknown provider `{0}`")]
     UnknownProvider(ProviderId),
 
+    /// A guest is another provider's agent.
+    #[error("the session already works with this agent")]
+    OwnAgent,
+
+    /// The guest agent reported a failure.
+    #[error("{0}")]
+    Guest(String),
+
     /// Settings and files cannot change in the middle of a turn.
     #[error("the session is busy; stop it first")]
     Busy,

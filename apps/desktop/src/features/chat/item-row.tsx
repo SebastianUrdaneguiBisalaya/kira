@@ -2,6 +2,7 @@ import { BrainIcon, CheckIcon, LoaderCircleIcon, XIcon } from "lucide-react";
 import { memo } from "react";
 
 import { Markdown } from "#components/markdown";
+import { Badge } from "@kira/ui/components/badge";
 import { Bubble, BubbleContent } from "@kira/ui/components/bubble";
 import { Message, MessageContent } from "@kira/ui/components/message";
 import {
@@ -16,6 +17,7 @@ import {
 } from "@kira/ui/components/trace";
 
 import { useText } from "../preferences/store";
+import { AgentName } from "./agent-name";
 import type { Item } from "./store";
 
 type Tool = Extract<Item, { kind: "tool" }>;
@@ -111,6 +113,11 @@ export const ItemRow = memo(function ItemRow({ item }: { item: Item }) {
       return (
         <Message align="end">
           <MessageContent>
+            {item.guest !== null && (
+              <Badge variant="outline" className="self-end">
+                <AgentName agent={item.guest} />
+              </Badge>
+            )}
             <Bubble align="end" variant="secondary">
               <BubbleContent className="whitespace-pre-wrap">{item.text}</BubbleContent>
             </Bubble>

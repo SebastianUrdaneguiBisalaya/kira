@@ -10,6 +10,15 @@ description: Files, commands, images, subagents and restoring files.
 - Type `@` to mention a file of the project. In a repository, files ignored by git are left out.
 - Type `/` at the start of a message to run a command or skill of your agent.
 
+## Ask another agent
+
+Type `@` in an open session and choose another agent you have installed, such as `@codex` in a Claude Code session. It answers that message in the same chat, next to the agent of the session, which keeps its model and its work.
+
+- It only reads: it cannot change your files.
+- Agents share no memory, so it is given your message and the latest ones of the chat.
+- **Send to Claude Code**, under its answer, gives the answer to the agent of the session. Nothing is sent on its own.
+- What it spends is not added to the usage of the session.
+
 ## Images
 
 Paste an image or attach it. PNG, JPEG, GIF and WebP are accepted, up to 20 per message and 5 MB each. Kira does not keep the images in its history.

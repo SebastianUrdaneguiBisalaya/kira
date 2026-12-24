@@ -1,6 +1,6 @@
 //! Conversation history.
 
-use kira_core::{Message, Page, Role, SessionId, page_size};
+use kira_core::{Message, Page, ProviderId, Role, SessionId, page_size};
 use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
@@ -20,6 +20,8 @@ pub struct StoredMessage {
     pub id: i64,
     /// Author and text.
     pub message: Message,
+    /// The guest agent it was for or came from; `None` for the session's own.
+    pub agent: Option<ProviderId>,
     /// Milliseconds since the Unix epoch.
     pub created_at: i64,
 }
@@ -106,6 +108,7 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<StoredMessage> {
             role,
             text: row.get("text")?,
         },
+        agent: row.get::<_, Option<String>>("agent")?.map(ProviderId::new),
         created_at: row.get("created_at")?,
     })
 }
@@ -120,6 +123,30 @@ impl Storage {
         &self,
         session: SessionId,
         message: Message,
+    ) -> Result<StoredMessage> {
+        self.append(session, message, None).await
+    }
+
+    /// Like [`append_message`](Self::append_message), for a message to or from
+    /// a guest agent.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] if there is no such session.
+    pub async fn append_guest_message(
+        &self,
+        session: SessionId,
+        message: Message,
+        agent: ProviderId,
+    ) -> Result<StoredMessage> {
+        self.append(session, message, Some(agent)).await
+    }
+
+    async fn append(
+        &self,
+        session: SessionId,
+        message: Message,
+        agent: Option<ProviderId>,
     ) -> Result<StoredMessage> {
         self.run(move |connection| {
             let transaction = connection.transaction()?;
@@ -136,8 +163,14 @@ impl Storage {
                 Role::Assistant => "assistant",
             };
             let stored = transaction.query_row(
-                "INSERT INTO messages (session_id, role, text) VALUES (?1, ?2, ?3) RETURNING *",
-                params![session.as_str(), role, message.text],
+                "INSERT INTO messages (session_id, role, text, agent) VALUES (?1, ?2, ?3, ?4)
+                 RETURNING *",
+                params![
+                    session.as_str(),
+                    role,
+                    message.text,
+                    agent.as_ref().map(ProviderId::as_str)
+                ],
                 from_row,
             )?;
             transaction.commit()?;
@@ -317,6 +350,27 @@ mod tests {
                 .await
                 .expect("saves");
         }
+
+        let from_guest = Message {
+            role: Role::Assistant,
+            text: "from a guest".to_owned(),
+        };
+        let guest = ProviderId::new("guest");
+        storage
+            .append_guest_message(session.clone(), from_guest, guest.clone())
+            .await
+            .expect("saves");
+        let last = storage
+            .messages(session.clone(), None, 2)
+            .await
+            .expect("reads")
+            .items;
+        assert_eq!(last[0].agent, None);
+        assert_eq!(last[1].agent, Some(guest));
+        storage
+            .delete_messages(session.clone(), vec![last[1].id])
+            .await
+            .expect("deletes");
 
         let latest = storage
             .messages(session.clone(), None, 2)

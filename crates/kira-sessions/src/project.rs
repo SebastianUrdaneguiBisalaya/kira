@@ -35,6 +35,7 @@ impl SessionManager {
         self.worktrees_to_remove(&project.path, &sessions, removal)
             .await?;
         for (session, _) in &sessions {
+            self.stop_guest(session).await;
             self.stop(session).await?;
         }
         // Again, now that no agent can write.

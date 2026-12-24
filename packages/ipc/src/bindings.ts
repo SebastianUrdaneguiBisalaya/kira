@@ -504,6 +504,10 @@ id: number,
  */
 message: Message, 
 /**
+ * The guest agent it was for or came from; `None` for the session's own.
+ */
+agent: ProviderId | null, 
+/**
  * Milliseconds since the Unix epoch.
  */
 createdAt: number, };
@@ -756,7 +760,11 @@ event: AgentEvent, } | { "kind": "extensions",
 /**
  * What it used.
  */
-extensions: TurnExtensions, };
+extensions: TurnExtensions, } | { "kind": "guest", 
+/**
+ * What it did.
+ */
+update: GuestUpdate, };
 
 export type RunningSubagent = { 
 /**
@@ -767,6 +775,38 @@ subagent: Subagent,
  * How long it has been running.
  */
 elapsed: { secs: number, nanos: number }, };
+
+export type GuestUpdate = { "type": "text", 
+/**
+ * What to add to it.
+ */
+text: string, } | { "type": "tool", 
+/**
+ * Tool name as the provider calls it.
+ */
+name: string, 
+/**
+ * One line describing the use.
+ */
+summary: string, } | { "type": "finished", 
+/**
+ * Its answer as saved, if it wrote any.
+ */
+answer: StoredMessage | null, 
+/**
+ * Why it failed, if it did.
+ */
+error: string | null, };
+
+export type RunningGuest = { 
+/**
+ * Its provider.
+ */
+agent: ProviderId, 
+/**
+ * Its answer so far.
+ */
+text: string, };
 
 export type Workspace = "projectFolder" | "newWorktree";
 

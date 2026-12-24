@@ -7,6 +7,7 @@
 
 mod branch;
 mod error;
+mod guest;
 mod leftover;
 mod project;
 mod restore;
@@ -14,7 +15,7 @@ mod slot;
 mod update;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
@@ -31,9 +32,12 @@ use tokio::{sync::broadcast, task::JoinSet};
 
 pub use error::{Error, Result};
 pub use leftover::{LeftoverState, LeftoverWorktree};
-pub use update::{Change, RunningSubagent, SessionUpdate, Workspace};
+pub use update::{Change, GuestUpdate, RunningGuest, RunningSubagent, SessionUpdate, Workspace};
 
-use crate::slot::{Connection, MAX_QUEUED, Slot};
+use crate::{
+    guest::Guest,
+    slot::{Connection, MAX_QUEUED, Slot},
+};
 
 /// Updates a slow subscriber can fall behind by before it starts missing them.
 const UPDATE_BUFFER: usize = 1024;
@@ -59,6 +63,8 @@ struct Shared {
 #[derive(Default)]
 struct Registry {
     slots: HashMap<SessionId, Arc<Slot>>,
+    /// Guests answering now, at most one per session.
+    guests: HashMap<SessionId, Arc<Guest>>,
     folders: HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>,
     shutting_down: bool,
 }
@@ -332,6 +338,7 @@ impl SessionManager {
     /// confirmed it.
     pub async fn delete(&self, id: &SessionId, removal: Removal) -> Result<()> {
         let record = self.shared.storage.session(id.clone()).await?;
+        self.stop_guest(id).await;
         self.stop(id).await?;
         let project = self.shared.storage.projects().await?;
         let project = project
@@ -362,12 +369,13 @@ impl SessionManager {
     /// How many sessions are in the middle of something. Quitting should ask
     /// for confirmation when this is not zero.
     pub fn active_sessions(&self) -> usize {
-        self.shared
-            .registry()
-            .slots
-            .values()
-            .filter(|slot| slot.is_active())
-            .count()
+        let registry = self.shared.registry();
+        let working = registry.slots.values().filter(|slot| slot.is_active());
+        let active: HashSet<_> = working
+            .map(|slot| &slot.id)
+            .chain(registry.guests.keys())
+            .collect();
+        active.len()
     }
 
     /// Where a new session of this project should work by default: a worktree
@@ -393,16 +401,25 @@ impl SessionManager {
     ///
     /// Returns the first failure, after trying to stop all of them.
     pub async fn shutdown(&self) -> Result<()> {
-        let slots: Vec<_> = {
+        let (slots, guests): (Vec<_>, Vec<_>) = {
             let mut registry = self.shared.registry();
             registry.shutting_down = true;
-            registry.slots.values().cloned().collect()
+            (
+                registry.slots.values().cloned().collect(),
+                registry.guests.values().cloned().collect(),
+            )
         };
         // Together, so quitting takes as long as the slowest one.
         let mut stopping = JoinSet::new();
         for slot in slots {
             let shared = Arc::clone(&self.shared);
             stopping.spawn(async move { stop_slot(&shared, &slot).await });
+        }
+        for guest in guests {
+            stopping.spawn(async move {
+                guest.stop().await;
+                Ok(Vec::new())
+            });
         }
         let mut outcome = Ok(());
         while let Some(joined) = stopping.join_next().await {

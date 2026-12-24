@@ -12,7 +12,9 @@ use kira_core::{
     SessionId, SessionState, Subagent, SubagentId, Usage,
 };
 use kira_git::{Removal, Repository};
-use kira_sessions::{Change, Error, LeftoverState, SessionManager, SessionUpdate, Workspace};
+use kira_sessions::{
+    Change, Error, GuestUpdate, LeftoverState, SessionManager, SessionUpdate, Workspace,
+};
 use kira_storage::{NewSession, ProjectId, Storage};
 use tokio::sync::{broadcast, mpsc};
 
@@ -30,6 +32,9 @@ struct Agent {
     answers: Answers,
     /// Subagents it was asked to stop.
     stopped: Stopped,
+    mode: PermissionMode,
+    /// Text of the messages it received.
+    prompts: Arc<Mutex<Vec<String>>>,
 }
 
 impl Agent {
@@ -47,32 +52,43 @@ impl Agent {
     }
 }
 
-#[derive(Default)]
 struct TestDriver {
+    id: &'static str,
     agents: Mutex<Vec<Agent>>,
 }
 
 impl TestDriver {
+    fn new(id: &'static str) -> Arc<Self> {
+        Arc::new(Self {
+            id,
+            agents: Mutex::default(),
+        })
+    }
+
     fn agent(&self, index: usize) -> Agent {
         self.agents.lock().expect("lock")[index].clone()
     }
 
-    fn open(&self, resumed_with: Option<ResumeToken>) -> AgentSession {
+    fn open(&self, resumed_with: Option<ResumeToken>, mode: PermissionMode) -> AgentSession {
         let (sender, events) = mpsc::channel(16);
         let shared: Events = Arc::new(Mutex::new(Some(sender)));
         let answers = Answers::default();
         let stopped = Stopped::default();
+        let prompts = Arc::default();
         self.agents.lock().expect("lock").push(Agent {
             events: Arc::clone(&shared),
             resumed_with,
             answers: Arc::clone(&answers),
             stopped: Arc::clone(&stopped),
+            mode,
+            prompts: Arc::clone(&prompts),
         });
         AgentSession {
             handle: Box::new(TestHandle {
                 events: shared,
                 answers,
                 stopped,
+                prompts,
             }),
             events,
         }
@@ -81,7 +97,7 @@ impl TestDriver {
 
 impl AgentDriver for TestDriver {
     fn id(&self) -> ProviderId {
-        ProviderId::new("test")
+        ProviderId::new(self.id)
     }
 
     fn name(&self) -> String {
@@ -104,12 +120,12 @@ impl AgentDriver for TestDriver {
         Box::pin(async { Ok(Vec::new()) })
     }
 
-    fn start(&self, _: SessionConfig) -> DriverFuture<'_, AgentSession> {
-        Box::pin(async { Ok(self.open(None)) })
+    fn start(&self, config: SessionConfig) -> DriverFuture<'_, AgentSession> {
+        Box::pin(async move { Ok(self.open(None, config.permission_mode)) })
     }
 
-    fn resume(&self, token: ResumeToken, _: SessionConfig) -> DriverFuture<'_, AgentSession> {
-        Box::pin(async { Ok(self.open(Some(token))) })
+    fn resume(&self, token: ResumeToken, config: SessionConfig) -> DriverFuture<'_, AgentSession> {
+        Box::pin(async move { Ok(self.open(Some(token), config.permission_mode)) })
     }
 }
 
@@ -117,11 +133,13 @@ struct TestHandle {
     events: Events,
     answers: Answers,
     stopped: Stopped,
+    prompts: Arc<Mutex<Vec<String>>>,
 }
 
 impl SessionHandle for TestHandle {
-    fn send<'a>(&'a self, _: &'a Prompt) -> DriverFuture<'a, ()> {
+    fn send<'a>(&'a self, prompt: &'a Prompt) -> DriverFuture<'a, ()> {
         Box::pin(async {
+            self.prompts.lock().expect("lock").push(prompt.text.clone());
             match *self.events.lock().expect("lock") {
                 Some(_) => Ok(()),
                 None => Err(AgentError::SessionClosed),
@@ -158,6 +176,8 @@ impl SessionHandle for TestHandle {
 
 struct App {
     driver: Arc<TestDriver>,
+    /// Another provider, for guests.
+    other: Arc<TestDriver>,
     storage: Storage,
     manager: SessionManager,
     updates: broadcast::Receiver<SessionUpdate>,
@@ -170,18 +190,23 @@ impl App {
     }
 
     async fn with_approval_timeout(timeout: Duration) -> Self {
-        let driver = Arc::new(TestDriver::default());
+        let driver = TestDriver::new("test");
+        let other = TestDriver::new("other");
         let storage = Storage::open_in_memory().await.expect("storage");
         let project = storage
             .add_project("code".into(), "/code".into())
             .await
             .expect("project")
             .id;
-        let manager =
-            SessionManager::with_approval_timeout(storage.clone(), vec![driver.clone()], timeout);
+        let manager = SessionManager::with_approval_timeout(
+            storage.clone(),
+            vec![driver.clone(), other.clone()],
+            timeout,
+        );
         let updates = manager.subscribe();
         Self {
             driver,
+            other,
             storage,
             manager,
             updates,
@@ -218,6 +243,58 @@ impl App {
         })
         .await
         .expect("the change happens");
+    }
+
+    async fn try_ask(&self, id: &SessionId, agent: &str) -> Result<i64, Error> {
+        let agent = ProviderId::new(agent);
+        let asked = self
+            .manager
+            .ask_guest(id, &agent, ModelId::new("m"), "x".into());
+        asked.await
+    }
+
+    /// Asks the other provider in a session, once its agent is there.
+    async fn ask(&self, id: &SessionId, text: &str) -> Agent {
+        let index = self.other.agents.lock().expect("lock").len();
+        self.manager
+            .ask_guest(
+                id,
+                &ProviderId::new("other"),
+                ModelId::new("m"),
+                text.into(),
+            )
+            .await
+            .expect("asks");
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let agent = self.other.agents.lock().expect("lock").get(index).cloned();
+                if let Some(agent) = agent
+                    && !agent.prompts.lock().expect("lock").is_empty()
+                {
+                    return agent;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the guest starts")
+    }
+
+    /// Waits until the guest ends. Returns its answer and why it failed.
+    async fn guest_end(&mut self) -> (Option<String>, Option<String>) {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let update = self.updates.recv().await.expect("updates");
+                if let Change::Guest {
+                    update: GuestUpdate::Finished { answer, error, .. },
+                } = update.change
+                {
+                    return (answer.map(|stored| stored.message.text), error);
+                }
+            }
+        })
+        .await
+        .expect("the guest ends")
     }
 
     async fn state(&self, id: &SessionId) -> SessionState {
@@ -425,6 +502,101 @@ async fn shutdown_stops_every_agent_and_refuses_new_ones() {
         app.manager.send(&first, "late".into()).await,
         Err(Error::ShuttingDown)
     ));
+}
+
+#[tokio::test]
+async fn a_guest_answers_without_touching_the_session() {
+    let mut app = App::new().await;
+    let id = app.session().await;
+    app.manager.send(&id, "go".into()).await.expect("sends");
+    let guest = app.ask(&id, "What do you think?").await;
+
+    assert_eq!(guest.mode, PermissionMode::Plan);
+    let told = guest.prompts.lock().expect("lock")[0].clone();
+    assert!(told.contains("go") && told.ends_with("What do you think?"));
+    let own = app.try_ask(&id, "test").await;
+    assert!(matches!(own, Err(Error::OwnAgent)));
+    let second = app.try_ask(&id, "other").await;
+    assert!(matches!(second, Err(Error::Busy)));
+
+    // It cannot be allowed to do anything.
+    let request = request("write");
+    guest
+        .emit(AgentEvent::PermissionRequested {
+            request: request.clone(),
+        })
+        .await;
+    guest.emit(reply("Looks good")).await;
+    guest.emit(AgentEvent::TurnCompleted).await;
+
+    assert_eq!(app.guest_end().await, (Some("Looks good".into()), None));
+    assert_eq!(
+        *guest.answers.lock().expect("lock"),
+        [(request.id, PermissionDecision::Deny)]
+    );
+    assert!(guest.is_stopped());
+    assert!(app.manager.guest(&id).is_none());
+    assert!(app.manager.pending_permissions(&id).is_empty());
+    // The session's own agent goes on with its turn, and was told nothing.
+    assert!(!app.driver.agent(0).is_stopped());
+    assert_eq!(*app.driver.agent(0).prompts.lock().expect("lock"), ["go"]);
+    assert_eq!(app.state(&id).await, SessionState::Working);
+    assert_eq!(
+        app.history(&id).await,
+        ["go", "What do you think?", "Looks good"]
+    );
+}
+
+#[tokio::test]
+async fn a_stopped_guest_keeps_what_it_wrote_and_leaves_nothing_running() {
+    let mut app = App::new().await;
+    let id = app.session().await;
+    let guest = app.ask(&id, "Explain").await;
+    assert_eq!(app.manager.active_sessions(), 1);
+    let half = || AgentEvent::TextDelta {
+        text: "Half".into(),
+    };
+    guest.emit(half()).await;
+    let written = Change::Guest {
+        update: GuestUpdate::Text {
+            text: "Half".into(),
+        },
+    };
+    app.wait_for(&id, written).await;
+    assert_eq!(app.manager.guest(&id).expect("runs").text, "Half");
+
+    app.manager.stop_guest(&id).await;
+
+    assert!(guest.is_stopped());
+    assert_eq!(app.manager.active_sessions(), 0);
+    assert_eq!(app.guest_end().await, (Some("Half".into()), None));
+    assert_eq!(app.history(&id).await, ["Explain", "Half"]);
+
+    // One that exits by itself says so.
+    let guest = app.ask(&id, "Again").await;
+    guest.events.lock().expect("lock").take();
+    let (answer, error) = app.guest_end().await;
+    assert!(answer.is_none() && error.is_some());
+}
+
+#[tokio::test]
+async fn quitting_and_deleting_end_the_guest() {
+    let app = App::new().await;
+    let (first, second) = (app.session().await, app.session().await);
+    let deleted = app.ask(&first, "one").await;
+    let quit = app.ask(&second, "two").await;
+
+    app.manager
+        .delete(&first, Removal::Safe)
+        .await
+        .expect("deletes");
+    assert!(deleted.is_stopped());
+    assert!(!quit.is_stopped());
+
+    app.manager.shutdown().await.expect("shuts down");
+    assert!(quit.is_stopped());
+    let late = app.try_ask(&second, "other").await;
+    assert!(matches!(late, Err(Error::ShuttingDown)));
 }
 
 fn request(id: &str) -> PermissionRequest {

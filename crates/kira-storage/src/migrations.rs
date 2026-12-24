@@ -124,6 +124,8 @@ const MIGRATIONS: &[&str] = &[
     // 17: agents the user turned off, by provider id. Those not listed are on, so one installed
     // later can be used without asking.
     "ALTER TABLE settings ADD COLUMN disabled_agents TEXT NOT NULL DEFAULT '';",
+    // 18: the guest agent a message was for or came from. Null for the session's own agent.
+    "ALTER TABLE messages ADD COLUMN agent TEXT;",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.

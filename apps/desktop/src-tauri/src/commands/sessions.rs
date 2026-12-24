@@ -8,7 +8,7 @@ use kira_core::{
     SlashCommand, SubagentId, Usage,
 };
 use kira_git::{Removal, Repository};
-use kira_sessions::{RunningSubagent, Workspace};
+use kira_sessions::{RunningGuest, RunningSubagent, Workspace};
 use kira_storage::{
     ContextUse, MessageMatch, NewSession, ProjectId, ProjectSessions, ProviderLimits, RestorePoint,
     SessionChoice, SessionCursor, SessionFilter, SessionRecord, StoredMessage, TurnExtensions,
@@ -440,14 +440,8 @@ pub(super) async fn attach_image(
     Ok(id)
 }
 
-/// Sends a message and returns the id the history stored it with.
-#[tauri::command]
-pub(super) async fn send_message(
-    state: State<'_, AppState>,
-    id: SessionId,
-    text: String,
-    images: Vec<u32>,
-) -> CommandResult<i64> {
+/// A message with the attached images it names.
+fn prompt(state: &AppState, text: String, images: &[u32]) -> CommandResult<Prompt> {
     let attached = {
         let stored = lock(&state.images);
         images
@@ -461,12 +455,57 @@ pub(super) async fn send_message(
             })
             .collect::<CommandResult<Vec<_>>>()?
     };
-    let prompt = Prompt::with_images(text, attached)?;
+    Ok(Prompt::with_images(text, attached)?)
+}
+
+/// Sends a message and returns the id the history stored it with.
+#[tauri::command]
+pub(super) async fn send_message(
+    state: State<'_, AppState>,
+    id: SessionId,
+    text: String,
+    images: Vec<u32>,
+) -> CommandResult<i64> {
+    let prompt = prompt(&state, text, &images)?;
     // Saving the files runs git.
     let message = state.cancellable(state.sessions.send(&id, prompt)).await?;
     // Kept until now so a failed message can be retried.
     lock(&state.images).retain(|(image_id, _)| !images.contains(image_id));
     Ok(message)
+}
+
+/// Asks another agent to answer one message, only reading. Returns the id the history stored the
+/// message with.
+#[tauri::command]
+pub(super) async fn ask_guest(
+    state: State<'_, AppState>,
+    id: SessionId,
+    agent: ProviderId,
+    model: ModelId,
+    text: String,
+    images: Vec<u32>,
+) -> CommandResult<i64> {
+    let prompt = prompt(&state, text, &images)?;
+    let message = state.sessions.ask_guest(&id, &agent, model, prompt).await?;
+    // Kept until now so a failed message can be retried.
+    lock(&state.images).retain(|(image_id, _)| !images.contains(image_id));
+    Ok(message)
+}
+
+/// Stops the guest agent of a session, keeping what it wrote.
+#[tauri::command]
+pub(super) async fn stop_guest(state: State<'_, AppState>, id: SessionId) -> CommandResult<()> {
+    state.sessions.stop_guest(&id).await;
+    Ok(())
+}
+
+/// The guest agent answering in a session, if any.
+#[tauri::command]
+pub(super) async fn running_guest(
+    state: State<'_, AppState>,
+    id: SessionId,
+) -> CommandResult<Option<RunningGuest>> {
+    Ok(state.sessions.guest(&id))
 }
 
 /// Where the session can go back to. `None` if its folder is not under git.
