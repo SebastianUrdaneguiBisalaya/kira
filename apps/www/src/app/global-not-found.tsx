@@ -18,7 +18,8 @@ export const viewport: Viewport = { themeColor: "#0a0a0a", colorScheme: "dark" }
  */
 export default function GlobalNotFound() {
   return (
-    <html lang="en" className="dark">
+    // As in the landing page: browser extensions add attributes to this element.
+    <html lang="en" className="dark" suppressHydrationWarning>
       <body className="antialiased">
         <NotFound />
       </body>
