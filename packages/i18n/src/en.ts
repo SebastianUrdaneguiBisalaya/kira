@@ -475,12 +475,6 @@ export const en = {
   "settings.appearance.tintStrength": "Color intensity",
   "settings.appearance.tintStrength.hint": "Has no effect on Neutral.",
   "settings.dictation": "Dictation",
-  "settings.dictation.language": "Language",
-  "settings.dictation.language.auto": "Detect automatically",
-  "settings.dictation.language.english": "English",
-  "settings.dictation.language.hint":
-    "The language you speak. Detecting it works per phrase and can fail on short ones.",
-  "settings.dictation.language.spanish": "Spanish",
   "settings.dictation.model": "Model",
   "settings.dictation.model.cancel": "Cancel",
   "settings.dictation.model.delete": "Delete",
@@ -491,9 +485,9 @@ export const en = {
   "settings.dictation.model.download": "Download ({size} MB)",
   "settings.dictation.model.downloading": "Downloading the model",
   "settings.dictation.model.hint":
-    "Dictation is transcribed on this computer. The model is downloaded once and the audio is never stored or sent.",
+    "Parakeet v3 understands English, Spanish and 23 more European languages, and detects which one you speak. It is downloaded once; the audio stays on this computer and is never stored.",
   "settings.dictation.model.installed":
-    "Ready. The audio is transcribed on this computer and is never stored or sent.",
+    "Parakeet v3 is ready and detects the language you speak. The audio stays on this computer and is never stored. Before uninstalling Kira, delete the model here to free {size} MB.",
   "settings.editor": "Editor",
   "settings.editor.hint": "Where projects and worktrees open.",
   "settings.github": "GitHub",

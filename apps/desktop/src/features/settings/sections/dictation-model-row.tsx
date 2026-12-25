@@ -94,7 +94,7 @@ export function DictationModelRow() {
       description={
         failed ||
         (status?.installed
-          ? t("settings.dictation.model.installed")
+          ? t("settings.dictation.model.installed", { size })
           : t("settings.dictation.model.hint"))
       }
     >
