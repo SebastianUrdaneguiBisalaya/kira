@@ -542,3 +542,125 @@ mod issue_worktree {
             .expect("adds");
     }
 }
+
+mod branch_worktree {
+    use super::*;
+
+    const BRANCH: &str = "feat/1-thing";
+
+    fn commit(dir: &Path, file: &str) -> String {
+        fs::write(dir.join(file), "new\n").expect("write");
+        git_in(dir, &["add", "--all"]);
+        let author = ["-c", "user.name=T", "-c", "user.email=t@example.com"];
+        let message = format!("--message={file}");
+        git_in(
+            dir,
+            &[&author[..], &["commit", "--quiet", &message]].concat(),
+        );
+        head(dir)
+    }
+
+    fn head(dir: &Path) -> String {
+        let output = Command::new("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(dir)
+            .output()
+            .expect("git runs");
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    }
+
+    /// A clone, and another one that pushed a branch with one commit.
+    fn pushed() -> (Temp, PathBuf, String) {
+        let temp = Temp::new();
+        let origin = temp.base.join("origin.git");
+        git_in(
+            &temp.base,
+            &["clone", "--quiet", "--bare", "repo", "origin.git"],
+        );
+        temp.git(&["remote", "add", "origin", origin.to_str().expect("utf-8")]);
+        git_in(&temp.base, &["clone", "--quiet", "origin.git", "other"]);
+        let other = temp.base.join("other");
+        git_in(&other, &["switch", "--quiet", "--create", BRANCH]);
+        let pushed = commit(&other, "pushed.txt");
+        git_in(&other, &["push", "--quiet", "origin", BRANCH]);
+        (temp, other, pushed)
+    }
+
+    #[tokio::test]
+    async fn starts_at_the_commit_and_tracks_the_branch() {
+        let (temp, _, pushed) = pushed();
+        let repository = temp.open().await;
+        assert_eq!(repository.worktree_of(BRANCH).await.expect("reads"), None);
+
+        let tree = repository
+            .add_branch_worktree(&temp.base.join("tree"), BRANCH, &pushed)
+            .await
+            .expect("adds");
+
+        assert_eq!(head(tree.root()), pushed);
+        let status = tree.status().await.expect("status");
+        assert_eq!(status.branch.as_deref(), Some(BRANCH));
+        assert_eq!(
+            status.upstream.as_deref(),
+            Some(format!("origin/{BRANCH}").as_str())
+        );
+        let found = repository.worktree_of(BRANCH).await.expect("reads");
+        assert!(found.is_some_and(|tree| !tree.main && tree.path.ends_with("tree")));
+    }
+
+    #[tokio::test]
+    async fn brings_a_local_branch_up_to_date_and_keeps_its_commits() {
+        let (temp, other, first) = pushed();
+        let repository = temp.open().await;
+        temp.git(&["fetch", "--quiet", "origin"]);
+        temp.git(&["branch", "--quiet", BRANCH, &first]);
+        let second = commit(&other, "second.txt");
+        git_in(&other, &["push", "--quiet", "origin", BRANCH]);
+        let path = temp.base.join("tree");
+
+        let tree = repository
+            .add_branch_worktree(&path, BRANCH, &second)
+            .await
+            .expect("adds");
+        assert_eq!(head(tree.root()), second);
+
+        // Ahead: what was not pushed stays.
+        let local = commit(&path, "local.txt");
+        repository
+            .remove_worktree(&path, Removal::Safe)
+            .await
+            .expect("removes");
+        let tree = repository
+            .add_branch_worktree(&path, BRANCH, &second)
+            .await
+            .expect("adds");
+        assert_eq!(head(tree.root()), local);
+    }
+
+    #[tokio::test]
+    async fn refuses_other_commits_without_touching_anything() {
+        let (temp, _, pushed) = pushed();
+        let repository = temp.open().await;
+        let path = temp.base.join("tree");
+        let add = async |branch: &str, commit: &str| {
+            repository.add_branch_worktree(&path, branch, commit).await
+        };
+
+        // A fork can have a branch named like one of `origin`.
+        let other_commit = "0".repeat(40);
+        for (branch, commit) in [(BRANCH, &other_commit), ("feat/2-missing", &pushed)] {
+            let refused = add(branch, commit).await;
+            assert!(matches!(refused, Err(Error::NotInOrigin(name)) if name == branch));
+        }
+
+        temp.git(&["switch", "--quiet", "--create", BRANCH]);
+        let local = commit(&temp.root(), "local.txt");
+        temp.git(&["switch", "--quiet", "main"]);
+        let diverged = add(BRANCH, &pushed).await;
+        assert!(matches!(diverged, Err(Error::Diverged(name)) if name == BRANCH));
+
+        assert!(!path.exists());
+        temp.git(&["switch", "--quiet", BRANCH]);
+        assert_eq!(head(&temp.root()), local);
+    }
+}

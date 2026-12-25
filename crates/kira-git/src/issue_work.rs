@@ -84,16 +84,7 @@ impl Repository {
     pub async fn add_issue_worktree(&self, path: &Path, work: &IssueWork) -> Result<Repository> {
         self.check_branch_name(&work.branch).await?;
         self.check_branch_name(&work.base).await?;
-        let args = [
-            "fetch",
-            "--no-tags",
-            "origin",
-            "+refs/heads/*:refs/remotes/origin/*",
-        ];
-        Run::git(&self.root, args)
-            .time_limit(FETCH_TIME_LIMIT)
-            .run()
-            .await?;
+        self.fetch_branches().await?;
         if let Some(existing) = self.issue_branch(work.number).await? {
             return Err(Error::BranchExists(existing));
         }
@@ -110,6 +101,21 @@ impl Repository {
         ];
         Run::git(&self.root, args).run().await?;
         Repository::open(path).await
+    }
+
+    /// Brings the branches of `origin` up to date, without touching the local ones.
+    pub(crate) async fn fetch_branches(&self) -> Result<()> {
+        let args = [
+            "fetch",
+            "--no-tags",
+            "origin",
+            "+refs/heads/*:refs/remotes/origin/*",
+        ];
+        Run::git(&self.root, args)
+            .time_limit(FETCH_TIME_LIMIT)
+            .run()
+            .await?;
+        Ok(())
     }
 
     /// A local or `origin` branch named `type/<number>-…`.
