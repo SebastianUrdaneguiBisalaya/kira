@@ -89,6 +89,8 @@ export type ToolCallId = string;
 
 export type PermissionId = string;
 
+export type QuestionId = string;
+
 export type Page<T, C> = { 
 /**
  * The items of this page.
@@ -185,7 +187,15 @@ request: PermissionRequest, } | { "type": "permissionCancelled",
 /**
  * The request that was withdrawn.
  */
-id: PermissionId, } | { "type": "subagentStarted", 
+id: PermissionId, } | { "type": "questionsAsked", 
+/**
+ * What it asks.
+ */
+request: QuestionRequest, } | { "type": "questionsCancelled", 
+/**
+ * The request that was withdrawn.
+ */
+id: QuestionId, } | { "type": "subagentStarted", 
 /**
  * The new subagent.
  */
@@ -240,6 +250,70 @@ summary: string,
 detail: string, };
 
 export type PermissionDecision = "allow" | "allowAlways" | "deny";
+
+export type QuestionRequest = { 
+/**
+ * Identifier to answer with.
+ */
+id: QuestionId, 
+/**
+ * The subagent that asks, or `None` if the main agent does.
+ */
+subagent: SubagentId | null, 
+/**
+ * Whether the agent is paused until it gets an answer. Otherwise it goes on, may even end
+ * its turn, and reads the answers as an ordinary message of the user.
+ */
+blocking: boolean, 
+/**
+ * What it asks, in order. Never empty.
+ */
+questions: Array<Question>, };
+
+export type Question = { 
+/**
+ * A few words that name the topic, if the provider gives them.
+ */
+header: string | null, 
+/**
+ * The question itself.
+ */
+text: string, 
+/**
+ * Suggested answers. Empty if the agent expects free text.
+ */
+options: Array<QuestionOption>, 
+/**
+ * Whether several answers can be chosen.
+ */
+multiple: boolean, };
+
+export type QuestionOption = { 
+/**
+ * The answer.
+ */
+label: string, 
+/**
+ * What choosing it means, if the provider says so.
+ */
+description: string | null, };
+
+export type QuestionReply = { "type": "answered", 
+/**
+ * For each question, in order, the labels chosen and the text written. Empty for a
+ * question left without an answer.
+ */
+answers: Array<Array<string>>, } | { "type": "declined" };
+
+export type Answered = { 
+/**
+ * The message they were stored as.
+ */
+messageId: number, 
+/**
+ * Each question with its answers.
+ */
+text: string, };
 
 export type PermissionMode = "ask" | "acceptEdits" | "plan";
 

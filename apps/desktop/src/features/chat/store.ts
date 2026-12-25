@@ -393,6 +393,9 @@ function reduce(chat: Chat, event: AgentEvent, now: number): Chat {
       return markRead(chat, event.ids, now);
     case "turnFollows":
     case "started":
+    // The form that answers them reads the pending ones from the backend.
+    case "questionsAsked":
+    case "questionsCancelled":
       return chat;
   }
 }

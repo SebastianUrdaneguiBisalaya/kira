@@ -6,6 +6,16 @@ use kira_core::{AgentEvent, ProviderId, SessionId, SessionState, Subagent};
 use kira_storage::{StoredMessage, TurnExtensions};
 use serde::{Deserialize, Serialize};
 
+/// The user's answers to the agent's questions, as stored in the history.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct Answered {
+    /// The message they were stored as.
+    pub message_id: i64,
+    /// Each question with its answers.
+    pub text: String,
+}
+
 /// A change in one session.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]

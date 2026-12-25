@@ -3,6 +3,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   AgentCli,
   AgentModel,
+  Answered,
   ContextUse,
   Effort,
   Feed,
@@ -21,6 +22,9 @@ import type {
   ProjectId,
   ProviderId,
   ProviderInfo,
+  QuestionId,
+  QuestionReply,
+  QuestionRequest,
   RestorePoint,
   Review,
   RunningGuest,
@@ -147,6 +151,10 @@ export const sessions = {
   pendingPermissions: (id: SessionId) => invoke<PermissionRequest[]>("pending_permissions", { id }),
   respondPermission: (id: SessionId, request: PermissionId, decision: PermissionDecision) =>
     invoke<void>("respond_permission", { id, request, decision }),
+  pendingQuestions: (id: SessionId) => invoke<QuestionRequest[]>("pending_questions", { id }),
+  /** Resolves to the message the answers were stored as, or `null` if the user declined. */
+  answerQuestions: (id: SessionId, request: QuestionId, reply: QuestionReply) =>
+    invoke<Answered | null>("answer_questions", { id, request, reply }),
   subagents: (id: SessionId) => invoke<RunningSubagent[]>("running_subagents", { id }),
   /** Stops one running subagent; the session goes on. */
   stopSubagent: (id: SessionId, subagent: SubagentId) =>

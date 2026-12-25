@@ -7,11 +7,11 @@ use std::{
 
 use kira_core::{
     Capabilities, Effort, Image, MAX_IMAGES, Model, ModelId, Page, PermissionDecision,
-    PermissionId, PermissionMode, PermissionRequest, Prompt, ProviderId, SessionId, SessionState,
-    SlashCommand, SubagentId, Usage,
+    PermissionId, PermissionMode, PermissionRequest, Prompt, ProviderId, QuestionId, QuestionReply,
+    QuestionRequest, SessionId, SessionState, SlashCommand, SubagentId, Usage,
 };
 use kira_git::{Removal, Repository};
-use kira_sessions::{Overlap, Review, RunningGuest, RunningSubagent, Workspace};
+use kira_sessions::{Answered, Overlap, Review, RunningGuest, RunningSubagent, Workspace};
 use kira_storage::{
     AgentModel, ContextUse, MessageMatch, NewSession, ProjectId, ProjectSessions, ProviderLimits,
     RestorePoint, SessionChoice, SessionCursor, SessionFilter, SessionRecord, StoredMessage,
@@ -748,6 +748,27 @@ pub(super) async fn respond_permission(
     decision: PermissionDecision,
 ) -> CommandResult<()> {
     Ok(state.sessions.respond(&id, &request, decision).await?)
+}
+
+#[tauri::command]
+pub(super) async fn pending_questions(
+    state: State<'_, AppState>,
+    id: SessionId,
+) -> CommandResult<Vec<QuestionRequest>> {
+    Ok(state.sessions.pending_questions(&id))
+}
+
+/// Returns the message the answers were stored as, or `None` if the user declined.
+#[tauri::command]
+pub(super) async fn answer_questions(
+    state: State<'_, AppState>,
+    id: SessionId,
+    request: QuestionId,
+    reply: QuestionReply,
+) -> CommandResult<Option<Answered>> {
+    // It may send a message, and saving the files before it runs git.
+    let answered = state.sessions.answer(&id, &request, reply);
+    state.cancellable(answered).await
 }
 
 #[tauri::command]

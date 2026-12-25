@@ -11,8 +11,8 @@ use std::{
 };
 
 use kira_core::{
-    AgentEvent, ExtensionUse, PermissionDecision, PermissionId, PermissionRequest, SessionHandle,
-    SessionId, SessionState, Subagent, SubagentId, ToolKind,
+    AgentEvent, ExtensionUse, PermissionDecision, PermissionId, PermissionRequest, QuestionId,
+    QuestionRequest, SessionHandle, SessionId, SessionState, Subagent, SubagentId, ToolKind,
 };
 use kira_storage::{MAX_EXTENSIONS, ProjectId, SessionRecord, TurnExtensions};
 use tokio::{sync::mpsc, time::sleep_until};
@@ -45,6 +45,9 @@ pub(crate) struct Activity {
     pub(crate) subagents: Vec<(Subagent, Instant)>,
     /// Requests waiting for the user, each with when it expires.
     permissions: Vec<(PermissionRequest, Instant)>,
+    /// Questions waiting for the user. Those that pause the agent expire, and end with the turn
+    /// or the agent. The others have no deadline: they can still be answered later.
+    questions: Vec<(QuestionRequest, Option<Instant>)>,
     /// The turn in progress, if Kira sent its message.
     turn: Option<TurnExtensions>,
     /// Messages sent during a turn that the agent has not read yet, oldest first. At most
@@ -68,6 +71,12 @@ struct TurnEnd {
 }
 
 impl Activity {
+    /// Forgets the requests the agent was paused for.
+    fn clear_blocking(&mut self) {
+        self.permissions.clear();
+        self.questions.retain(|(request, _)| !request.blocking);
+    }
+
     /// Starts counting what the turn of `message_id` uses. Returns what the one before it used.
     fn begin_turn(&mut self, message_id: i64) -> Option<TurnExtensions> {
         let ended = self.finish_turn();
@@ -101,6 +110,7 @@ impl Slot {
                 state: SessionState::Done,
                 subagents: Vec::new(),
                 permissions: Vec::new(),
+                questions: Vec::new(),
                 turn: None,
                 queued: Vec::new(),
                 turn_follows: false,
@@ -144,11 +154,12 @@ impl Slot {
     }
 
     /// Forgets everything that belonged to a connection that ended. Returns
-    /// the messages the agent never read.
+    /// the messages the agent never read. Questions it was not paused for stay:
+    /// their answers are a message, which resumes it.
     pub(crate) fn clear_activity(&self) -> Vec<i64> {
         let mut activity = self.activity();
         activity.subagents.clear();
-        activity.permissions.clear();
+        activity.clear_blocking();
         activity.turn = None;
         activity.turn_follows = false;
         std::mem::take(&mut activity.queued)
@@ -194,7 +205,7 @@ impl Slot {
     /// Ends the turn in progress.
     fn end_turn(&self) -> TurnEnd {
         let mut activity = self.activity();
-        activity.permissions.clear();
+        activity.clear_blocking();
         let follows = std::mem::take(&mut activity.turn_follows);
         TurnEnd {
             uses: activity.finish_turn(),
@@ -276,6 +287,46 @@ impl Slot {
         activity.permissions.len() < before
     }
 
+    pub(crate) fn pending_questions(&self) -> Vec<QuestionRequest> {
+        let activity = self.activity();
+        let requests = activity.questions.iter().map(|(request, _)| request);
+        requests.cloned().collect()
+    }
+
+    /// The pending questions with this id, if they are still waiting.
+    pub(crate) fn pending_question(&self, id: &QuestionId) -> Option<QuestionRequest> {
+        let activity = self.activity();
+        let mut requests = activity.questions.iter().map(|(request, _)| request);
+        requests.find(|request| &request.id == id).cloned()
+    }
+
+    /// Adds questions, which expire at `deadline` if they pause the agent.
+    pub(crate) fn add_question(&self, request: QuestionRequest, deadline: Instant) {
+        let deadline = request.blocking.then_some(deadline);
+        self.activity().questions.push((request, deadline));
+    }
+
+    /// Removes pending questions. `false` if they were not there.
+    pub(crate) fn take_question(&self, id: &QuestionId) -> bool {
+        let mut activity = self.activity();
+        let before = activity.questions.len();
+        activity.questions.retain(|(request, _)| &request.id != id);
+        activity.questions.len() < before
+    }
+
+    pub(crate) fn take_expired_questions(&self) -> Vec<QuestionId> {
+        let now = Instant::now();
+        let mut expired = Vec::new();
+        self.activity().questions.retain(|(request, deadline)| {
+            let keep = deadline.is_none_or(|deadline| deadline > now);
+            if !keep {
+                expired.push(request.id.clone());
+            }
+            keep
+        });
+        expired
+    }
+
     pub(crate) fn take_expired(&self) -> Vec<PermissionId> {
         let now = Instant::now();
         let mut expired = Vec::new();
@@ -289,18 +340,25 @@ impl Slot {
         expired
     }
 
-    /// Waiting, with nothing left to wait for.
+    /// Waiting, with nothing left that pauses the agent.
     pub(crate) fn is_unblocked(&self) -> bool {
         let activity = self.activity();
-        activity.state == SessionState::Waiting && activity.permissions.is_empty()
+        activity.state == SessionState::Waiting
+            && activity.permissions.is_empty()
+            && !activity
+                .questions
+                .iter()
+                .any(|(request, _)| request.blocking)
     }
 
     fn next_deadline(&self) -> Option<Instant> {
-        self.activity()
-            .permissions
+        let activity = self.activity();
+        let permissions = activity.permissions.iter().map(|(_, deadline)| *deadline);
+        let questions = activity
+            .questions
             .iter()
-            .map(|(_, deadline)| *deadline)
-            .min()
+            .filter_map(|(_, deadline)| *deadline);
+        permissions.chain(questions).min()
     }
 
     pub(crate) fn running_subagents(&self) -> Vec<RunningSubagent> {
@@ -477,6 +535,15 @@ async fn apply(shared: &Shared, slot: &Slot, event: &AgentEvent) -> Result<()> {
         }
         AgentEvent::PermissionCancelled { id } => {
             if slot.take_permission(id) && slot.is_unblocked() {
+                shared.set_state(slot, SessionState::Working).await?;
+            }
+        }
+        AgentEvent::QuestionsAsked { request } => {
+            slot.add_question(request.clone(), Instant::now() + shared.approval_timeout);
+            shared.set_state(slot, SessionState::Waiting).await?;
+        }
+        AgentEvent::QuestionsCancelled { id } => {
+            if slot.take_question(id) && slot.is_unblocked() {
                 shared.set_state(slot, SessionState::Working).await?;
             }
         }

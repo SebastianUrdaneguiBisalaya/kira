@@ -11,7 +11,7 @@ use std::{
 
 use kira_core::{
     AgentDriver, AgentEvent, Effort, Message, PermissionDecision, PermissionMode, Prompt,
-    ProviderId, Role, SessionConfig, SessionHandle, SessionId,
+    ProviderId, QuestionReply, Role, SessionConfig, SessionHandle, SessionId,
 };
 use kira_storage::{AgentModel, SessionRecord, StoredMessage};
 use tokio::sync::watch;
@@ -401,6 +401,10 @@ async fn converse(
                 handle
                     .respond(&request.id, PermissionDecision::Deny)
                     .await?;
+            }
+            // Nobody sees them. Without a pause there is nothing to reply to.
+            AgentEvent::QuestionsAsked { request } if request.blocking => {
+                handle.answer(&request.id, &QuestionReply::Declined).await?;
             }
             AgentEvent::Limits { limits } => {
                 shared

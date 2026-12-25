@@ -5,8 +5,8 @@ use std::{future::Future, path::Path, pin::Pin};
 use tokio::sync::mpsc;
 
 use crate::{
-    AgentEvent, Capabilities, Model, PermissionDecision, PermissionId, Prompt, ProviderId, Result,
-    ResumeToken, SessionConfig, SlashCommand, SubagentId,
+    AgentEvent, Capabilities, Model, PermissionDecision, PermissionId, Prompt, ProviderId,
+    QuestionId, QuestionReply, Result, ResumeToken, SessionConfig, SlashCommand, SubagentId,
 };
 
 /// Capacity of a session's event channel. It is bounded so that a slow reader
@@ -52,6 +52,22 @@ pub trait SessionHandle: Send + Sync {
         request: &'a PermissionId,
         decision: PermissionDecision,
     ) -> DriverFuture<'a, ()>;
+
+    /// Replies to an [`AgentEvent::QuestionsAsked`] that is
+    /// [`blocking`](crate::QuestionRequest::blocking); the others are answered with
+    /// [`send`](Self::send). The answers match the questions in number and order.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownQuestionRequest`](crate::Error::UnknownQuestionRequest) if the request is
+    /// not pending, as by default, or an I/O error if the agent cannot be reached.
+    fn answer<'a>(
+        &'a self,
+        _request: &'a QuestionId,
+        _reply: &'a QuestionReply,
+    ) -> DriverFuture<'a, ()> {
+        Box::pin(async { Err(crate::Error::UnknownQuestionRequest) })
+    }
 
     /// Stops one running subagent; the session and its other subagents go on. Only providers
     /// that declare [`Capabilities::stop_subagents`](crate::Capabilities) implement it.

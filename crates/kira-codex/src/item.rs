@@ -37,6 +37,13 @@ impl Folder {
     }
 }
 
+/// A question inside a message.
+#[derive(Deserialize)]
+pub(crate) struct AskedQuestion {
+    pub(crate) title: String,
+    pub(crate) options: Option<Vec<String>>,
+}
+
 /// One thing in a turn. Unknown kinds are ignored, so a newer CLI does not break sessions.
 #[derive(Deserialize)]
 #[serde(
@@ -52,7 +59,11 @@ pub(crate) enum Item {
         content: Vec<Input>,
     },
     AgentMessage {
+        #[serde(default)]
+        id: String,
         text: String,
+        /// What the message asks. The agent does not wait: it reads the answers as a message.
+        questions: Option<Vec<AskedQuestion>>,
     },
     Plan {
         text: String,

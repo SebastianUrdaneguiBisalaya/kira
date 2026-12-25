@@ -7,9 +7,10 @@ use std::{path::Path, time::Duration};
 
 use kira_core::{
     AgentEvent, AgentSession, DriverFuture, EVENT_BUFFER, EXIT_GRACE, Error, PermissionDecision,
-    PermissionId, ProcessTree, Prompt, Result, SessionHandle, SubagentId, agent_command, tail,
+    PermissionId, ProcessTree, Prompt, QuestionId, QuestionReply, Result, SessionHandle,
+    SubagentId, agent_command, tail,
 };
-use serde_json::json;
+use serde_json::{Map, Value, json};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     process::{ChildStderr, ChildStdin, ChildStdout},
@@ -19,7 +20,7 @@ use tokio::{
 };
 
 use crate::{
-    parser::{self, Parser, PendingInputs},
+    parser::{self, Parser, Pending, PendingInputs},
     spawn_error,
 };
 
@@ -70,8 +71,21 @@ struct Handle {
 }
 
 impl Handle {
+    /// Tells the CLI what to do with a tool it asked about.
+    async fn decide(&self, request_id: &str, decision: Value) -> Result<()> {
+        self.write(json!({
+            "type": "control_response",
+            "response": {
+                "subtype": "success",
+                "request_id": request_id,
+                "response": decision,
+            },
+        }))
+        .await
+    }
+
     /// Writes one JSON message to the CLI.
-    async fn write(&self, message: serde_json::Value) -> Result<()> {
+    async fn write(&self, message: Value) -> Result<()> {
         let mut line = message.to_string();
         line.push('\n');
 
@@ -123,9 +137,10 @@ impl SessionHandle for Handle {
         decision: PermissionDecision,
     ) -> DriverFuture<'a, ()> {
         Box::pin(async move {
-            let input = parser::lock(&self.pending)
-                .remove(request.as_str())
-                .ok_or(Error::UnknownPermissionRequest)?;
+            let pending = parser::lock(&self.pending).remove(request.as_str());
+            let Some(Pending::Permission(input)) = pending else {
+                return Err(Error::UnknownPermissionRequest);
+            };
             let answer = match decision {
                 // The session manager has already turned "always" into a plain allow.
                 PermissionDecision::Allow | PermissionDecision::AllowAlways => {
@@ -135,15 +150,30 @@ impl SessionHandle for Handle {
                     json!({ "behavior": "deny", "message": "The user denied this action." })
                 }
             };
-            self.write(json!({
-                "type": "control_response",
-                "response": {
-                    "subtype": "success",
-                    "request_id": request.as_str(),
-                    "response": answer,
-                },
-            }))
-            .await
+            self.decide(request.as_str(), answer).await
+        })
+    }
+
+    fn answer<'a>(
+        &'a self,
+        request: &'a QuestionId,
+        reply: &'a QuestionReply,
+    ) -> DriverFuture<'a, ()> {
+        Box::pin(async move {
+            let pending = parser::lock(&self.pending).remove(request.as_str());
+            let Some(Pending::Questions(input)) = pending else {
+                return Err(Error::UnknownQuestionRequest);
+            };
+            let decision = match reply {
+                QuestionReply::Answered { answers } => {
+                    json!({ "behavior": "allow", "updatedInput": with_answers(input, answers) })
+                }
+                QuestionReply::Declined => json!({
+                    "behavior": "deny",
+                    "message": "The user chose not to answer. Continue without the answers.",
+                }),
+            };
+            self.decide(request.as_str(), decision).await
         })
     }
 
@@ -170,6 +200,22 @@ impl SessionHandle for Handle {
             Ok(())
         })
     }
+}
+
+/// The questions with the answers added the way the CLI expects them: by the question's text,
+/// several joined by commas.
+fn with_answers(mut input: Value, answers: &[Vec<String>]) -> Value {
+    let questions = input["questions"].as_array();
+    let by_question: Map<_, _> = questions
+        .into_iter()
+        .flatten()
+        .filter_map(|question| question["question"].as_str())
+        .zip(answers)
+        .filter(|(_, answer)| !answer.is_empty())
+        .map(|(question, answer)| (question.to_owned(), answer.join(", ").into()))
+        .collect();
+    input["answers"] = by_question.into();
+    input
 }
 
 async fn supervise(

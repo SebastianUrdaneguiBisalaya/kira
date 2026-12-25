@@ -59,6 +59,14 @@ pub enum Error {
     #[error("this permission request is no longer pending")]
     UnknownPermissionRequest,
 
+    /// The questions were already answered, withdrawn, or never existed.
+    #[error("these questions are no longer pending")]
+    UnknownQuestionRequest,
+
+    /// The answers do not match the questions.
+    #[error("the answers do not match the questions")]
+    InvalidAnswers,
+
     /// The provider cannot stop one subagent.
     #[error("this provider cannot stop a single subagent")]
     StopSubagentUnsupported,

@@ -20,13 +20,13 @@ use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use kira_core::{
     AgentDriver, AgentEvent, Effort, Message, ModelId, PermissionDecision, PermissionId,
-    PermissionMode, PermissionRequest, Prompt, ProviderId, Role, SessionConfig, SessionHandle,
-    SessionId, SessionState, SubagentId,
+    PermissionMode, PermissionRequest, Prompt, ProviderId, QuestionId, QuestionReply,
+    QuestionRequest, Role, SessionConfig, SessionHandle, SessionId, SessionState, SubagentId,
 };
 use kira_git::{Removal, Repository};
 use kira_storage::{NewSession, ProjectId, SessionRecord, Storage};
@@ -36,7 +36,9 @@ pub use error::{Error, Result};
 pub use leftover::{LeftoverState, LeftoverWorktree};
 pub use overlap::Overlap;
 pub use review::{Finding, Review};
-pub use update::{Change, GuestUpdate, RunningGuest, RunningSubagent, SessionUpdate, Workspace};
+pub use update::{
+    Answered, Change, GuestUpdate, RunningGuest, RunningSubagent, SessionUpdate, Workspace,
+};
 
 use crate::{
     guest::{Guest, Task},
@@ -250,6 +252,74 @@ impl SessionManager {
             decision
         };
         answer(&self.shared, &slot, handle.as_ref(), request, decision).await
+    }
+
+    /// Questions of a session waiting for the user, oldest first.
+    pub fn pending_questions(&self, id: &SessionId) -> Vec<QuestionRequest> {
+        let slot = self.shared.registry().slots.get(id).cloned();
+        slot.map(|slot| slot.pending_questions())
+            .unwrap_or_default()
+    }
+
+    /// Replies to the agent's questions. The answers stay in the history as a message of the
+    /// user; if the agent was not paused, that message is also how it gets them, as with
+    /// [`send`](Self::send). Returns the message, or `None` if the user declined.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the questions are no longer pending, the answers do not match them, or the agent
+    /// cannot be reached.
+    pub async fn answer(
+        &self,
+        id: &SessionId,
+        request: &QuestionId,
+        reply: QuestionReply,
+    ) -> Result<Option<Answered>> {
+        let unknown = || Error::Agent(kira_core::Error::UnknownQuestionRequest);
+        let slot = self.shared.registry().slots.get(id).cloned();
+        let slot = slot.ok_or_else(unknown)?;
+        let pending = slot.pending_question(request).ok_or_else(unknown)?;
+        let reply = reply.checked(&pending.questions)?;
+        // Taken first, so two answers cannot both reach the agent.
+        if !slot.take_question(request) {
+            return Err(unknown());
+        }
+        let text = reply.as_message(&pending.questions);
+
+        if !pending.blocking {
+            if slot.is_unblocked() {
+                self.shared.set_state(&slot, SessionState::Working).await?;
+            }
+            let Some(text) = text else { return Ok(None) };
+            return match self.send(id, text.as_str().into()).await {
+                Ok(message_id) => Ok(Some(Answered { message_id, text })),
+                Err(error) => {
+                    // Nothing expires here: the user can try again.
+                    slot.add_question(pending, Instant::now());
+                    Err(error)
+                }
+            };
+        }
+
+        let handle = slot.handle().await.ok_or_else(unknown)?;
+        let answered = match text {
+            Some(text) => {
+                let message = Message {
+                    role: Role::User,
+                    text: text.clone(),
+                };
+                let stored = self.shared.storage.append_message(id.clone(), message);
+                // The agent is waiting, so it gets the answers even if they cannot be saved.
+                Some((stored.await, text))
+            }
+            None => None,
+        };
+        reply_to(&self.shared, &slot, handle.as_ref(), request, &reply).await?;
+        let Some((stored, text)) = answered else {
+            return Ok(None);
+        };
+        let message_id = stored?.id;
+        Ok(Some(Answered { message_id, text }))
     }
 
     /// Stops one running subagent of a session; the session goes on. The agent reports the
@@ -573,7 +643,22 @@ async fn answer(
     Ok(handle.respond(request, decision).await?)
 }
 
-/// Denies the requests nobody answered in time.
+/// Sends the reply to questions already taken from the pending ones.
+async fn reply_to(
+    shared: &Shared,
+    slot: &Slot,
+    handle: &dyn SessionHandle,
+    request: &QuestionId,
+    reply: &QuestionReply,
+) -> Result<()> {
+    // Before answering, so that a turn that ends right away stays ended.
+    if slot.is_unblocked() {
+        shared.set_state(slot, SessionState::Working).await?;
+    }
+    Ok(handle.answer(request, reply).await?)
+}
+
+/// Denies the requests and declines the questions nobody answered in time.
 async fn deny_expired(shared: &Shared, slot: &Slot) {
     let Some(handle) = slot.handle().await else {
         return;
@@ -582,6 +667,11 @@ async fn deny_expired(shared: &Shared, slot: &Slot) {
         // A failure means the agent is gone, and with it the request.
         let _ = answer(shared, slot, handle.as_ref(), &id, PermissionDecision::Deny).await;
         let event = AgentEvent::PermissionCancelled { id };
+        shared.publish(&slot.id, Change::Event { event });
+    }
+    for id in slot.take_expired_questions() {
+        let _ = reply_to(shared, slot, handle.as_ref(), &id, &QuestionReply::Declined).await;
+        let event = AgentEvent::QuestionsCancelled { id };
         shared.publish(&slot.id, Change::Event { event });
     }
 }
