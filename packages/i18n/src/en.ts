@@ -150,6 +150,8 @@ export const en = {
   "menuBar.toggleTerminal": "Toggle terminal",
   "notification.finished": "Finished",
   "notification.waiting": "Waiting for your approval",
+  "notifications.approval.long": "Too long to read here. Open the session to review it.",
+  "notifications.approval.others": "{count} more waiting",
   "notifications.checks.failed": "Checks failed",
   "notifications.checks.passed": "Checks passed",
   "notifications.close": "Close notification",

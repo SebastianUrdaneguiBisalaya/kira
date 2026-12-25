@@ -152,6 +152,9 @@ export const es: Messages = {
   "menuBar.toggleTerminal": "Mostrar u ocultar la terminal",
   "notification.finished": "Terminó",
   "notification.waiting": "Esperando tu aprobación",
+  "notifications.approval.long":
+    "Es demasiado largo para leerlo aquí. Abre la sesión para revisarlo.",
+  "notifications.approval.others": "{count} más en espera",
   "notifications.checks.failed": "Checks fallidos",
   "notifications.checks.passed": "Checks aprobados",
   "notifications.close": "Cerrar notificación",
