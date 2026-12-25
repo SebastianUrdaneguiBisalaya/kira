@@ -1,6 +1,6 @@
 //! Agent sessions and what goes into their messages.
 
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf};
 
 use kira_core::{
     Capabilities, Effort, Image, MAX_IMAGES, Model, ModelId, Page, PermissionDecision,
@@ -490,6 +490,26 @@ pub(super) async fn ask_guest(
     // Kept until now so a failed message can be retried.
     lock(&state.images).retain(|(image_id, _)| !images.contains(image_id));
     Ok(message)
+}
+
+/// The models chosen for other agents in this session only.
+#[tauri::command]
+pub(super) async fn guest_models(
+    state: State<'_, AppState>,
+    id: SessionId,
+) -> CommandResult<BTreeMap<ProviderId, ModelId>> {
+    Ok(state.storage.guest_models(id).await?)
+}
+
+/// Chooses the model another agent uses in this session only.
+#[tauri::command]
+pub(super) async fn set_guest_model(
+    state: State<'_, AppState>,
+    id: SessionId,
+    agent: ProviderId,
+    model: ModelId,
+) -> CommandResult<()> {
+    Ok(state.storage.set_guest_model(id, agent, model).await?)
 }
 
 /// Stops the guest agent of a session, keeping what it wrote.

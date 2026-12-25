@@ -21,6 +21,22 @@ export function firstChoice(providers: ProviderInfo[]): ModelChoice | null {
 }
 
 /**
+ * What an agent uses in another agent's session: the first of these it still offers, which are the
+ * model chosen for that session, the one of the settings, the default of new sessions if it is of
+ * this agent, and the first of its list.
+ */
+export function guestChoice(
+  saved: Settings | null,
+  provider: ProviderInfo,
+  chosen: ModelId | undefined,
+): ModelChoice | null {
+  const model = [chosen, saved?.agentModels[provider.id]].find((id) =>
+    provider.models.some((item) => item.id === id),
+  );
+  return model ? { provider: provider.id, model } : defaultChoice(saved, [provider]);
+}
+
+/**
  * What a new session starts with: the saved model or, if its agent was turned off or uninstalled,
  * the first available one. `providers` is `null` while they are read.
  */

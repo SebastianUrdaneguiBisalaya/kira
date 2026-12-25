@@ -111,6 +111,11 @@ export const sessions = {
     text: string,
     images: number[],
   ) => invoke<number>("ask_guest", { id, agent: provider, model, text, images }),
+  /** The models chosen for other agents in this session only. */
+  guestModels: (id: SessionId) =>
+    invoke<Partial<Record<ProviderId, ModelId>>>("guest_models", { id }),
+  setGuestModel: (id: SessionId, { provider, model }: { provider: ProviderId; model: ModelId }) =>
+    invoke<void>("set_guest_model", { id, agent: provider, model }),
   /** Stops the guest agent, keeping what it wrote. */
   stopGuest: (id: SessionId) => invoke<void>("stop_guest", { id }),
   /** The guest agent answering now, if any. */

@@ -40,6 +40,7 @@ import {
 } from "@kira/ui/components/input-group";
 
 import { useLayout } from "../../layouts/store";
+import { chooseGuestModel } from "../agents/guest-models";
 import { useEnabledProviders, useProviders } from "../agents/store";
 import { useGuests } from "../agents/use-guests";
 import { useDictation } from "../dictation/use-dictation";
@@ -150,7 +151,7 @@ export function Composer({ session }: { session: SessionId | null }) {
   // Other agents that can answer a message of this session: one at a time, and only reading.
   const own = record?.provider ?? null;
   const answering = chat?.guest ?? null;
-  const available = useGuests(own);
+  const available = useGuests(session, own);
   const guests = useMemo(() => (answering === null ? available : []), [answering, available]);
   const guest = guests.find((item) => item.id === guestPick) ?? null;
   const acceptsImages = (guest ?? capabilities)?.images ?? false;
@@ -510,8 +511,18 @@ export function Composer({ session }: { session: SessionId | null }) {
               {dictation.listening ? <MicOffIcon /> : <MicIcon />}
             </InputGroupButton>
             <span className="ml-auto flex items-center gap-1">
+              {session && guest && enabledProviders && (
+                <ModelMenu
+                  label={t("chat.guest.model", { name: guest.name })}
+                  choice={guest.choice}
+                  providers={enabledProviders}
+                  only={guest.id}
+                  onChoice={(next) => chooseGuestModel(session, next)}
+                />
+              )}
               {providers && capabilities && (
                 <ModelMenu
+                  label={t("chat.menu.model")}
                   choice={choice}
                   providers={providers}
                   only={record?.provider}

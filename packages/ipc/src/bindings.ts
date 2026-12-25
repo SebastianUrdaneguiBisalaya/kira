@@ -666,6 +666,11 @@ sessionEffort: Effort | null,
  */
 disabledAgents: Array<ProviderId>, 
 /**
+ * Model each agent uses when it helps in another agent's session. One
+ * not listed was never chosen.
+ */
+agentModels: { [key in ProviderId]: ModelId }, 
+/**
  * Language dictation listens for.
  */
 dictationLanguage: DictationLanguage, 

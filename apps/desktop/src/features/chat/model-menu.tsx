@@ -14,34 +14,39 @@ import { Popover, PopoverContent, PopoverTrigger } from "@kira/ui/components/pop
 import type { Providers } from "../agents/store";
 import { useText } from "../preferences/store";
 
+const noModes: PermissionMode[] = [];
+
 /**
  * The model, its effort and the permission mode, behind one button that reads like "Opus 4.6 High".
  * Built from the popover and the command list, with its own look: the select lists one thing, and
- * these are three.
+ * these are three. A guest agent only has a model: its menu gets no effort and no modes.
  */
 export function ModelMenu({
+  label,
   choice,
   providers,
   only,
-  effort,
+  effort = null,
   mode,
-  modes,
+  modes = noModes,
   disabled,
   onChoice,
   onEffort,
   onMode,
 }: {
+  /** Names the button for assistive technology. */
+  label: string;
   choice: ModelChoice | null;
   providers: Providers;
   /** Keeps a started session on its own provider. */
   only?: ProviderId;
-  effort: Effort | null;
-  mode: PermissionMode;
-  modes: PermissionMode[];
+  effort?: Effort | null;
+  mode?: PermissionMode;
+  modes?: PermissionMode[];
   disabled?: boolean;
   onChoice: (choice: ModelChoice) => void;
-  onEffort: (effort: Effort | null) => void;
-  onMode: (mode: PermissionMode) => void;
+  onEffort?: (effort: Effort | null) => void;
+  onMode?: (mode: PermissionMode) => void;
 }) {
   const t = useText();
   const ignoreStillPointer = useIgnoreStillPointer();
@@ -55,7 +60,7 @@ export function ModelMenu({
     }));
   const current = findModel(providers.providers, choice);
   const efforts = current?.efforts ?? [];
-  const label = [current?.name, effort ? t(`chat.effort.${effort}`) : null]
+  const reading = [current?.name, effort ? t(`chat.effort.${effort}`) : null]
     .filter(Boolean)
     .join(" ");
 
@@ -67,13 +72,14 @@ export function ModelMenu({
             variant="ghost"
             size="sm"
             disabled={disabled || !current}
-            aria-label={t("chat.menu.model")}
+            aria-label={label}
+            title={label}
             className="gap-1.5 px-2 text-xs font-normal text-muted-foreground hover:text-foreground"
           />
         }
       >
         {choice && <ProviderIcon provider={choice.provider} className="size-3.5" />}
-        <span className="truncate">{label}</span>
+        <span className="truncate">{reading}</span>
         <ChevronDownIcon className="size-3" />
       </PopoverTrigger>
       <PopoverContent side="top" align="end" className="w-56 gap-0 p-0 text-xs">
@@ -87,7 +93,7 @@ export function ModelMenu({
                 setOpen(false);
               }}
             />
-            {efforts.length > 0 && (
+            {onEffort && efforts.length > 0 && (
               <CommandGroup heading={t("chat.effort.label")}>
                 {[null, ...efforts].map((level) => (
                   <CommandItem
@@ -102,7 +108,7 @@ export function ModelMenu({
                 ))}
               </CommandGroup>
             )}
-            {modes.length > 1 && (
+            {onMode && modes.length > 1 && (
               <CommandGroup heading={t("chat.menu.permissions")}>
                 {modes.map((value) => (
                   <CommandItem
