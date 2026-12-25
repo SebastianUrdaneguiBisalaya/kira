@@ -16,6 +16,7 @@ import { ApprovalCard } from "./approval-card";
 import { ExtensionChips } from "./extension-chips";
 import { GuestAnswer, LiveGuest } from "./guest-answer";
 import { ItemRow, PendingRow } from "./item-row";
+import { QuestionForm } from "./question-form";
 import { RestoreButton } from "./restore-button";
 import { RevealMessage } from "./reveal-message";
 import { useChat } from "./store";
@@ -54,7 +55,7 @@ function RestoreAction({
 const isAside = (item: Item | undefined) =>
   (item?.kind === "user" || item?.kind === "assistant") && item.guest !== null;
 
-/** The conversation: history by pages, the live turn, approvals, following the end as text streams. */
+/** The conversation: history by pages, the live turn, approvals, questions, following the end as text streams. */
 export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
   const t = useText();
   const loadOlder = useChat((state) => state.loadOlder);
@@ -173,6 +174,11 @@ export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
             {chat.permissions.map((request) => (
               <MessageScrollerItem key={request.id} messageId={request.id}>
                 <ApprovalCard session={id} request={request} subagents={chat.subagents} />
+              </MessageScrollerItem>
+            ))}
+            {chat.questions.map((request) => (
+              <MessageScrollerItem key={request.id} messageId={request.id}>
+                <QuestionForm session={id} request={request} subagents={chat.subagents} />
               </MessageScrollerItem>
             ))}
             {chat.queued.map((item) => (

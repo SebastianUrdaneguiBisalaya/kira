@@ -4,11 +4,13 @@ import { create } from "zustand";
 import { sessions } from "@kira/ipc";
 import type {
   AgentEvent,
+  Answered,
   ContextUse,
   ExtensionUse,
   GuestUpdate,
   PermissionRequest,
   ProviderId,
+  QuestionRequest,
   RestorePoint,
   SessionId,
   SessionState,
@@ -83,6 +85,8 @@ export interface Chat {
   loadingOlder: boolean;
   state: SessionState;
   permissions: PermissionRequest[];
+  /** Questions of the agent the user has not answered. Some outlive the turn. */
+  questions: QuestionRequest[];
   subagents: Subagent[];
   /** The guest agent answering now, next to the session's own. */
   guest: Guest | null;
@@ -118,6 +122,9 @@ function markRead(chat: Chat, ids: number[], now: number): Chat {
     early: sending ? [...chat.early, ...ids] : [],
   };
 }
+
+/** The questions that can still be answered after the turn: those the agent did not stop for. */
+const lasting = (questions: QuestionRequest[]) => questions.filter((item) => !item.blocking);
 
 /** The ids of the messages waiting, without those still being sent. */
 const waitingIds = (chat: Chat) =>
@@ -335,6 +342,10 @@ function reduce(chat: Chat, event: AgentEvent, now: number): Chat {
       return { ...chat, permissions: [...chat.permissions, event.request] };
     case "permissionCancelled":
       return { ...chat, permissions: chat.permissions.filter((item) => item.id !== event.id) };
+    case "questionsAsked":
+      return { ...chat, questions: [...chat.questions, event.request] };
+    case "questionsCancelled":
+      return { ...chat, questions: chat.questions.filter((item) => item.id !== event.id) };
     case "subagentStarted":
       return {
         ...chat,
@@ -377,6 +388,7 @@ function reduce(chat: Chat, event: AgentEvent, now: number): Chat {
           item.kind === "tool" && item.status === "running" ? withStatus(item, "done") : item,
         ),
         permissions: [],
+        questions: lasting(chat.questions),
         subagents: [],
         subagentSince: {},
       };
@@ -388,14 +400,12 @@ function reduce(chat: Chat, event: AgentEvent, now: number): Chat {
           { kind: "failure", key: nextKey(), message: event.message },
         ],
         permissions: [],
+        questions: lasting(chat.questions),
       };
     case "promptsRead":
       return markRead(chat, event.ids, now);
     case "turnFollows":
     case "started":
-    // The form that answers them reads the pending ones from the backend.
-    case "questionsAsked":
-    case "questionsCancelled":
       return chat;
   }
 }
@@ -437,6 +447,8 @@ interface ChatState {
   loadPoints: (id: SessionId) => Promise<void>;
   /** Removes an approval the user answered. */
   answered: (id: SessionId, request: string) => void;
+  /** Removes questions the user settled, and shows the answers: `null` if there are none. */
+  settleQuestions: (id: SessionId, request: string, answers: Answered | null) => Promise<void>;
   /** Forgets the sessions that are done and not the one open, keeping the latest few. */
   prune: (keep: SessionId | null) => void;
 }
@@ -455,13 +467,14 @@ export const useChat = create<ChatState>()((set, get) => {
       if (get().chats[id]) {
         return;
       }
-      const [page, record, usage, context, permissions, running, points, queued, guest] =
+      const [page, record, usage, context, permissions, questions, running, points, queued, guest] =
         await Promise.all([
           sessions.messages(id, null, PAGE),
           sessions.get(id),
           sessions.usage(id),
           sessions.context(id),
           sessions.pendingPermissions(id),
+          sessions.pendingQuestions(id),
           sessions.subagents(id),
           sessions.restorePoints(id),
           sessions.queued(id),
@@ -483,6 +496,7 @@ export const useChat = create<ChatState>()((set, get) => {
         loadingOlder: false,
         state: record.state,
         permissions,
+        questions,
         subagents: running.map((item) => item.subagent),
         guest: guest && { ...guest, tool: null },
         subagentSince: Object.fromEntries(
@@ -583,7 +597,12 @@ export const useChat = create<ChatState>()((set, get) => {
     setState: (id, state) =>
       update(id, (chat) => ({
         // Once the agent is done nothing waits for it.
-        ...(state === "done" ? markRead(chat, waitingIds(chat), Date.now()) : chat),
+        ...(state === "done"
+          ? {
+              ...markRead(chat, waitingIds(chat), Date.now()),
+              questions: lasting(chat.questions),
+            }
+          : chat),
         state,
       })),
 
@@ -653,6 +672,28 @@ export const useChat = create<ChatState>()((set, get) => {
         ...chat,
         permissions: chat.permissions.filter((item) => item.id !== request),
       })),
+
+    settleQuestions: async (id, request, answers) => {
+      // An agent that did not stop to ask reads the answers later, like any other message.
+      const waits = answers !== null && (await sessions.queued(id)).includes(answers.messageId);
+      update(id, (chat) => {
+        const questions = chat.questions.filter((item) => item.id !== request);
+        if (!answers) {
+          return { ...chat, questions };
+        }
+        const item: UserItem = {
+          kind: "user",
+          key: nextKey(),
+          text: answers.text,
+          images: 0,
+          messageId: answers.messageId,
+          guest: null,
+        };
+        return waits && chat.state !== "done"
+          ? { ...chat, questions, queued: [...chat.queued, item] }
+          : { ...chat, questions, items: addAside(chat.items, [item]) };
+      });
+    },
 
     prune: (keep) =>
       set((state) => {

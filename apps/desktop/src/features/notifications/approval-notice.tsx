@@ -6,7 +6,7 @@ import { Button } from "@kira/ui/components/button";
 import { CodeBlock, CodeBlockContent } from "@kira/ui/components/code-block";
 
 import { useChat } from "../chat/store";
-import { useText } from "../preferences/store";
+import { text, useText } from "../preferences/store";
 import { dismissSession, isSessionShown, notice, sessionNotice } from "./toasts";
 
 type Open = (id: SessionId) => void;
@@ -99,11 +99,32 @@ function ApprovalRequest({
   );
 }
 
-/** Shows the oldest request of a session that waits, or closes its toast if none is left. */
-export async function showApproval({ id, projectId, title }: SessionRecord, open: Open) {
+/** Says that the agent has questions. They are answered in the session, where they fit. */
+export function showQuestions({ id, projectId, title }: SessionRecord, open: Open) {
+  notice({
+    id: sessionNotice(id),
+    projectId,
+    kind: "warning",
+    title,
+    description: text("notification.questions"),
+    action: { label: text("notifications.openSession"), onClick: () => open(id) },
+    stays: true,
+  });
+}
+
+/**
+ * Shows the oldest request of a session that waits, or that it has questions. Closes its toast if
+ * nothing is left.
+ */
+export async function showApproval(session: SessionRecord, open: Open) {
+  const { id, projectId, title } = session;
   const [request, ...others] = await sessions.pendingPermissions(id);
   if (!request) {
-    dismissSession(id);
+    if ((await sessions.pendingQuestions(id)).length > 0) {
+      showQuestions(session, open);
+    } else {
+      dismissSession(id);
+    }
     return;
   }
   notice({
