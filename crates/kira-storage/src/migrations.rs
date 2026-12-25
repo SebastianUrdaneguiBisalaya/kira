@@ -126,6 +126,18 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE settings ADD COLUMN disabled_agents TEXT NOT NULL DEFAULT '';",
     // 18: the guest agent a message was for or came from. Null for the session's own agent.
     "ALTER TABLE messages ADD COLUMN agent TEXT;",
+    // 19: the model each agent uses as a guest, and the ones chosen for a single session. An
+    // agent without a row uses the one Kira picks.
+    "CREATE TABLE agent_models (
+        provider TEXT PRIMARY KEY,
+        model    TEXT NOT NULL
+    );
+    CREATE TABLE session_guest_models (
+        session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        provider   TEXT NOT NULL,
+        model      TEXT NOT NULL,
+        PRIMARY KEY (session_id, provider)
+    );",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.

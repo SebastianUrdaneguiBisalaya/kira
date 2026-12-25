@@ -1,6 +1,9 @@
 //! Sessions: their settings, state, and how to find them again.
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use kira_core::{
     Effort, ModelId, Page, PermissionMode, ProviderId, ResumeToken, SessionId, SessionState,
@@ -9,7 +12,9 @@ use kira_core::{
 use rusqlite::{Connection, Row, ToSql, params, types::Type};
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, ProjectId, Result, Storage, projects::path_text, reclaim};
+use crate::{
+    Error, ProjectId, Result, Storage, projects::path_text, reclaim, settings::model_from_row,
+};
 
 /// What is needed to create a session.
 #[derive(Clone, Debug)]
@@ -372,6 +377,45 @@ impl Storage {
         .await
     }
 
+    /// The models chosen for other agents in this session only. An agent not
+    /// listed uses its default.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be read.
+    pub async fn guest_models(&self, id: SessionId) -> Result<BTreeMap<ProviderId, ModelId>> {
+        self.run(move |connection| {
+            let models = connection
+                .prepare("SELECT provider, model FROM session_guest_models WHERE session_id = ?1")?
+                .query_map([id.as_str()], model_from_row)?
+                .collect::<rusqlite::Result<_>>()?;
+            Ok(models)
+        })
+        .await
+    }
+
+    /// Chooses the model another agent uses in this session only.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is no such session or the database cannot be written.
+    pub async fn set_guest_model(
+        &self,
+        id: SessionId,
+        agent: ProviderId,
+        model: ModelId,
+    ) -> Result<()> {
+        self.run(move |connection| {
+            connection.execute(
+                "INSERT OR REPLACE INTO session_guest_models (session_id, provider, model)
+                 VALUES (?1, ?2, ?3)",
+                params![id.as_str(), agent.as_str(), model.as_str()],
+            )?;
+            Ok(())
+        })
+        .await
+    }
+
     /// Stores the value needed to continue the conversation later.
     ///
     /// # Errors
@@ -523,6 +567,42 @@ mod tests {
         let mut titles: Vec<_> = sessions.iter().map(|s| s.title.as_str()).collect();
         titles.sort_unstable();
         titles
+    }
+
+    #[tokio::test]
+    async fn keeps_guest_models_apart_for_each_session() {
+        let storage = Storage::open_in_memory().await.expect("opens");
+        let project_id = project(&storage, "/code").await;
+        let one = session(&storage, &project_id, "One").await.id;
+        let two = session(&storage, &project_id, "Two").await.id;
+        let guest = ProviderId::new("guest");
+
+        for model in ["small", "large"] {
+            storage
+                .set_guest_model(one.clone(), guest.clone(), ModelId::new(model))
+                .await
+                .expect("saves");
+        }
+
+        let chosen = storage.guest_models(one.clone()).await.expect("reads");
+        assert_eq!(chosen, [(guest.clone(), ModelId::new("large"))].into());
+        assert!(storage.guest_models(two).await.expect("reads").is_empty());
+
+        // They go with the session, and cannot outlive it.
+        storage.delete_session(one.clone()).await.expect("deletes");
+        assert!(
+            storage
+                .guest_models(one.clone())
+                .await
+                .expect("reads")
+                .is_empty()
+        );
+        assert!(
+            storage
+                .set_guest_model(one, guest, ModelId::new("small"))
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]
