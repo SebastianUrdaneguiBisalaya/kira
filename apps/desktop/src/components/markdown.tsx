@@ -30,7 +30,7 @@ function Code({ code, language }: { code: string; language: string }) {
           <CodeBlockCopyButton value={code} />
         </CodeBlockActions>
       </CodeBlockHeader>
-      <CodeBlockContent>
+      <CodeBlockContent wrap className="data-wrap:wrap-anywhere">
         {lines.map((line, index) => (
           // Lines only ever grow at the end while streaming, so their position is their identity.
           // oxlint-disable-next-line react/no-array-index-key

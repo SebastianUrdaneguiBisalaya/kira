@@ -76,21 +76,31 @@ function ToolLine({ item }: { item: Tool }) {
     );
   const line = (
     <TraceLine
+      className="items-start"
       status={
         item.status === "running" ? "running" : item.status === "failed" ? "error" : undefined
       }
       title={item.status === "failed" ? t("chat.tool.failed") : undefined}
     >
-      <TraceIcon>{icon}</TraceIcon>
-      <TraceTitle>{item.name}</TraceTitle>
-      <TraceDescription className="min-w-0 truncate">{item.summary}</TraceDescription>
+      <TraceIcon className="mt-0.5">{icon}</TraceIcon>
+      {/* One run of text, so a long command goes on under the name instead of widening the chat. */}
+      <span className="min-w-0 wrap-anywhere">
+        <TraceTitle
+          className={item.status === "running" ? "shimmer whitespace-normal" : "whitespace-normal"}
+        >
+          {item.name}
+        </TraceTitle>{" "}
+        <TraceDescription>{item.summary}</TraceDescription>
+      </span>
     </TraceLine>
   );
   // What the call printed, or a skill's instructions, stays closed until the user opens it.
   if (item.detail !== null) {
     return (
       <TraceCollapsible>
-        <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
+        <TraceCollapsibleTrigger className="items-start *:data-[slot=trace-icon]:mt-0.5">
+          {line}
+        </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
           {item.markdown ? (
             <Markdown text={item.detail} />

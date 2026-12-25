@@ -16,6 +16,7 @@ import {
 import { Field, FieldLabel } from "@kira/ui/components/field";
 import { Input } from "@kira/ui/components/input";
 
+import { useDrafts } from "../chat/draft-store";
 import { dismissSession } from "../notifications/toasts";
 import { useText } from "../preferences/store";
 import { useTerminals } from "../terminal/store";
@@ -53,6 +54,7 @@ function DeleteBody({ session }: { session: SessionRecord }) {
       dismissSession(session.id);
       // Its terminals end with it.
       useTerminals.getState().dropSession(session.id);
+      useDrafts.getState().drop(session.id);
       if (selected === session.id) {
         await navigate({ to: "/" });
       }

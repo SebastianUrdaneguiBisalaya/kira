@@ -129,7 +129,7 @@ export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
         <MessageScrollerViewport
           ref={viewport}
           preserveScrollOnPrepend
-          className="[scrollbar-gutter:stable]"
+          className="[scrollbar-gutter:stable] overflow-x-hidden"
           onScroll={(event) => {
             if (older && event.currentTarget.scrollTop < NEAR_TOP) {
               more();
