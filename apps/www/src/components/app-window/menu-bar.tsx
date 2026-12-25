@@ -1,5 +1,4 @@
 import {
-  BellIcon,
   CircleQuestionMarkIcon,
   PanelBottomIcon,
   PanelLeftIcon,
@@ -13,7 +12,6 @@ import { Button } from "@kira/ui/components/button";
 import { session } from "./sample-data";
 
 const actions = [
-  { label: "Notifications", Icon: BellIcon },
   { label: "Settings", Icon: SettingsIcon },
   { label: "Toggle terminal", Icon: PanelBottomIcon },
   { label: "Show or hide the panel", Icon: PanelRightIcon },
@@ -32,7 +30,7 @@ export function MenuBar({ compact }: { compact: boolean }) {
       </div>
       <span className="truncate text-sm font-medium">{session.title}</span>
       <div className="flex items-center justify-end gap-1">
-        {(compact ? actions.slice(1, 2) : actions).map(({ label, Icon }) => (
+        {(compact ? actions.slice(0, 1) : actions).map(({ label, Icon }) => (
           <Button key={label} variant="ghost" size="icon-sm" aria-label={label}>
             <Icon />
           </Button>

@@ -32,7 +32,7 @@ It runs your own agent CLIs with your own sign-in. No account, no telemetry, and
 - Per-session model and permission mode: ask, auto-accept edits or plan
 - `@` file mentions, `/` commands and skills, and image attachments
 - Tokens, context window and account limits, and the cost when the agent reports it
-- System notifications when an agent finishes or needs your approval
+- Notifications, in the app and from the system, when an agent finishes or needs your approval
 
 **Git and GitHub**
 
