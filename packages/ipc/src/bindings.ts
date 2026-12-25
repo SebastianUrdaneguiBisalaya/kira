@@ -33,6 +33,11 @@ export type IssueSessionRequest = { projectId: ProjectId,
  */
 number: number, 
 /**
+ * `None` works where Kira suggests for a new session: the project folder,
+ * or a worktree if another session is active in the project.
+ */
+workspace: Workspace | null, 
+/**
  * `None` uses the saved defaults, as for a new session.
  */
 provider: ProviderId | null, model: ModelId | null, permissionMode: PermissionMode | null, };

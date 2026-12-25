@@ -44,6 +44,9 @@ pub(crate) struct IssueSessionRequest {
     project_id: ProjectId,
     /// An open issue of the project.
     number: u64,
+    /// `None` works where Kira suggests for a new session: the project folder,
+    /// or a worktree if another session is active in the project.
+    workspace: Option<Workspace>,
     /// `None` uses the saved defaults, as for a new session.
     provider: Option<ProviderId>,
     model: Option<ModelId>,
@@ -274,8 +277,9 @@ async fn session_choice(
     Ok(choice)
 }
 
-/// Creates a session in a new worktree on a branch named after an open issue,
-/// starting at the up-to-date default branch.
+/// Creates a session for an open issue, in the project folder or in a new
+/// worktree. The worktree's branch is named after the issue and starts at the
+/// up-to-date default branch.
 #[tauri::command]
 pub(super) async fn start_issue_session(
     state: State<'_, AppState>,
@@ -294,10 +298,23 @@ pub(super) async fn start_issue_session(
     let work = state
         .cancellable(repository.github().issue_work(request.number))
         .await?;
-    let path = worktree_path(&state, &project.id, &work.branch);
-    state
-        .cancellable(repository.add_issue_worktree(&path, &work))
-        .await?;
+    // Decided last, so a session that became active meanwhile counts.
+    let workspace = request
+        .workspace
+        .unwrap_or_else(|| state.sessions.suggested_workspace(&project.id));
+    let (working_dir, branch) = match workspace {
+        Workspace::ProjectFolder => {
+            let branch = state.cancellable(repository.status()).await?.branch;
+            (project.path, branch)
+        }
+        Workspace::NewWorktree => {
+            let path = worktree_path(&state, &project.id, &work.branch);
+            state
+                .cancellable(repository.add_issue_worktree(&path, &work))
+                .await?;
+            (path, Some(work.branch))
+        }
+    };
 
     let created = state
         .sessions
@@ -308,8 +325,8 @@ pub(super) async fn start_issue_session(
             model: choice.model,
             permission_mode: choice.permission_mode,
             effort: choice.effort,
-            working_dir: path.clone(),
-            branch: Some(work.branch.clone()),
+            working_dir: working_dir.clone(),
+            branch,
         })
         .await;
     match created {
@@ -318,9 +335,13 @@ pub(super) async fn start_issue_session(
             first_message: work.first_message,
         }),
         Err(error) => {
-            // Nothing has worked in it yet. The branch stays, with no commits
-            // of its own.
-            let _ = repository.remove_worktree(&path, Removal::Safe).await;
+            if workspace == Workspace::NewWorktree {
+                // Nothing has worked in it yet. The branch stays, with no
+                // commits of its own.
+                let _ = repository
+                    .remove_worktree(&working_dir, Removal::Safe)
+                    .await;
+            }
             Err(error.into())
         }
     }

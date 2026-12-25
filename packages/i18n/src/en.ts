@@ -100,6 +100,9 @@ export const en = {
   "github.kind.pulls": "Pull requests",
   "github.kind.runs": "Actions",
   "github.project": "Project",
+  "github.resolve": "Resolve with AI",
+  "github.resolve.prompt": "Resolve this issue:",
+  "github.resolve.worktree": "Resolve in a worktree",
   "github.run.cancel": "Cancel run",
   "github.run.jobs": "Jobs",
   "github.run.log": "Log of what failed",
@@ -114,7 +117,6 @@ export const en = {
   "github.run.state.running": "Running",
   "github.run.state.skipped": "Skipped",
   "github.select": "Select an issue or a pull request.",
-  "github.start": "Start session",
   "github.title": "GitHub",
   "github.unavailable":
     "GitHub is not available for this project. Check that gh is installed and signed in, and that the project has a GitHub remote.",
