@@ -6,18 +6,41 @@ import type { Feed, SessionId, SessionState } from "@kira/ipc";
 import { enqueueEvent, enqueueGuest } from "../chat/feed";
 import { useChat } from "../chat/store";
 import { loadLimits } from "../limits/store";
-import { useNotifications } from "../notifications/store";
+import { dismissSession, notice, sessionNotice } from "../notifications/toasts";
 import { text } from "../preferences/store";
 import { refreshStatus, useLive } from "./live";
+import { useOpenSession } from "./navigation";
 import { useSessions } from "./store";
 
+type Open = (id: SessionId) => void;
+
 /** Tells the user, who is looking elsewhere, that a session needs them. */
-async function notify(id: SessionId, state: SessionState) {
+async function notify(id: SessionId, state: SessionState, open: Open) {
   if (state === "working") {
+    dismissSession(id);
     return;
   }
-  const { title } = await sessions.get(id);
-  useNotifications.getState().add(title, { kind: "session", sessionId: id, state });
+  const { title, projectId, state: current } = await sessions.get(id);
+  // It went on while its title was read, so there is nothing to tell.
+  if (current !== state) {
+    return;
+  }
+  const isOpen = useLive.getState().session?.id === id;
+  if (isOpen && document.hasFocus()) {
+    dismissSession(id);
+  } else {
+    const waiting = state === "waiting";
+    notice({
+      id: sessionNotice(id),
+      projectId,
+      kind: waiting ? "warning" : "success",
+      title,
+      description: text(waiting ? "notification.waiting" : "notification.finished"),
+      action: { label: text("notifications.openSession"), onClick: () => open(id) },
+      // With the session open, the user sees the request itself on coming back.
+      stays: waiting && !isOpen,
+    });
+  }
   if (document.hasFocus() || !(await settings.get()).notifications) {
     return;
   }
@@ -35,7 +58,7 @@ async function confirmInterrupting(activeSessions: number) {
   }
 }
 
-async function handle(message: Feed) {
+async function handle(message: Feed, open: Open) {
   if (message.type === "quitRequested") {
     await confirmInterrupting(message.activeSessions);
   } else if (message.type === "missed") {
@@ -48,9 +71,9 @@ async function handle(message: Feed) {
   ) {
     useSessions.getState().touch();
     // Another session or a terminal may have switched the folder the open one works in.
-    const open = useLive.getState().session?.workingDir;
-    if (message.update.change.kind === "branch" && open) {
-      await refreshStatus(open);
+    const folder = useLive.getState().session?.workingDir;
+    if (message.update.change.kind === "branch" && folder) {
+      await refreshStatus(folder);
     }
   } else if (message.type === "update" && message.update.change.kind === "event") {
     enqueueEvent(message.update.sessionId, message.update.change.event);
@@ -69,12 +92,13 @@ async function handle(message: Feed) {
       // The turn may have changed files, so what can be restored changes too.
       await useChat.getState().loadPoints(message.update.sessionId);
     }
-    await notify(message.update.sessionId, message.update.change.state);
+    await notify(message.update.sessionId, message.update.change.state, open);
   }
 }
 
 /** Listens to every session while the app is open. */
 export function useSessionFeed() {
+  const open = useOpenSession();
   useEffect(() => {
     // Branches also change outside the app, such as in another terminal.
     const refresh = () => {
@@ -82,12 +106,12 @@ export function useSessionFeed() {
     };
     sessions
       .watch((message) => {
-        handle(message).catch((error: unknown) => console.error(error));
+        handle(message, open).catch((error: unknown) => console.error(error));
       })
       // Once listening, so what changed while the app was closed is heard.
       .then(refresh)
       .catch((error: unknown) => console.error(error));
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
-  }, []);
+  }, [open]);
 }

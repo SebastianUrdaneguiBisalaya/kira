@@ -12,6 +12,7 @@ import { useMemo } from "react";
 
 import { useOnMount } from "#hooks/use-on-mount";
 
+import { AppToaster } from "../features/notifications/app-toaster";
 import { useGithubWatch } from "../features/notifications/use-github-watch";
 import { CommandPalette } from "../features/palette/command-palette";
 import { usePalette } from "../features/palette/store";
@@ -152,6 +153,7 @@ export function AppLayout({
       <DeleteDialog />
       <ProjectDialogs />
       <CommandPalette />
+      <AppToaster />
     </div>
   );
 }
