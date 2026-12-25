@@ -13,7 +13,10 @@ use rusqlite::{Connection, Row, ToSql, params, types::Type};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Error, ProjectId, Result, Storage, projects::path_text, reclaim, settings::model_from_row,
+    Error, ProjectId, Result, Storage,
+    projects::path_text,
+    reclaim,
+    settings::{AgentModel, model_from_row},
 };
 
 /// What is needed to create a session.
@@ -377,16 +380,16 @@ impl Storage {
         .await
     }
 
-    /// The models chosen for other agents in this session only. An agent not
+    /// What was chosen for other agents in this session only. An agent not
     /// listed uses its default.
     ///
     /// # Errors
     ///
     /// Fails if the database cannot be read.
-    pub async fn guest_models(&self, id: SessionId) -> Result<BTreeMap<ProviderId, ModelId>> {
+    pub async fn guest_models(&self, id: SessionId) -> Result<BTreeMap<ProviderId, AgentModel>> {
         self.run(move |connection| {
             let models = connection
-                .prepare("SELECT provider, model FROM session_guest_models WHERE session_id = ?1")?
+                .prepare("SELECT provider, model, effort FROM session_guest_models WHERE session_id = ?1")?
                 .query_map([id.as_str()], model_from_row)?
                 .collect::<rusqlite::Result<_>>()?;
             Ok(models)
@@ -394,7 +397,7 @@ impl Storage {
         .await
     }
 
-    /// Chooses the model another agent uses in this session only.
+    /// Chooses what another agent uses in this session only.
     ///
     /// # Errors
     ///
@@ -403,13 +406,18 @@ impl Storage {
         &self,
         id: SessionId,
         agent: ProviderId,
-        model: ModelId,
+        chosen: AgentModel,
     ) -> Result<()> {
         self.run(move |connection| {
             connection.execute(
-                "INSERT OR REPLACE INTO session_guest_models (session_id, provider, model)
-                 VALUES (?1, ?2, ?3)",
-                params![id.as_str(), agent.as_str(), model.as_str()],
+                "INSERT OR REPLACE INTO session_guest_models (session_id, provider, model, effort)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    id.as_str(),
+                    agent.as_str(),
+                    chosen.model.as_str(),
+                    chosen.effort.map(effort_text)
+                ],
             )?;
             Ok(())
         })
@@ -577,15 +585,23 @@ mod tests {
         let two = session(&storage, &project_id, "Two").await.id;
         let guest = ProviderId::new("guest");
 
-        for model in ["small", "large"] {
+        let choice = |model: &str, effort| AgentModel {
+            model: ModelId::new(model),
+            effort,
+        };
+
+        for chosen in [choice("small", None), choice("large", Some(Effort::High))] {
             storage
-                .set_guest_model(one.clone(), guest.clone(), ModelId::new(model))
+                .set_guest_model(one.clone(), guest.clone(), chosen)
                 .await
                 .expect("saves");
         }
 
         let chosen = storage.guest_models(one.clone()).await.expect("reads");
-        assert_eq!(chosen, [(guest.clone(), ModelId::new("large"))].into());
+        assert_eq!(
+            chosen,
+            [(guest.clone(), choice("large", Some(Effort::High)))].into()
+        );
         assert!(storage.guest_models(two).await.expect("reads").is_empty());
 
         // They go with the session, and cannot outlive it.
@@ -599,7 +615,7 @@ mod tests {
         );
         assert!(
             storage
-                .set_guest_model(one, guest, ModelId::new("small"))
+                .set_guest_model(one, guest, choice("small", None))
                 .await
                 .is_err()
         );

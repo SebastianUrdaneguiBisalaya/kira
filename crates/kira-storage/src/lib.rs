@@ -32,8 +32,8 @@ pub use projects::{Project, ProjectId};
 pub use restore_points::{MAX_RESTORE_POINTS, RestorePoint};
 pub use sessions::{NewSession, ProjectSessions, SessionCursor, SessionFilter, SessionRecord};
 pub use settings::{
-    CodeFont, FontSize, HeadingFont, HeatmapPalette, InterfaceFont, Locale, SessionChoice,
-    Settings, Theme, Tint,
+    AgentModel, CodeFont, FontSize, HeadingFont, HeatmapPalette, InterfaceFont, Locale,
+    SessionChoice, Settings, Theme, Tint,
 };
 pub use usage::ContextUse;
 

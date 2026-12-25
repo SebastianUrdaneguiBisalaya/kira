@@ -138,6 +138,9 @@ const MIGRATIONS: &[&str] = &[
         model      TEXT NOT NULL,
         PRIMARY KEY (session_id, provider)
     );",
+    // 20: how much each of those thinks. Null leaves it to the provider.
+    "ALTER TABLE agent_models ADD COLUMN effort TEXT;
+    ALTER TABLE session_guest_models ADD COLUMN effort TEXT;",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.

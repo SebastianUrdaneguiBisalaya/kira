@@ -208,6 +208,16 @@ as_text!(Tint {
     Tint::Plum => "plum"
 });
 
+/// A model of an agent and how much it thinks.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentModel {
+    /// Model of that agent.
+    pub model: ModelId,
+    /// How much it thinks. `None` leaves it to the provider.
+    pub effort: Option<Effort>,
+}
+
 /// What the user can choose.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -249,9 +259,9 @@ pub struct Settings {
     /// Agents not offered for new sessions. The sessions they already have
     /// stay and can go on.
     pub disabled_agents: Vec<ProviderId>,
-    /// Model each agent uses when it helps in another agent's session. One
-    /// not listed was never chosen.
-    pub agent_models: BTreeMap<ProviderId, ModelId>,
+    /// What each agent uses when it helps in another agent's session. One not
+    /// listed was never chosen.
+    pub agent_models: BTreeMap<ProviderId, AgentModel>,
     /// Language dictation listens for.
     pub dictation_language: DictationLanguage,
     /// Onboarding was completed, so it is not shown again.
@@ -370,7 +380,7 @@ impl Storage {
                 .optional()?;
             let mut settings = saved.unwrap_or_default();
             settings.agent_models = connection
-                .prepare("SELECT provider, model FROM agent_models")?
+                .prepare("SELECT provider, model, effort FROM agent_models")?
                 .query_map([], model_from_row)?
                 .collect::<rusqlite::Result<_>>()?;
             Ok(settings)
@@ -418,10 +428,14 @@ impl Storage {
                 ],
             )?;
             transaction.execute("DELETE FROM agent_models", [])?;
-            for (provider, model) in &settings.agent_models {
+            for (provider, chosen) in &settings.agent_models {
                 transaction.execute(
-                    "INSERT INTO agent_models (provider, model) VALUES (?1, ?2)",
-                    params![provider.as_str(), model.as_str()],
+                    "INSERT INTO agent_models (provider, model, effort) VALUES (?1, ?2, ?3)",
+                    params![
+                        provider.as_str(),
+                        chosen.model.as_str(),
+                        chosen.effort.map(effort_text)
+                    ],
                 )?;
             }
             transaction.commit()?;
@@ -431,11 +445,15 @@ impl Storage {
     }
 }
 
-/// Reads a provider and its model, in that order.
-pub(crate) fn model_from_row(row: &Row<'_>) -> rusqlite::Result<(ProviderId, ModelId)> {
+/// Reads a provider, its model and its effort, in that order.
+pub(crate) fn model_from_row(row: &Row<'_>) -> rusqlite::Result<(ProviderId, AgentModel)> {
+    let effort = row.get::<_, Option<String>>(2)?;
     Ok((
         ProviderId::new(row.get::<_, String>(0)?),
-        ModelId::new(row.get::<_, String>(1)?),
+        AgentModel {
+            model: ModelId::new(row.get::<_, String>(1)?),
+            effort: effort.map(|text| effort_from_text(&text)).transpose()?,
+        },
     ))
 }
 
@@ -604,7 +622,10 @@ mod tests {
                 // Fewer than before in the second round, so a removed one does not stay.
                 agent_models: disabled
                     .iter()
-                    .map(|id| (ProviderId::new(*id), ModelId::new(format!("{id}-{editor}"))))
+                    .map(|id| {
+                        let model = ModelId::new(format!("{id}-{editor}"));
+                        (ProviderId::new(*id), AgentModel { model, effort })
+                    })
                     .collect(),
                 dictation_language: language,
                 // Every choice differs from the default, so none is lost on the way.
