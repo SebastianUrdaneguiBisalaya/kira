@@ -2154,7 +2154,7 @@ dependencies = [
 
 [[package]]
 name = "kira-claude"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "kira-core",
  "libc",
@@ -2165,7 +2165,7 @@ dependencies = [
 
 [[package]]
 name = "kira-codex"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "kira-core",
  "libc",
@@ -2176,7 +2176,7 @@ dependencies = [
 
 [[package]]
 name = "kira-core"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "libc",
  "serde",
@@ -2187,7 +2187,7 @@ dependencies = [
 
 [[package]]
 name = "kira-desktop"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "kira-claude",
  "kira-codex",
@@ -2211,7 +2211,7 @@ dependencies = [
 
 [[package]]
 name = "kira-git"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "kira-core",
  "libc",
@@ -2224,7 +2224,7 @@ dependencies = [
 
 [[package]]
 name = "kira-sessions"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "kira-core",
  "kira-git",
@@ -2238,7 +2238,7 @@ dependencies = [
 
 [[package]]
 name = "kira-storage"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "kira-core",
  "rusqlite",
@@ -2250,7 +2250,7 @@ dependencies = [
 
 [[package]]
 name = "kira-system"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "kira-core",
  "serde",
@@ -2260,7 +2260,7 @@ dependencies = [
 
 [[package]]
 name = "kira-terminal"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "kira-core",
  "libc",
@@ -2273,7 +2273,7 @@ dependencies = [
 
 [[package]]
 name = "kira-voice"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "cpal",
  "kira-core",
