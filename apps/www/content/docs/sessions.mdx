@@ -14,6 +14,8 @@ You choose where a session works when you create it:
 
 If another session is already active in the project, the new worktree is suggested, so two agents do not edit the same files. A worktree needs a repository with at least one commit.
 
+Two sessions in different folders can still change the same file. When another session of the last seven days has changed a file that the open one changed too, committed or not, Kira tells you once and marks it in **Changes**, with a button that opens the other session. It only warns: it does not stop the agents or change any file. Sessions that share a folder are not compared.
+
 Worktrees are stored in Kira's data folder. **Worktrees** in a project's menu lists them.
 
 ## Branches
