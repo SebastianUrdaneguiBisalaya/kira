@@ -1,4 +1,4 @@
-import type { ModelId, ProviderId, ProviderInfo, Settings } from "@kira/ipc";
+import type { AgentModel, ModelId, ProviderId, ProviderInfo, Settings } from "@kira/ipc";
 
 /** A model and the provider that serves it. */
 export interface ModelChoice {
@@ -18,6 +18,38 @@ export function firstChoice(providers: ProviderInfo[]): ModelChoice | null {
   const provider = providers.find((item) => item.models.length > 0);
   const model = provider?.models[0];
   return provider && model ? { provider: provider.id, model: model.id } : null;
+}
+
+/** What an agent uses in another agent's session. */
+export type GuestChoice = ModelChoice & AgentModel;
+
+/**
+ * The first of these the agent still offers: what was chosen for that session, what the settings
+ * say, the default model of new sessions if it is of this agent, and the first of its list.
+ */
+export function guestChoice(
+  saved: Settings | null,
+  provider: ProviderInfo,
+  chosen: AgentModel | undefined,
+): GuestChoice | null {
+  for (const option of [chosen, saved?.agentModels[provider.id]]) {
+    if (option && provider.models.some((item) => item.id === option.model)) {
+      return { provider: provider.id, model: option.model, effort: option.effort };
+    }
+  }
+  const model = defaultChoice(saved, [provider]);
+  return model && { ...model, effort: null };
+}
+
+/** The choice with another model or effort. A model without that effort uses its default. */
+export function changeGuest(
+  providers: ProviderInfo[],
+  current: GuestChoice,
+  change: Partial<AgentModel>,
+): GuestChoice {
+  const next = { ...current, ...change };
+  const efforts = findModel(providers, next)?.efforts ?? [];
+  return next.effort && !efforts.includes(next.effort) ? { ...next, effort: null } : next;
 }
 
 /**

@@ -10,10 +10,10 @@ use std::{
 };
 
 use kira_core::{
-    AgentDriver, AgentEvent, Message, ModelId, PermissionDecision, PermissionMode, Prompt,
+    AgentDriver, AgentEvent, Effort, Message, PermissionDecision, PermissionMode, Prompt,
     ProviderId, Role, SessionConfig, SessionHandle, SessionId,
 };
-use kira_storage::{SessionRecord, StoredMessage};
+use kira_storage::{AgentModel, SessionRecord, StoredMessage};
 use tokio::sync::watch;
 
 use crate::{
@@ -126,17 +126,18 @@ impl SessionManager {
     /// # Errors
     ///
     /// Fails if the session does not exist, the provider is unknown, is the
-    /// session's own or cannot run without changing files, or the app is
-    /// quitting. [`Error::Busy`] if a guest is already answering.
+    /// session's own, cannot run without changing files or lacks the effort, or
+    /// the app is quitting. [`Error::Busy`] if a guest is already answering.
     pub async fn ask_guest(
         &self,
         id: &SessionId,
         agent: &ProviderId,
-        model: ModelId,
+        chosen: AgentModel,
         prompt: Prompt,
     ) -> Result<i64> {
         let record = self.shared.storage.session(id.clone()).await?;
-        let driver = self.guest_driver(&record, agent, !prompt.images().is_empty())?;
+        let driver =
+            self.guest_driver(&record, agent, chosen.effort, !prompt.images().is_empty())?;
         let entered = self.enter(id, Task::Answer, agent)?;
         let (question, prompt) = match self.record_question(&record, agent, prompt).await {
             Ok(asked) => asked,
@@ -148,7 +149,7 @@ impl SessionManager {
 
         let shared = Arc::clone(&self.shared);
         tokio::spawn(async move {
-            let outcome = run(&shared, &entered, driver.as_ref(), &record, model, &prompt).await;
+            let outcome = run(&shared, &entered, driver.as_ref(), &record, chosen, &prompt).await;
             finish(&shared, &entered, outcome.map(drop)).await;
         });
         Ok(question)
@@ -159,6 +160,7 @@ impl SessionManager {
         &self,
         record: &SessionRecord,
         agent: &ProviderId,
+        effort: Option<Effort>,
         images: bool,
     ) -> Result<Arc<dyn AgentDriver>> {
         if agent == &record.provider {
@@ -171,6 +173,9 @@ impl SessionManager {
             .contains(&PermissionMode::Plan)
         {
             return Err(kira_core::Error::UnsupportedPermissionMode(PermissionMode::Plan).into());
+        }
+        if effort.is_some_and(|effort| !capabilities.efforts.contains(&effort)) {
+            return Err(kira_core::Error::UnsupportedEffort.into());
         }
         if images && !capabilities.images {
             return Err(kira_core::Error::ImagesUnsupported.into());
@@ -324,14 +329,14 @@ pub(crate) async fn run(
     entered: &Entered,
     driver: &dyn AgentDriver,
     record: &SessionRecord,
-    model: ModelId,
+    chosen: AgentModel,
     prompt: &Prompt,
 ) -> Result<bool> {
     let config = SessionConfig {
         working_dir: record.working_dir.clone(),
-        model,
+        model: chosen.model,
         permission_mode: PermissionMode::Plan,
-        effort: None,
+        effort: chosen.effort,
         spent_usd: 0.0,
     };
     let mut stopped = entered.stopped.clone();

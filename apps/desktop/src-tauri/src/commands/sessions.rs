@@ -1,6 +1,6 @@
 //! Agent sessions and what goes into their messages.
 
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf};
 
 use kira_core::{
     Capabilities, Effort, Image, MAX_IMAGES, Model, ModelId, Page, PermissionDecision,
@@ -10,8 +10,9 @@ use kira_core::{
 use kira_git::{Removal, Repository};
 use kira_sessions::{Review, RunningGuest, RunningSubagent, Workspace};
 use kira_storage::{
-    ContextUse, MessageMatch, NewSession, ProjectId, ProjectSessions, ProviderLimits, RestorePoint,
-    SessionChoice, SessionCursor, SessionFilter, SessionRecord, StoredMessage, TurnExtensions,
+    AgentModel, ContextUse, MessageMatch, NewSession, ProjectId, ProjectSessions, ProviderLimits,
+    RestorePoint, SessionChoice, SessionCursor, SessionFilter, SessionRecord, StoredMessage,
+    TurnExtensions,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -481,15 +482,38 @@ pub(super) async fn ask_guest(
     state: State<'_, AppState>,
     id: SessionId,
     agent: ProviderId,
-    model: ModelId,
+    chosen: AgentModel,
     text: String,
     images: Vec<u32>,
 ) -> CommandResult<i64> {
     let prompt = prompt(&state, text, &images)?;
-    let message = state.sessions.ask_guest(&id, &agent, model, prompt).await?;
+    let message = state
+        .sessions
+        .ask_guest(&id, &agent, chosen, prompt)
+        .await?;
     // Kept until now so a failed message can be retried.
     lock(&state.images).retain(|(image_id, _)| !images.contains(image_id));
     Ok(message)
+}
+
+/// What was chosen for other agents in this session only.
+#[tauri::command]
+pub(super) async fn guest_models(
+    state: State<'_, AppState>,
+    id: SessionId,
+) -> CommandResult<BTreeMap<ProviderId, AgentModel>> {
+    Ok(state.storage.guest_models(id).await?)
+}
+
+/// Chooses what another agent uses in this session only.
+#[tauri::command]
+pub(super) async fn set_guest_model(
+    state: State<'_, AppState>,
+    id: SessionId,
+    agent: ProviderId,
+    chosen: AgentModel,
+) -> CommandResult<()> {
+    Ok(state.storage.set_guest_model(id, agent, chosen).await?)
 }
 
 /// Stops the guest agent of a session, keeping what it wrote.
@@ -515,9 +539,9 @@ pub(super) async fn review_changes(
     state: State<'_, AppState>,
     id: SessionId,
     agent: ProviderId,
-    model: ModelId,
+    chosen: AgentModel,
 ) -> CommandResult<Option<Review>> {
-    Ok(state.sessions.review(&id, &agent, model).await?)
+    Ok(state.sessions.review(&id, &agent, chosen).await?)
 }
 
 /// Stops the review of a session.

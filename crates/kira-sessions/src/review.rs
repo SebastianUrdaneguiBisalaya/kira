@@ -5,8 +5,9 @@
 
 use std::{collections::VecDeque, fmt::Write, sync::Arc};
 
-use kira_core::{ModelId, Prompt, ProviderId, SessionId};
+use kira_core::{Prompt, ProviderId, SessionId};
 use kira_git::Repository;
+use kira_storage::AgentModel;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -78,10 +79,10 @@ impl SessionManager {
         &self,
         id: &SessionId,
         agent: &ProviderId,
-        model: ModelId,
+        chosen: AgentModel,
     ) -> Result<Option<Review>> {
         let record = self.shared.storage.session(id.clone()).await?;
-        let driver = self.guest_driver(&record, agent, false)?;
+        let driver = self.guest_driver(&record, agent, chosen.effort, false)?;
         let entered = self.enter(id, Task::Review, agent)?;
         let prepared = async {
             let (diff, partial) = changes(&record.working_dir).await?;
@@ -100,7 +101,7 @@ impl SessionManager {
         let shared = Arc::clone(&self.shared);
         // On its own, so it ends well even if nobody waits for it anymore.
         let answered = tokio::spawn(async move {
-            let outcome = run(&shared, &entered, driver.as_ref(), &record, model, &prompt).await;
+            let outcome = run(&shared, &entered, driver.as_ref(), &record, chosen, &prompt).await;
             let text = entered.guest.take_answer();
             shared.registry().guests.remove(&entered.key);
             outcome.map(|completed| completed.then_some(text))

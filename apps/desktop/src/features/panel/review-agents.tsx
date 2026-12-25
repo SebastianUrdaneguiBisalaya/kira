@@ -13,7 +13,7 @@ import { startReview, useReviewRuns } from "./review-run";
 /** Asks another agent to review the changes, and says how it went. Hidden when there is no other. */
 export function ReviewAgents({ session }: { session: SessionRecord }) {
   const t = useText();
-  const guests = useGuests(session.provider);
+  const guests = useGuests(session.id, session.provider);
   const run = useReviewRuns((state) => state.runs[session.id]);
   // The files would change under the reviewer.
   const busy = useChat((state) => (state.chats[session.id]?.state ?? "done") !== "done");

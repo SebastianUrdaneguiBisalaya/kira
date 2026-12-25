@@ -7,15 +7,20 @@ import { AgentChip } from "../../agents/agent-chip";
 import { detectAgents, useAgents, useEnabledProviders } from "../../agents/store";
 import { save, usePreferences, useText } from "../../preferences/store";
 import { SettingRow, SettingsSection } from "../setting-row";
+import { GuestModelRows } from "./guest-model-rows";
 
 const nobody: ProviderId[] = [];
 
-/** The agents of this computer, as in onboarding, and which ones new sessions can use. */
+/**
+ * The agents of this computer, as in onboarding, which ones new sessions can use, and what each
+ * one uses as a guest.
+ */
 export function AgentsSection() {
   const t = useText();
   const agents = useAgents((state) => state.agents);
   const looking = useAgents((state) => state.looking);
-  const enabled = useEnabledProviders()?.providers;
+  const usable = useEnabledProviders();
+  const enabled = usable?.providers;
   const disabled = usePreferences((state) => state.saved?.disabledAgents ?? nobody);
 
   // One installed while Kira was open shows up by opening this section.
@@ -49,6 +54,13 @@ export function AgentsSection() {
           );
         })}
       </ul>
+      {usable?.providers.map((provider) => (
+        <GuestModelRows
+          key={provider.id}
+          provider={provider}
+          name={usable.names[provider.id] ?? provider.id}
+        />
+      ))}
       <SettingRow title={t("onboarding.checkAgain")} description={t("settings.agents.check.hint")}>
         <Button
           variant="outline"

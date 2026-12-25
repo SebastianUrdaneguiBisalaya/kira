@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 
 import type {
   AgentCli,
+  AgentModel,
   ContextUse,
   Effort,
   Feed,
@@ -107,10 +108,16 @@ export const sessions = {
    */
   askGuest: (
     id: SessionId,
-    { provider, model }: { provider: ProviderId; model: ModelId },
+    agent: ProviderId,
+    chosen: AgentModel,
     text: string,
     images: number[],
-  ) => invoke<number>("ask_guest", { id, agent: provider, model, text, images }),
+  ) => invoke<number>("ask_guest", { id, agent, chosen, text, images }),
+  /** What was chosen for other agents in this session only. */
+  guestModels: (id: SessionId) =>
+    invoke<Partial<Record<ProviderId, AgentModel>>>("guest_models", { id }),
+  setGuestModel: (id: SessionId, agent: ProviderId, chosen: AgentModel) =>
+    invoke<void>("set_guest_model", { id, agent, chosen }),
   /** Stops the guest agent, keeping what it wrote. */
   stopGuest: (id: SessionId) => invoke<void>("stop_guest", { id }),
   /** The guest agent answering now, if any. */
@@ -119,8 +126,8 @@ export const sessions = {
    * Asks another agent to review the uncommitted changes, only reading. Resolves with what it found,
    * or `null` if it was stopped.
    */
-  review: (id: SessionId, { provider, model }: { provider: ProviderId; model: ModelId }) =>
-    invoke<Review | null>("review_changes", { id, agent: provider, model }),
+  review: (id: SessionId, agent: ProviderId, chosen: AgentModel) =>
+    invoke<Review | null>("review_changes", { id, agent, chosen }),
   stopReview: (id: SessionId) => invoke<void>("stop_review", { id }),
   /** Where the session can go back to, newest first. `null` without git: no undo. */
   restorePoints: (id: SessionId) => invoke<RestorePoint[] | null>("restore_points", { id }),

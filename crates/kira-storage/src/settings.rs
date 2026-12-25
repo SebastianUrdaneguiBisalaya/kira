@@ -1,8 +1,10 @@
 //! The user's preferences.
 
+use std::collections::BTreeMap;
+
 use kira_core::{DictationLanguage, Effort, ModelId, PermissionMode, ProviderId};
 use rusqlite::{
-    OptionalExtension, params,
+    OptionalExtension, Row, params,
     types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef},
 };
 use serde::{Deserialize, Serialize};
@@ -206,6 +208,16 @@ as_text!(Tint {
     Tint::Plum => "plum"
 });
 
+/// A model of an agent and how much it thinks.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentModel {
+    /// Model of that agent.
+    pub model: ModelId,
+    /// How much it thinks. `None` leaves it to the provider.
+    pub effort: Option<Effort>,
+}
+
 /// What the user can choose.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -247,6 +259,9 @@ pub struct Settings {
     /// Agents not offered for new sessions. The sessions they already have
     /// stay and can go on.
     pub disabled_agents: Vec<ProviderId>,
+    /// What each agent uses when it helps in another agent's session. One not
+    /// listed was never chosen.
+    pub agent_models: BTreeMap<ProviderId, AgentModel>,
     /// Language dictation listens for.
     pub dictation_language: DictationLanguage,
     /// Onboarding was completed, so it is not shown again.
@@ -273,6 +288,7 @@ impl Default for Settings {
             session_permission_mode: PermissionMode::Ask,
             session_effort: None,
             disabled_agents: Vec::new(),
+            agent_models: BTreeMap::new(),
             dictation_language: DictationLanguage::default(),
             onboarded: false,
         }
@@ -357,11 +373,17 @@ impl Storage {
                             tint: row.get(16)?,
                             tint_strength: row.get(17)?,
                             disabled_agents: agents_from_text(&row.get::<_, String>(18)?),
+                            agent_models: BTreeMap::new(),
                         })
                     },
                 )
                 .optional()?;
-            Ok(saved.unwrap_or_default())
+            let mut settings = saved.unwrap_or_default();
+            settings.agent_models = connection
+                .prepare("SELECT provider, model, effort FROM agent_models")?
+                .query_map([], model_from_row)?
+                .collect::<rusqlite::Result<_>>()?;
+            Ok(settings)
         })
         .await
     }
@@ -373,7 +395,8 @@ impl Storage {
     /// Fails if the database cannot be written.
     pub async fn save_settings(&self, settings: Settings) -> Result<()> {
         self.run(move |connection| {
-            connection.execute(
+            let transaction = connection.transaction()?;
+            transaction.execute(
                 "INSERT OR REPLACE INTO settings
                      (id, notifications, github_check, editor, theme, locale,
                       session_provider, session_model, session_permission_mode, onboarded,
@@ -404,10 +427,34 @@ impl Storage {
                     agents_text(&settings.disabled_agents)
                 ],
             )?;
+            transaction.execute("DELETE FROM agent_models", [])?;
+            for (provider, chosen) in &settings.agent_models {
+                transaction.execute(
+                    "INSERT INTO agent_models (provider, model, effort) VALUES (?1, ?2, ?3)",
+                    params![
+                        provider.as_str(),
+                        chosen.model.as_str(),
+                        chosen.effort.map(effort_text)
+                    ],
+                )?;
+            }
+            transaction.commit()?;
             Ok(())
         })
         .await
     }
+}
+
+/// Reads a provider, its model and its effort, in that order.
+pub(crate) fn model_from_row(row: &Row<'_>) -> rusqlite::Result<(ProviderId, AgentModel)> {
+    let effort = row.get::<_, Option<String>>(2)?;
+    Ok((
+        ProviderId::new(row.get::<_, String>(0)?),
+        AgentModel {
+            model: ModelId::new(row.get::<_, String>(1)?),
+            effort: effort.map(|text| effort_from_text(&text)).transpose()?,
+        },
+    ))
 }
 
 /// Provider ids are Kira's own short words, so a comma separates them.
@@ -572,6 +619,14 @@ mod tests {
                 session_permission_mode: mode,
                 session_effort: effort,
                 disabled_agents: disabled.iter().copied().map(ProviderId::new).collect(),
+                // Fewer than before in the second round, so a removed one does not stay.
+                agent_models: disabled
+                    .iter()
+                    .map(|id| {
+                        let model = ModelId::new(format!("{id}-{editor}"));
+                        (ProviderId::new(*id), AgentModel { model, effort })
+                    })
+                    .collect(),
                 dictation_language: language,
                 // Every choice differs from the default, so none is lost on the way.
                 interface_font: InterfaceFont::Geist,

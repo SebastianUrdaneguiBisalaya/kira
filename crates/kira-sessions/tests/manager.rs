@@ -15,7 +15,7 @@ use kira_git::{Removal, Repository};
 use kira_sessions::{
     Change, Error, GuestUpdate, LeftoverState, Review, SessionManager, SessionUpdate, Workspace,
 };
-use kira_storage::{NewSession, ProjectId, Storage};
+use kira_storage::{AgentModel, NewSession, ProjectId, Storage};
 use tokio::sync::{broadcast, mpsc};
 
 type Events = Arc<Mutex<Option<mpsc::Sender<AgentEvent>>>>;
@@ -33,6 +33,7 @@ struct Agent {
     /// Subagents it was asked to stop.
     stopped: Stopped,
     mode: PermissionMode,
+    effort: Option<Effort>,
     /// Text of the messages it received.
     prompts: Arc<Mutex<Vec<String>>>,
 }
@@ -69,7 +70,7 @@ impl TestDriver {
         self.agents.lock().expect("lock")[index].clone()
     }
 
-    fn open(&self, resumed_with: Option<ResumeToken>, mode: PermissionMode) -> AgentSession {
+    fn open(&self, resumed_with: Option<ResumeToken>, config: &SessionConfig) -> AgentSession {
         let (sender, events) = mpsc::channel(16);
         let shared: Events = Arc::new(Mutex::new(Some(sender)));
         let answers = Answers::default();
@@ -80,7 +81,8 @@ impl TestDriver {
             resumed_with,
             answers: Arc::clone(&answers),
             stopped: Arc::clone(&stopped),
-            mode,
+            mode: config.permission_mode,
+            effort: config.effort,
             prompts: Arc::clone(&prompts),
         });
         AgentSession {
@@ -121,11 +123,11 @@ impl AgentDriver for TestDriver {
     }
 
     fn start(&self, config: SessionConfig) -> DriverFuture<'_, AgentSession> {
-        Box::pin(async move { Ok(self.open(None, config.permission_mode)) })
+        Box::pin(async move { Ok(self.open(None, &config)) })
     }
 
     fn resume(&self, token: ResumeToken, config: SessionConfig) -> DriverFuture<'_, AgentSession> {
-        Box::pin(async move { Ok(self.open(Some(token), config.permission_mode)) })
+        Box::pin(async move { Ok(self.open(Some(token), &config)) })
     }
 }
 
@@ -171,6 +173,14 @@ impl SessionHandle for TestHandle {
             self.events.lock().expect("lock").take();
             Ok(())
         })
+    }
+}
+
+/// A model for a guest.
+fn model(effort: Option<Effort>) -> AgentModel {
+    AgentModel {
+        model: ModelId::new("m"),
+        effort,
     }
 }
 
@@ -247,9 +257,7 @@ impl App {
 
     async fn try_ask(&self, id: &SessionId, agent: &str) -> Result<i64, Error> {
         let agent = ProviderId::new(agent);
-        let asked = self
-            .manager
-            .ask_guest(id, &agent, ModelId::new("m"), "x".into());
+        let asked = self.manager.ask_guest(id, &agent, model(None), "x".into());
         asked.await
     }
 
@@ -260,7 +268,7 @@ impl App {
             .ask_guest(
                 id,
                 &ProviderId::new("other"),
-                ModelId::new("m"),
+                model(Some(Effort::High)),
                 text.into(),
             )
             .await
@@ -550,6 +558,26 @@ async fn a_guest_answers_without_touching_the_session() {
         app.history(&id).await,
         ["go", "What do you think?", "Looks good"]
     );
+}
+
+#[tokio::test]
+async fn a_guest_gets_the_chosen_effort_if_its_provider_has_it() {
+    let app = App::new().await;
+    let id = app.session().await;
+    let other = ProviderId::new("other");
+
+    let refused = app
+        .manager
+        .ask_guest(&id, &other, model(Some(Effort::Max)), "x".into())
+        .await;
+    assert!(matches!(
+        refused,
+        Err(Error::Agent(AgentError::UnsupportedEffort))
+    ));
+    assert!(app.manager.guest(&id).is_none());
+
+    let guest = app.ask(&id, "Why?").await;
+    assert_eq!(guest.effort, Some(Effort::High));
 }
 
 #[tokio::test]
@@ -1261,7 +1289,7 @@ async fn start_review(
     let (manager, id) = (app.manager.clone(), id.clone());
     let review = tokio::spawn(async move {
         let agent = ProviderId::new("other");
-        manager.review(&id, &agent, ModelId::new("m")).await
+        manager.review(&id, &agent, model(Some(Effort::Low))).await
     });
     (app.guest_at(index).await, review)
 }
@@ -1272,12 +1300,16 @@ async fn a_guest_reviews_the_changes_without_writing_in_the_chat() {
     let project = Project::new(&app).await;
     let (id, path) = project.worktree_session(&app).await;
     let agent = ProviderId::new("other");
-    let clean = app.manager.review(&id, &agent, ModelId::new("m")).await;
+    let clean = app
+        .manager
+        .review(&id, &agent, model(Some(Effort::Low)))
+        .await;
     assert!(matches!(clean, Err(Error::NothingToReview)));
     std::fs::write(path.join("new.txt"), "one\ntwo\n").expect("writes");
 
     let (guest, review) = start_review(&app, &id).await;
     assert_eq!(guest.mode, PermissionMode::Plan);
+    assert_eq!(guest.effort, Some(Effort::Low));
     let told = guest.prompts.lock().expect("lock")[0].clone();
     assert!(told.contains("### new.txt\n    1 +one\n    2 +two\n"));
     assert_eq!(app.manager.active_sessions(), 1);

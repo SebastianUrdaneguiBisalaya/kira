@@ -32,7 +32,10 @@ export async function startReview(session: SessionRecord, { id, name, choice }: 
   }
   set(session.id, { state: "running", name });
   try {
-    const review = await sessions.review(session.id, choice);
+    const review = await sessions.review(session.id, id, {
+      model: choice.model,
+      effort: choice.effort,
+    });
     if (!review) {
       // The user stopped it.
       set(session.id, undefined);
