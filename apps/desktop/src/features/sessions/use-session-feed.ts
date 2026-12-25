@@ -6,6 +6,7 @@ import type { Feed, SessionId, SessionState } from "@kira/ipc";
 import { enqueueEvent, enqueueGuest } from "../chat/feed";
 import { useChat } from "../chat/store";
 import { loadLimits } from "../limits/store";
+import { refreshApproval, showApproval } from "../notifications/approval-notice";
 import { dismissSession, notice, sessionNotice } from "../notifications/toasts";
 import { text } from "../preferences/store";
 import { refreshStatus, useLive } from "./live";
@@ -20,15 +21,19 @@ async function notify(id: SessionId, state: SessionState, open: Open) {
     dismissSession(id);
     return;
   }
-  const { title, projectId, state: current } = await sessions.get(id);
+  const session = await sessions.get(id);
+  const { title, projectId } = session;
   // It went on while its title was read, so there is nothing to tell.
-  if (current !== state) {
+  if (session.state !== state) {
     return;
   }
   const isOpen = useLive.getState().session?.id === id;
   if (isOpen && document.hasFocus()) {
     dismissSession(id);
+  } else if (state === "waiting" && !isOpen) {
+    await showApproval(session, open);
   } else {
+    // With the session open, the user sees the request itself on coming back.
     const waiting = state === "waiting";
     notice({
       id: sessionNotice(id),
@@ -37,8 +42,6 @@ async function notify(id: SessionId, state: SessionState, open: Open) {
       title,
       description: text(waiting ? "notification.waiting" : "notification.finished"),
       action: { label: text("notifications.openSession"), onClick: () => open(id) },
-      // With the session open, the user sees the request itself on coming back.
-      stays: waiting && !isOpen,
     });
   }
   if (document.hasFocus() || !(await settings.get()).notifications) {
@@ -80,6 +83,8 @@ async function handle(message: Feed, open: Open) {
     // Already saved: the backend stores an event before publishing it.
     if (message.update.change.event.type === "limits") {
       await loadLimits();
+    } else if (message.update.change.event.type === "permissionCancelled") {
+      await refreshApproval(message.update.sessionId, open);
     }
   } else if (message.type === "update" && message.update.change.kind === "guest") {
     enqueueGuest(message.update.sessionId, message.update.change.update);

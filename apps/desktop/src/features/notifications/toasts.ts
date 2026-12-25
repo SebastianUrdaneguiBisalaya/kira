@@ -1,4 +1,6 @@
 /** What Kira tells the user inside the app: one toast per thing, with a button that leads to it. */
+import type { ReactNode } from "react";
+
 import type { ProjectId, SessionId } from "@kira/ipc";
 import { toast } from "@kira/ui/lib/toast";
 
@@ -58,8 +60,9 @@ export interface Notice {
   projectId: ProjectId;
   kind: "info" | "success" | "warning" | "error";
   title: string;
-  description?: string;
-  action: { label: string; onClick: () => void };
+  description?: ReactNode;
+  /** Without it, the description brings its own buttons. */
+  action?: { label: string; onClick: () => void };
   /** Stays until the user acts on it. */
   stays?: boolean;
 }
@@ -70,7 +73,7 @@ export function notice({ id, projectId, kind, title, description, action, stays 
     description,
     action,
     duration: Infinity,
-    classNames: { title: "line-clamp-2" },
+    classNames: { title: "line-clamp-2", content: "min-w-0 flex-1" },
   });
   shown.set(id, { projectId, left: stays ? Infinity : DURATION });
   timer ??= setInterval(tick, TICK);
@@ -78,9 +81,11 @@ export function notice({ id, projectId, kind, title, description, action, stays 
 
 export const sessionNotice = (id: SessionId) => `session:${id}`;
 
+export const isSessionShown = (id: SessionId) => shown.has(sessionNotice(id));
+
 /** Closes the toast of a session: it was opened, answered or deleted. */
 export function dismissSession(id: SessionId) {
-  if (shown.has(sessionNotice(id))) {
+  if (isSessionShown(id)) {
     toast.dismiss(sessionNotice(id));
   }
 }
