@@ -1,10 +1,9 @@
+import { ClaudeAI, OpenAIDark } from "@ridemountainpig/svgl-react";
 import { ActivityIcon, FolderIcon, GitBranchIcon } from "lucide-react";
-
-import { Progress } from "@kira/ui/components/progress";
 
 import { limits, session } from "./sample-data";
 
-/** Where the open session works on the left; the account's limits and running sessions on the right. */
+/** Where the open session works on the left; the weekly limit of each agent and the running sessions on the right. */
 export function StatusBar({ narrow }: { narrow: boolean }) {
   return (
     <footer
@@ -24,17 +23,18 @@ export function StatusBar({ narrow }: { narrow: boolean }) {
         </div>
       )}
       <div className={`flex items-center gap-4 ${narrow ? "w-full justify-between" : ""}`}>
-        {limits.map((limit) => (
-          <span key={limit.window} className="flex items-center gap-1.5 tabular-nums">
-            <span>{limit.window}</span>
-            <Progress
-              value={limit.percent}
-              className={narrow ? "w-12" : "w-20"}
-              aria-label={`${limit.window} limit`}
-            />
-            <span>{limit.percent}%</span>
+        <span className="flex items-center gap-4 tabular-nums">
+          <span className="flex items-center gap-1.5">
+            <ClaudeAI aria-hidden="true" />
+            <span className="sr-only">Claude weekly limit</span>
+            {limits.claude}%
           </span>
-        ))}
+          <span className="flex items-center gap-1.5">
+            <OpenAIDark aria-hidden="true" />
+            <span className="sr-only">Codex weekly limit</span>
+            {limits.codex}%
+          </span>
+        </span>
         <span className="flex items-center gap-1.5 text-success">
           <ActivityIcon />2 sessions running
         </span>
