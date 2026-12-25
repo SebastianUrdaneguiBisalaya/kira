@@ -7,7 +7,8 @@ use std::{
 
 use kira_core::{
     AgentSession, DriverFuture, Error, PermissionDecision, PermissionId, PermissionMode, Prompt,
-    ProviderId, Result, ResumeToken, SessionConfig, SessionHandle, SubagentId,
+    ProviderId, QuestionId, QuestionReply, Result, ResumeToken, SessionConfig, SessionHandle,
+    SubagentId,
 };
 use serde::{Deserialize, de::IgnoredAny};
 use serde_json::{Value, json};
@@ -236,6 +237,20 @@ impl SessionHandle for Handle {
                 .pending
                 .answer(request, decision)
                 .ok_or(Error::UnknownPermissionRequest)?;
+            self.connection.client.write(&answer).await
+        })
+    }
+
+    fn answer<'a>(
+        &'a self,
+        request: &'a QuestionId,
+        reply: &'a QuestionReply,
+    ) -> DriverFuture<'a, ()> {
+        Box::pin(async move {
+            let answer = self
+                .pending
+                .reply(request, reply)
+                .ok_or(Error::UnknownQuestionRequest)?;
             self.connection.client.write(&answer).await
         })
     }

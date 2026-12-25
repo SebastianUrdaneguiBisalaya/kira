@@ -3,7 +3,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    PermissionId, PermissionRequest, ResumeToken, SubagentId, ToolCallId, ToolKind, Usage,
+    PermissionId, PermissionRequest, QuestionId, QuestionRequest, ResumeToken, SubagentId,
+    ToolCallId, ToolKind, Usage,
 };
 
 /// Who wrote a message.
@@ -127,6 +128,17 @@ pub enum AgentEvent {
     PermissionCancelled {
         /// The request that was withdrawn.
         id: PermissionId,
+    },
+    /// The agent asks the user something. If the request is
+    /// [`blocking`](QuestionRequest::blocking) it is paused until the user replies.
+    QuestionsAsked {
+        /// What it asks.
+        request: QuestionRequest,
+    },
+    /// Questions that no longer need an answer.
+    QuestionsCancelled {
+        /// The request that was withdrawn.
+        id: QuestionId,
     },
     /// A subagent started.
     SubagentStarted {

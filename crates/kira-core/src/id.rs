@@ -61,3 +61,7 @@ id!(
     /// A pending request for the user's approval.
     PermissionId
 );
+id!(
+    /// Pending questions for the user.
+    QuestionId
+);

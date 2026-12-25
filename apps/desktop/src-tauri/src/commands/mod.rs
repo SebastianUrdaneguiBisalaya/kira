@@ -97,6 +97,8 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         sessions::queued_messages,
         sessions::pending_permissions,
         sessions::respond_permission,
+        sessions::pending_questions,
+        sessions::answer_questions,
         sessions::running_subagents,
         sessions::stop_subagent,
         sessions::suggested_workspace,

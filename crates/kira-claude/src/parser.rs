@@ -9,8 +9,8 @@ use std::{
 };
 
 use kira_core::{
-    AgentEvent, Message, PermissionId, PermissionRequest, ResumeToken, Role, Subagent, SubagentId,
-    ToolCallId, Usage, UsageLimit,
+    AgentEvent, Message, PermissionId, PermissionRequest, Question, QuestionId, QuestionOption,
+    QuestionRequest, ResumeToken, Role, Subagent, SubagentId, ToolCallId, Usage, UsageLimit,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -21,7 +21,55 @@ const OUTPUT_CHARS: usize = 8_000;
 
 /// Input of each tool waiting for approval, by request id. Approving means
 /// sending it back, so it is shared with whoever answers.
-pub(crate) type PendingInputs = Arc<Mutex<HashMap<String, Value>>>;
+pub(crate) type PendingInputs = Arc<Mutex<HashMap<String, Pending>>>;
+
+/// A request waiting for the user, with the tool's input as the CLI sent it.
+#[derive(Debug)]
+pub(crate) enum Pending {
+    Permission(Value),
+    Questions(Value),
+}
+
+/// The tool the agent asks the user with.
+const ASK_TOOL: &str = "AskUserQuestion";
+
+/// Input of [`ASK_TOOL`].
+#[derive(Deserialize)]
+struct AskInput {
+    questions: Vec<AskedQuestion>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AskedQuestion {
+    question: String,
+    header: Option<String>,
+    #[serde(default)]
+    options: Vec<AskedOption>,
+    #[serde(default)]
+    multi_select: bool,
+}
+
+#[derive(Deserialize)]
+struct AskedOption {
+    label: String,
+    description: Option<String>,
+}
+
+impl From<AskedQuestion> for Question {
+    fn from(asked: AskedQuestion) -> Self {
+        let options = asked.options.into_iter().map(|option| QuestionOption {
+            label: option.label,
+            description: option.description,
+        });
+        Self {
+            header: asked.header,
+            text: asked.question,
+            options: options.collect(),
+            multiple: asked.multi_select,
+        }
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -360,10 +408,15 @@ impl Parser {
                     },
             } => vec![self.permission(request_id, tool_name, input, agent_id)],
             Line::ControlCancelRequest { request_id } => {
-                let withdrawn = lock(&self.pending).remove(&request_id).is_some();
+                let withdrawn = lock(&self.pending).remove(&request_id);
                 withdrawn
-                    .then(|| AgentEvent::PermissionCancelled {
-                        id: PermissionId::new(request_id),
+                    .map(|pending| match pending {
+                        Pending::Permission(_) => AgentEvent::PermissionCancelled {
+                            id: PermissionId::new(request_id),
+                        },
+                        Pending::Questions(_) => AgentEvent::QuestionsCancelled {
+                            id: QuestionId::new(request_id),
+                        },
                     })
                     .into_iter()
                     .collect()
@@ -379,6 +432,20 @@ impl Parser {
         input: Value,
         agent_id: Option<String>,
     ) -> AgentEvent {
+        // Questions Kira cannot read are shown as any other tool.
+        if tool == ASK_TOOL
+            && let Ok(AskInput { questions }) = AskInput::deserialize(&input)
+            && !questions.is_empty()
+        {
+            let request = QuestionRequest {
+                id: QuestionId::new(request_id.clone()),
+                subagent: agent_id.map(SubagentId::new),
+                blocking: true,
+                questions: questions.into_iter().map(Question::from).collect(),
+            };
+            lock(&self.pending).insert(request_id, Pending::Questions(input));
+            return AgentEvent::QuestionsAsked { request };
+        }
         let request = PermissionRequest {
             id: PermissionId::new(request_id.clone()),
             subagent: agent_id.map(SubagentId::new),
@@ -386,7 +453,7 @@ impl Parser {
             summary: summarize(&input),
             detail: format!("{input:#}"),
         };
-        lock(&self.pending).insert(request_id, input);
+        lock(&self.pending).insert(request_id, Pending::Permission(input));
         AgentEvent::PermissionRequested { request }
     }
 
@@ -478,7 +545,7 @@ impl Parser {
 }
 
 /// The map stays consistent even if a holder panicked.
-pub(crate) fn lock(pending: &PendingInputs) -> std::sync::MutexGuard<'_, HashMap<String, Value>> {
+pub(crate) fn lock(pending: &PendingInputs) -> std::sync::MutexGuard<'_, HashMap<String, Pending>> {
     pending
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -742,6 +809,53 @@ mod tests {
             }]
         );
         assert!(parser.parse(cancel.as_bytes()).is_empty());
+    }
+
+    #[test]
+    fn asks_the_users_questions_apart_from_permissions() {
+        let mut parser = Parser::new(0.0);
+        // Seen with the real CLI.
+        let ask = r#"{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"AskUserQuestion","input":{"questions":[{"question":"Color?","header":"Color","options":[{"label":"Red","description":"Warm"}],"multiSelect":false},{"question":"Fruits?","options":[],"multiSelect":true}]},"requires_user_interaction":true}}"#;
+
+        let events = parser.parse(ask.as_bytes());
+        let [AgentEvent::QuestionsAsked { request }] = events.as_slice() else {
+            panic!("expected questions, got {events:?}");
+        };
+        assert!(request.blocking);
+        assert_eq!(
+            request.questions,
+            [
+                Question {
+                    header: Some("Color".into()),
+                    text: "Color?".into(),
+                    options: vec![QuestionOption {
+                        label: "Red".into(),
+                        description: Some("Warm".into()),
+                    }],
+                    multiple: false,
+                },
+                Question {
+                    header: None,
+                    text: "Fruits?".into(),
+                    options: Vec::new(),
+                    multiple: true,
+                },
+            ]
+        );
+
+        let cancel = r#"{"type":"control_cancel_request","request_id":"r1"}"#;
+        assert_eq!(
+            parser.parse(cancel.as_bytes()),
+            [AgentEvent::QuestionsCancelled {
+                id: QuestionId::new("r1")
+            }]
+        );
+
+        let unknown = r#"{"type":"control_request","request_id":"r2","request":{"subtype":"can_use_tool","tool_name":"AskUserQuestion","input":{"other":1}}}"#;
+        assert!(matches!(
+            parser.parse(unknown.as_bytes()).as_slice(),
+            [AgentEvent::PermissionRequested { .. }]
+        ));
     }
 
     #[test]

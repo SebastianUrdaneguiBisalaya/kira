@@ -22,6 +22,7 @@ mod page;
 mod permission;
 mod process;
 mod prompt;
+mod question;
 mod session;
 mod tool;
 mod usage;
@@ -32,13 +33,16 @@ pub use dictation::{DictationLanguage, DictationModel};
 pub use driver::{AgentDriver, AgentSession, DriverFuture, EVENT_BUFFER, SessionHandle};
 pub use error::{Error, Result};
 pub use event::{AgentEvent, Message, Role, Subagent, UsageLimit};
-pub use id::{ModelId, PermissionId, ProviderId, ResumeToken, SessionId, SubagentId, ToolCallId};
+pub use id::{
+    ModelId, PermissionId, ProviderId, QuestionId, ResumeToken, SessionId, SubagentId, ToolCallId,
+};
 pub use locate::find_program;
 pub use model::{Capabilities, Model};
 pub use page::{MAX_PAGE, Page, page_size};
 pub use permission::{PermissionDecision, PermissionRequest};
 pub use process::{EXIT_GRACE, ProcessTree, agent_command, tail};
 pub use prompt::{Image, ImageType, MAX_IMAGE_BYTES, MAX_IMAGES, Prompt};
+pub use question::{Question, QuestionOption, QuestionReply, QuestionRequest};
 pub use session::{Effort, PermissionMode, SessionConfig, SessionState};
 pub use tool::{ExtensionUse, ToolKind};
 pub use usage::Usage;

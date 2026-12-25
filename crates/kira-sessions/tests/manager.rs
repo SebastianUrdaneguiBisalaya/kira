@@ -8,8 +8,9 @@ use std::{
 use kira_core::{
     AgentDriver, AgentEvent, AgentSession, Capabilities, DriverFuture, Effort, Error as AgentError,
     Image, Message, Model, ModelId, PermissionDecision, PermissionId, PermissionMode,
-    PermissionRequest, Prompt, ProviderId, ResumeToken, Role, SessionConfig, SessionHandle,
-    SessionId, SessionState, Subagent, SubagentId, Usage,
+    PermissionRequest, Prompt, ProviderId, Question, QuestionId, QuestionReply, QuestionRequest,
+    ResumeToken, Role, SessionConfig, SessionHandle, SessionId, SessionState, Subagent, SubagentId,
+    Usage,
 };
 use kira_git::{Removal, Repository};
 use kira_sessions::{
@@ -20,6 +21,7 @@ use tokio::sync::{broadcast, mpsc};
 
 type Events = Arc<Mutex<Option<mpsc::Sender<AgentEvent>>>>;
 type Answers = Arc<Mutex<Vec<(PermissionId, PermissionDecision)>>>;
+type Replies = Arc<Mutex<Vec<(QuestionId, QuestionReply)>>>;
 type Stopped = Arc<Mutex<Vec<SubagentId>>>;
 
 /// One agent the driver started.
@@ -30,6 +32,7 @@ struct Agent {
     resumed_with: Option<ResumeToken>,
     /// Permission answers it received.
     answers: Answers,
+    replies: Replies,
     /// Subagents it was asked to stop.
     stopped: Stopped,
     mode: PermissionMode,
@@ -74,12 +77,14 @@ impl TestDriver {
         let (sender, events) = mpsc::channel(16);
         let shared: Events = Arc::new(Mutex::new(Some(sender)));
         let answers = Answers::default();
+        let replies = Replies::default();
         let stopped = Stopped::default();
         let prompts = Arc::default();
         self.agents.lock().expect("lock").push(Agent {
             events: Arc::clone(&shared),
             resumed_with,
             answers: Arc::clone(&answers),
+            replies: Arc::clone(&replies),
             stopped: Arc::clone(&stopped),
             mode: config.permission_mode,
             effort: config.effort,
@@ -89,6 +94,7 @@ impl TestDriver {
             handle: Box::new(TestHandle {
                 events: shared,
                 answers,
+                replies,
                 stopped,
                 prompts,
             }),
@@ -134,6 +140,7 @@ impl AgentDriver for TestDriver {
 struct TestHandle {
     events: Events,
     answers: Answers,
+    replies: Replies,
     stopped: Stopped,
     prompts: Arc<Mutex<Vec<String>>>,
 }
@@ -157,6 +164,18 @@ impl SessionHandle for TestHandle {
         Box::pin(async move {
             let answer = (request.clone(), decision);
             self.answers.lock().expect("lock").push(answer);
+            Ok(())
+        })
+    }
+
+    fn answer<'a>(
+        &'a self,
+        request: &'a QuestionId,
+        reply: &'a QuestionReply,
+    ) -> DriverFuture<'a, ()> {
+        Box::pin(async move {
+            let reply = (request.clone(), reply.clone());
+            self.replies.lock().expect("lock").push(reply);
             Ok(())
         })
     }
@@ -731,6 +750,142 @@ async fn denies_a_request_nobody_answers() {
         *app.driver.agent(0).answers.lock().expect("lock"),
         [(r1, PermissionDecision::Deny)]
     );
+}
+
+/// Starts a turn in which the agent asks a question.
+async fn asked_session(app: &mut App, blocking: bool) -> (SessionId, QuestionId) {
+    let id = app.session().await;
+    app.manager.send(&id, "go".into()).await.expect("sends");
+    let request = QuestionRequest {
+        id: QuestionId::new("q1"),
+        subagent: None,
+        blocking,
+        questions: vec![Question {
+            header: None,
+            text: "Color?".into(),
+            options: Vec::new(),
+            multiple: false,
+        }],
+    };
+    let asked = AgentEvent::QuestionsAsked {
+        request: request.clone(),
+    };
+    app.driver.agent(0).emit(asked.clone()).await;
+    app.wait_for(&id, event(asked)).await;
+    assert_eq!(app.state(&id).await, SessionState::Waiting);
+    assert_eq!(app.manager.pending_questions(&id), [request]);
+    (id, QuestionId::new("q1"))
+}
+
+fn red() -> QuestionReply {
+    QuestionReply::Answered {
+        answers: vec![vec!["Red".into()]],
+    }
+}
+
+#[tokio::test]
+async fn answers_a_paused_agent_once_and_keeps_the_answers() {
+    let mut app = App::new().await;
+    let (id, q1) = asked_session(&mut app, true).await;
+
+    let invalid = QuestionReply::Answered {
+        answers: Vec::new(),
+    };
+    assert!(app.manager.answer(&id, &q1, invalid).await.is_err());
+    assert_eq!(app.manager.pending_questions(&id).len(), 1);
+
+    let answered = app.manager.answer(&id, &q1, red()).await.expect("answers");
+    assert_eq!(answered.expect("a message").text, "Color?\nRed");
+    assert_eq!(app.state(&id).await, SessionState::Working);
+    assert!(app.manager.answer(&id, &q1, red()).await.is_err());
+
+    let agent = app.driver.agent(0);
+    assert_eq!(*agent.replies.lock().expect("lock"), [(q1, red())]);
+    assert_eq!(*agent.prompts.lock().expect("lock"), ["go"]);
+    assert!(app.history(&id).await.contains(&"Color?\nRed".to_owned()));
+}
+
+#[tokio::test]
+async fn questions_without_a_pause_can_be_answered_after_the_turn() {
+    let mut app = App::new().await;
+    let (id, q1) = asked_session(&mut app, false).await;
+    app.driver.agent(0).emit(AgentEvent::TurnCompleted).await;
+    app.wait_for(&id, event(AgentEvent::TurnCompleted)).await;
+    assert_eq!(app.state(&id).await, SessionState::Done);
+    assert_eq!(app.manager.pending_questions(&id).len(), 1);
+
+    app.manager.answer(&id, &q1, red()).await.expect("answers");
+
+    assert_eq!(app.state(&id).await, SessionState::Working);
+    assert!(app.manager.pending_questions(&id).is_empty());
+    let agent = app.driver.agent(0);
+    assert_eq!(*agent.prompts.lock().expect("lock"), ["go", "Color?\nRed"]);
+    assert!(agent.replies.lock().expect("lock").is_empty());
+}
+
+#[tokio::test]
+async fn a_question_without_a_pause_does_not_keep_the_session_waiting() {
+    let mut app = App::new().await;
+    let (id, _) = asked_session(&mut app, false).await;
+    let asked = AgentEvent::PermissionRequested {
+        request: request("r1"),
+    };
+    app.driver.agent(0).emit(asked.clone()).await;
+    app.wait_for(&id, event(asked)).await;
+
+    let r1 = PermissionId::new("r1");
+    let allowed = app.manager.respond(&id, &r1, PermissionDecision::Allow);
+    allowed.await.expect("answers");
+
+    assert_eq!(app.state(&id).await, SessionState::Working);
+    assert_eq!(app.manager.pending_questions(&id).len(), 1);
+}
+
+#[tokio::test]
+async fn declining_leaves_nothing_in_the_conversation() {
+    for blocking in [true, false] {
+        let mut app = App::new().await;
+        let (id, q1) = asked_session(&mut app, blocking).await;
+
+        let declined = QuestionReply::Declined;
+        let answered = app.manager.answer(&id, &q1, declined).await;
+
+        assert_eq!(answered.expect("declines"), None);
+        assert_eq!(app.state(&id).await, SessionState::Working);
+        assert_eq!(app.history(&id).await, ["go"]);
+        let agent = app.driver.agent(0);
+        assert_eq!(
+            agent.replies.lock().expect("lock").len(),
+            usize::from(blocking)
+        );
+    }
+}
+
+#[tokio::test]
+async fn declines_questions_nobody_answers() {
+    let mut app = App::with_approval_timeout(Duration::from_millis(50)).await;
+    let (id, q1) = asked_session(&mut app, true).await;
+
+    let cancelled = AgentEvent::QuestionsCancelled { id: q1.clone() };
+    app.wait_for(&id, event(cancelled)).await;
+
+    assert_eq!(app.state(&id).await, SessionState::Working);
+    let agent = app.driver.agent(0);
+    assert_eq!(
+        *agent.replies.lock().expect("lock"),
+        [(q1, QuestionReply::Declined)]
+    );
+}
+
+#[tokio::test]
+async fn a_paused_agents_questions_end_with_its_turn() {
+    let mut app = App::new().await;
+    let (id, _) = asked_session(&mut app, true).await;
+
+    app.driver.agent(0).emit(AgentEvent::TurnCompleted).await;
+    app.wait_for(&id, event(AgentEvent::TurnCompleted)).await;
+
+    assert!(app.manager.pending_questions(&id).is_empty());
 }
 
 #[tokio::test]

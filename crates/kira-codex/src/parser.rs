@@ -10,15 +10,15 @@ use std::{
 };
 
 use kira_core::{
-    AgentEvent, Message, PermissionMode, ResumeToken, Role, Subagent, SubagentId, ToolCallId,
-    Usage, UsageLimit,
+    AgentEvent, Message, PermissionMode, Question, QuestionId, QuestionOption, QuestionRequest,
+    ResumeToken, Role, Subagent, SubagentId, ToolCallId, Usage, UsageLimit,
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::Value;
 
 use crate::{
     approval::{Approvals, Pending, Verdict},
-    item::{self, FileChange, Folder, Input, Item},
+    item::{self, AskedQuestion, FileChange, Folder, Input, Item},
 };
 
 /// What every message Kira sends is named, before its id.
@@ -185,6 +185,41 @@ struct Resolved {
     request_id: Value,
 }
 
+/// A message of the agent, unless it is empty.
+fn said(text: String) -> Vec<AgentEvent> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    let role = Role::Assistant;
+    vec![AgentEvent::Message {
+        message: Message { role, text },
+    }]
+}
+
+/// Questions that came in the message `id`.
+fn questions(id: String, asked: Vec<AskedQuestion>) -> QuestionRequest {
+    let questions = asked.into_iter().map(|question| {
+        let options = question.options.unwrap_or_default().into_iter();
+        Question {
+            header: None,
+            text: question.title,
+            options: options
+                .map(|label| QuestionOption {
+                    label,
+                    description: None,
+                })
+                .collect(),
+            multiple: false,
+        }
+    });
+    QuestionRequest {
+        id: QuestionId::new(id),
+        subagent: None,
+        blocking: false,
+        questions: questions.collect(),
+    }
+}
+
 struct Agent {
     name: String,
     running: bool,
@@ -259,6 +294,7 @@ impl Parser {
             let files = |item: &str| changes.get(item).map(Vec::as_slice);
             return vec![match approvals.decide(method, id, params, thread, files) {
                 Verdict::Ask(request) => Output::Event(AgentEvent::PermissionRequested { request }),
+                Verdict::Question(request) => Output::Event(AgentEvent::QuestionsAsked { request }),
                 Verdict::Answer(reply) => Output::Reply(reply),
             }];
         }
@@ -292,8 +328,7 @@ impl Parser {
             "account/rateLimits/updated" => self.limits(params(line)?)?,
             "serverRequest/resolved" => {
                 let Resolved { request_id } = params(line)?;
-                let id = self.approvals.pending.withdraw(&request_id)?;
-                vec![AgentEvent::PermissionCancelled { id }]
+                vec![self.approvals.pending.withdraw(&request_id)?]
             }
             _ => return None,
         })
@@ -372,14 +407,18 @@ impl Parser {
             return Vec::new();
         }
         match item {
-            Item::AgentMessage { text } | Item::Plan { text } if !text.is_empty() => {
-                vec![AgentEvent::Message {
-                    message: Message {
-                        role: Role::Assistant,
-                        text,
-                    },
-                }]
+            Item::AgentMessage {
+                id,
+                text,
+                questions: Some(asked),
+            } if !asked.is_empty() => {
+                let request = questions(id, asked);
+                // The text repeats the questions, and keeps them in the history.
+                let mut events = said(text);
+                events.push(AgentEvent::QuestionsAsked { request });
+                events
             }
+            Item::AgentMessage { text, .. } | Item::Plan { text } => said(text),
             Item::Reasoning { summary, content } => {
                 let parts = if summary.is_empty() { content } else { summary };
                 let text = parts.join("\n\n");
@@ -658,6 +697,29 @@ mod tests {
             item(&mut parser, "completed", "main", message.clone()).as_slice(),
             [AgentEvent::Message { message }] if message.text == "Hello"
         ));
+        assert_eq!(item(&mut parser, "completed", "child", message), []);
+    }
+
+    #[test]
+    fn a_message_can_ask_questions_without_waiting() {
+        let mut parser = parser();
+        // Seen with the real CLI.
+        let message = json!({
+            "type": "agentMessage", "id": "call_1", "text": "Color?\n- Red\n- Blue",
+            "delivery": "async", "questions": [{ "title": "Color?", "options": ["Red", "Blue"] }],
+        });
+        let events = item(&mut parser, "completed", "main", message.clone());
+        let [
+            AgentEvent::Message { .. },
+            AgentEvent::QuestionsAsked { request },
+        ] = events.as_slice()
+        else {
+            panic!("expected a message and its questions, got {events:?}");
+        };
+        assert_eq!(request.id, QuestionId::new("call_1"));
+        assert!(!request.blocking);
+        assert_eq!(request.questions[0].text, "Color?");
+        assert_eq!(request.questions[0].options[1].label, "Blue");
         assert_eq!(item(&mut parser, "completed", "child", message), []);
     }
 

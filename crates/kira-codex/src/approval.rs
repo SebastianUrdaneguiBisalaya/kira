@@ -9,7 +9,10 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use kira_core::{PermissionDecision, PermissionId, PermissionMode, PermissionRequest, SubagentId};
+use kira_core::{
+    AgentEvent, PermissionDecision, PermissionId, PermissionMode, PermissionRequest, Question,
+    QuestionId, QuestionOption, QuestionReply, QuestionRequest, SubagentId,
+};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -27,6 +30,8 @@ enum Shape {
     Grant(Value),
     /// A tool of an MCP server.
     Mcp,
+    /// Questions for the user; the CLI's id of each one, in order.
+    Questions(Vec<String>),
 }
 
 /// A request waiting for the user.
@@ -45,8 +50,24 @@ impl Waiting {
             Shape::Grant(_) => json!({ "permissions": {}, "scope": "turn" }),
             Shape::Mcp if allow => json!({ "action": "accept", "content": {}, "_meta": null }),
             Shape::Mcp => json!({ "action": "decline", "content": null, "_meta": null }),
+            // Not something to allow: without answers.
+            Shape::Questions(_) => json!({ "answers": {} }),
         };
         json!({ "id": self.rpc_id, "result": result })
+    }
+
+    fn reply(&self, questions: &[String], reply: &QuestionReply) -> Value {
+        let answers = match reply {
+            QuestionReply::Answered { answers } => answers.as_slice(),
+            QuestionReply::Declined => &[],
+        };
+        let by_question: Map<_, _> = questions
+            .iter()
+            .zip(answers)
+            .filter(|(_, answer)| !answer.is_empty())
+            .map(|(id, answer)| (id.clone(), json!({ "answers": answer })))
+            .collect();
+        json!({ "id": self.rpc_id, "result": { "answers": by_question } })
     }
 }
 
@@ -66,15 +87,31 @@ impl Pending {
         Some(waiting.answer(decision != PermissionDecision::Deny))
     }
 
-    /// Forgets a request the CLI no longer needs answered.
-    pub(crate) fn withdraw(&self, rpc_id: &Value) -> Option<PermissionId> {
+    /// Like [`answer`](Self::answer), for questions.
+    pub(crate) fn reply(&self, id: &QuestionId, reply: &QuestionReply) -> Option<Value> {
+        let waiting = self.lock().remove(id.as_str())?;
+        let Shape::Questions(questions) = &waiting.shape else {
+            return None;
+        };
+        Some(waiting.reply(questions, reply))
+    }
+
+    /// Forgets a request the CLI no longer needs answered. Returns the event that says so.
+    pub(crate) fn withdraw(&self, rpc_id: &Value) -> Option<AgentEvent> {
         let mut pending = self.lock();
         let id = pending
             .iter()
             .find(|(_, waiting)| &waiting.rpc_id == rpc_id)
             .map(|(id, _)| id.clone())?;
-        pending.remove(&id);
-        Some(PermissionId::new(id))
+        let waiting = pending.remove(&id)?;
+        Some(match waiting.shape {
+            Shape::Questions(_) => AgentEvent::QuestionsCancelled {
+                id: QuestionId::new(id),
+            },
+            _ => AgentEvent::PermissionCancelled {
+                id: PermissionId::new(id),
+            },
+        })
     }
 }
 
@@ -83,8 +120,32 @@ impl Pending {
 pub(crate) enum Verdict {
     /// The user decides.
     Ask(PermissionRequest),
+    /// The user is asked something.
+    Question(QuestionRequest),
     /// Already decided; the message that says so.
     Answer(Value),
+}
+
+#[derive(Deserialize)]
+struct UserInput {
+    questions: Vec<UserInputQuestion>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UserInputQuestion {
+    id: String,
+    header: Option<String>,
+    question: String,
+    #[serde(default)]
+    is_secret: bool,
+    options: Option<Vec<UserInputOption>>,
+}
+
+#[derive(Deserialize)]
+struct UserInputOption {
+    label: String,
+    description: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -203,9 +264,7 @@ impl Approvals {
                     format!("{input:#}"),
                 )
             }
-            "item/tool/requestUserInput" => {
-                return Verdict::Answer(json!({ "id": rpc_id, "result": { "answers": {} } }));
-            }
+            "item/tool/requestUserInput" => return self.question(rpc_id, params, main_thread),
             _ => return unsupported(&rpc_id),
         };
 
@@ -214,16 +273,56 @@ impl Approvals {
         if automatic || self.mode == PermissionMode::Plan {
             return Verdict::Answer(waiting.answer(automatic));
         }
-        // The CLI numbers requests from zero each time it starts, so the number is not enough.
-        let origin = params.item_id.or(params.turn_id).unwrap_or_default();
-        let id = format!("{origin}:{}", waiting.rpc_id);
-        self.pending.lock().insert(id.clone(), waiting);
+        let id = self.wait(params.item_id.or(params.turn_id), waiting);
         Verdict::Ask(PermissionRequest {
             id: PermissionId::new(id),
             subagent: (params.thread_id != main_thread).then(|| SubagentId::new(params.thread_id)),
             tool,
             summary,
             detail,
+        })
+    }
+
+    /// Keeps a request until the user answers. Returns its id.
+    fn wait(&self, origin: Option<String>, waiting: Waiting) -> String {
+        // The CLI numbers requests from zero each time it starts, so the number is not enough.
+        let id = format!("{}:{}", origin.unwrap_or_default(), waiting.rpc_id);
+        self.pending.lock().insert(id.clone(), waiting);
+        id
+    }
+
+    fn question(&self, rpc_id: Value, params: Params, main_thread: &str) -> Verdict {
+        let asked = serde_json::from_value::<UserInput>(Value::Object(params.rest));
+        let asked = asked.map(|input| input.questions).unwrap_or_default();
+        // Answers are kept in the history, where a secret must never be.
+        if asked.is_empty() || asked.iter().any(|question| question.is_secret) {
+            return Verdict::Answer(json!({ "id": rpc_id, "result": { "answers": {} } }));
+        }
+        let (ids, questions) = asked
+            .into_iter()
+            .map(|asked| {
+                let options = asked.options.unwrap_or_default().into_iter();
+                let question = Question {
+                    header: asked.header,
+                    text: asked.question,
+                    options: options
+                        .map(|option| QuestionOption {
+                            label: option.label,
+                            description: option.description,
+                        })
+                        .collect(),
+                    multiple: false,
+                };
+                (asked.id, question)
+            })
+            .unzip();
+        let shape = Shape::Questions(ids);
+        let id = self.wait(params.item_id.or(params.turn_id), Waiting { rpc_id, shape });
+        Verdict::Question(QuestionRequest {
+            id: QuestionId::new(id),
+            subagent: (params.thread_id != main_thread).then(|| SubagentId::new(params.thread_id)),
+            blocking: true,
+            questions,
         })
     }
 
@@ -332,7 +431,7 @@ mod tests {
             let files = [change(path, moved)];
             let params = json!({ "threadId": "main", "itemId": "e", "grantRoot": null });
             match approvals.decide(EDIT, 0.into(), params, "main", |_| Some(&files)) {
-                Verdict::Ask(_) => false,
+                Verdict::Ask(_) | Verdict::Question(_) => false,
                 Verdict::Answer(answer) => {
                     assert_eq!(answer["result"]["decision"], "accept");
                     true
@@ -356,7 +455,7 @@ mod tests {
     fn ask(approvals: &Approvals, method: &str, params: Value) -> PermissionRequest {
         match approvals.decide(method, 0.into(), params, "main", |_| None) {
             Verdict::Ask(request) => request,
-            Verdict::Answer(answer) => panic!("answered by itself: {answer}"),
+            other => panic!("not asked: {other:?}"),
         }
     }
 
@@ -504,6 +603,67 @@ mod tests {
         let verdict = approvals.decide(MCP, 1.into(), form, "main", |_| None);
         assert!(
             matches!(verdict, Verdict::Answer(answer) if answer["result"]["action"] == "decline")
+        );
+    }
+
+    #[test]
+    fn questions_are_asked_even_when_planning_but_never_for_secrets() {
+        const ASK: &str = "item/tool/requestUserInput";
+        let folder = Temp::new("questions");
+        let approvals = folder.approvals(PermissionMode::Plan);
+        let params = |secret: bool| {
+            json!({
+                "threadId": "main", "turnId": "t", "itemId": "i", "isBlocking": true,
+                "questions": [
+                    {
+                        "id": "color", "header": "Color", "question": "Which color?",
+                        "isOther": true, "isSecret": false,
+                        "options": [{ "label": "Red", "description": "Warm" }],
+                    },
+                    {
+                        "id": "name", "header": "Name", "question": "Which name?",
+                        "isOther": false, "isSecret": secret, "options": null,
+                    },
+                ],
+            })
+        };
+        let asked = || match approvals.decide(ASK, 7.into(), params(false), "main", |_| None) {
+            Verdict::Question(request) => request,
+            other => panic!("not asked: {other:?}"),
+        };
+
+        let request = asked();
+        assert!(request.blocking);
+        assert_eq!(request.subagent, None);
+        assert_eq!(request.questions[0].text, "Which color?");
+        assert_eq!(request.questions[0].options[0].label, "Red");
+        assert!(request.questions[1].options.is_empty());
+        let answers = vec![vec!["Red".to_owned()], Vec::new()];
+        let reply = QuestionReply::Answered { answers };
+        assert_eq!(
+            approvals.pending.reply(&request.id, &reply),
+            Some(json!({ "id": 7, "result": { "answers": { "color": { "answers": ["Red"] } } } }))
+        );
+        assert_eq!(approvals.pending.reply(&request.id, &reply), None);
+
+        let request = asked();
+        assert_eq!(
+            approvals
+                .pending
+                .reply(&request.id, &QuestionReply::Declined),
+            Some(json!({ "id": 7, "result": { "answers": {} } }))
+        );
+
+        let id = asked().id;
+        assert_eq!(
+            approvals.pending.withdraw(&7.into()),
+            Some(AgentEvent::QuestionsCancelled { id })
+        );
+
+        let secret = approvals.decide(ASK, 8.into(), params(true), "main", |_| None);
+        assert_eq!(
+            secret,
+            Verdict::Answer(json!({ "id": 8, "result": { "answers": {} } }))
         );
     }
 

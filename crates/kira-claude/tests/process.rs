@@ -7,7 +7,7 @@ use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, time::Duration};
 use kira_claude::ClaudeDriver;
 use kira_core::{
     AgentDriver, AgentEvent, Error, Image, ModelId, PermissionDecision, PermissionMode, Prompt,
-    SessionConfig,
+    QuestionReply, SessionConfig,
 };
 
 /// Starts a long-lived grandchild, like a dev server run by the agent.
@@ -329,4 +329,59 @@ async fn dropping_ends_a_process_that_left_the_group() {
     assert_alive_in_own_group(cli.grandchild()).await;
     drop(session.handle);
     assert_dies(cli.grandchild()).await;
+}
+
+const QUESTIONS: &str = r#"
+read -r message
+echo '{"type":"control_request","request_id":"q1","request":{"subtype":"can_use_tool","tool_name":"AskUserQuestion","input":{"questions":[{"question":"Color?","options":[{"label":"Red"}]},{"question":"Size?","options":[]},{"question":"Fruits?","options":[],"multiSelect":true}]}}}'
+read -r answer
+printf '%s' "$answer" > answer.json
+echo '{"type":"result","subtype":"success"}'
+read -r end
+"#;
+
+async fn reply_with(name: &str, reply: QuestionReply) -> serde_json::Value {
+    let cli = FakeCli::new(name, 0, QUESTIONS);
+    let mut session = cli.driver().start(cli.config()).await.expect("starts");
+    session.handle.send(&"go".into()).await.expect("sends");
+    let Some(AgentEvent::QuestionsAsked { request }) = session.events.recv().await else {
+        panic!("expected questions");
+    };
+
+    let answered = session.handle.answer(&request.id, &reply).await;
+    answered.expect("answers");
+    assert_eq!(session.events.recv().await, Some(AgentEvent::TurnCompleted));
+    assert!(matches!(
+        session.handle.answer(&request.id, &reply).await,
+        Err(Error::UnknownQuestionRequest)
+    ));
+    let answer = fs::read_to_string(cli.dir.join("answer.json")).expect("answer");
+    session.handle.stop().await.expect("stops");
+    let answer: serde_json::Value = serde_json::from_str(&answer).expect("json");
+    assert_eq!(answer["response"]["request_id"], "q1");
+    answer["response"]["response"].clone()
+}
+
+#[tokio::test]
+async fn answers_reach_the_agent_by_question() {
+    let answers = vec![
+        vec!["Red".to_owned()],
+        Vec::new(),
+        vec!["Fig".to_owned(), "Pear".to_owned()],
+    ];
+    let sent = reply_with("questions", QuestionReply::Answered { answers }).await;
+
+    assert_eq!(sent["behavior"], "allow");
+    assert_eq!(
+        sent["updatedInput"]["answers"],
+        serde_json::json!({ "Color?": "Red", "Fruits?": "Fig, Pear" })
+    );
+    assert_eq!(sent["updatedInput"]["questions"][0]["question"], "Color?");
+}
+
+#[tokio::test]
+async fn declining_to_answer_lets_the_agent_go_on() {
+    let sent = reply_with("declined", QuestionReply::Declined).await;
+
+    assert_eq!(sent["behavior"], "deny");
 }
