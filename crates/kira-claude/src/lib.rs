@@ -12,11 +12,11 @@ mod process;
 mod tools;
 
 use std::{
-    io,
+    env, io,
     path::{Path, PathBuf},
     process::Stdio,
     sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use kira_core::{
@@ -24,16 +24,19 @@ use kira_core::{
     PermissionMode, ProviderId, Result, ResumeToken, SessionConfig, SlashCommand, find_program,
     hide_console,
 };
-use tokio::{process::Command, time::timeout};
+use tokio::{process::Command, sync::Mutex, time::timeout};
 
 use crate::parser::Parser;
 
 const PROGRAM: &str = "claude";
 const PROVIDER: &str = "claude";
 const CHECK_TIMEOUT: Duration = Duration::from_secs(15);
+/// How long the names of the models are kept. Asking starts a process.
+const MODELS_KEPT: Duration = Duration::from_secs(10 * 60);
 
-/// Model aliases of the CLI and their display names. Aliases always resolve to
-/// the latest version, so this list does not go stale with each release.
+/// Model aliases of the CLI and the names shown when it does not give its own.
+/// Aliases always resolve to the latest version, so this list does not go
+/// stale with each release; the CLI says which version that is.
 const MODELS: [(&str, &str); 4] = [
     ("opus", "Opus"),
     ("sonnet", "Sonnet"),
@@ -56,6 +59,8 @@ pub struct ClaudeDriver {
     program: Option<PathBuf>,
     /// Remembers a successful check, to avoid spawning a process per session.
     signed_in: AtomicBool,
+    /// The last models named by the CLI, and when.
+    models: Mutex<Option<(Instant, Vec<Model>)>>,
 }
 
 impl ClaudeDriver {
@@ -185,15 +190,27 @@ impl AgentDriver for ClaudeDriver {
 
     fn models(&self) -> DriverFuture<'_, Vec<Model>> {
         Box::pin(async {
-            self.program()?;
-            Ok(MODELS
-                .iter()
-                .map(|(id, name)| Model {
-                    id: ModelId::new(*id),
-                    name: (*name).to_owned(),
-                    efforts: EFFORTS.to_vec(),
-                })
-                .collect())
+            let program = self.program()?;
+            // Held while asking, so that asking twice at once starts one process.
+            let mut kept = self.models.lock().await;
+            if let Some((at, models)) = kept.as_ref()
+                && at.elapsed() < MODELS_KEPT
+            {
+                return Ok(models.clone());
+            }
+            let asked = timeout(
+                CHECK_TIMEOUT,
+                commands::model_names(&program, &env::temp_dir()),
+            )
+            .await;
+            // The aliases work without their version, so a CLI that does not
+            // say it is no reason to offer no models.
+            let Ok(Ok(names)) = asked else {
+                return Ok(models(&[]));
+            };
+            let models = models(&names);
+            *kept = Some((Instant::now(), models.clone()));
+            Ok(models)
         })
     }
 
@@ -208,6 +225,21 @@ impl AgentDriver for ClaudeDriver {
     fn resume(&self, token: ResumeToken, config: SessionConfig) -> DriverFuture<'_, AgentSession> {
         Box::pin(self.open(config, Some(token)))
     }
+}
+
+/// The models offered, with the names the CLI gives to their aliases.
+fn models(names: &[(String, String)]) -> Vec<Model> {
+    MODELS
+        .iter()
+        .map(|(id, fallback)| Model {
+            id: ModelId::new(*id),
+            name: names
+                .iter()
+                .find(|(alias, _)| alias == id)
+                .map_or_else(|| (*fallback).to_owned(), |(_, name)| name.clone()),
+            efforts: EFFORTS.to_vec(),
+        })
+        .collect()
 }
 
 /// Command line of a session. Values use `--flag=value` so that one starting

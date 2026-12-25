@@ -1,4 +1,4 @@
-//! Asks the CLI which commands and skills it offers in a folder.
+//! Asks the CLI what it offers: commands and skills of a folder, and names of models.
 
 use std::{path::Path, process::Stdio, time::Duration};
 
@@ -23,7 +23,7 @@ struct Line {
     response: Option<Response>,
 }
 
-/// The answer also describes the account; only the commands are read.
+/// The answer also describes the account; only the commands and the models are read.
 #[derive(Deserialize)]
 struct Response {
     request_id: String,
@@ -34,6 +34,16 @@ struct Response {
 struct Initialized {
     #[serde(default)]
     commands: Vec<Entry>,
+    #[serde(default)]
+    models: Vec<ModelEntry>,
+}
+
+#[derive(Deserialize)]
+struct ModelEntry {
+    #[serde(default)]
+    value: String,
+    #[serde(default, rename = "displayName")]
+    display_name: String,
 }
 
 #[derive(Deserialize)]
@@ -45,8 +55,36 @@ struct Entry {
     argument_hint: String,
 }
 
-/// Starts the CLI just long enough to ask. No message is sent to a model.
+/// What the user can call with `/` in a folder.
 pub(crate) async fn list(program: &Path, working_dir: &Path) -> Result<Vec<SlashCommand>> {
+    let offered = ask(program, working_dir).await?;
+    Ok(offered
+        .commands
+        .into_iter()
+        .map(|entry| SlashCommand {
+            name: entry.name,
+            description: entry.description,
+            argument_hint: entry.argument_hint,
+        })
+        .collect())
+}
+
+/// Each model the CLI accepts and its display name, which says the version.
+pub(crate) async fn model_names(
+    program: &Path,
+    working_dir: &Path,
+) -> Result<Vec<(String, String)>> {
+    let offered = ask(program, working_dir).await?;
+    Ok(offered
+        .models
+        .into_iter()
+        .filter(|entry| !entry.display_name.is_empty())
+        .map(|entry| (entry.value, entry.display_name))
+        .collect())
+}
+
+/// Starts the CLI just long enough to ask. No message is sent to a model.
+async fn ask(program: &Path, working_dir: &Path) -> Result<Initialized> {
     let mut command = agent_command(program, working_dir);
     command
         .args([
@@ -74,8 +112,8 @@ pub(crate) async fn list(program: &Path, working_dir: &Path) -> Result<Vec<Slash
         stdin.flush().await?;
         let mut lines = BufReader::new(stdout.take(MAX_ANSWER_BYTES)).lines();
         while let Some(line) = lines.next_line().await? {
-            if let Some(commands) = parse(&line) {
-                return Ok(commands);
+            if let Some(offered) = parse(&line) {
+                return Ok(offered);
             }
         }
         Err(Error::SessionClosed)
@@ -84,23 +122,12 @@ pub(crate) async fn list(program: &Path, working_dir: &Path) -> Result<Vec<Slash
     .map_err(|_| Error::Timeout)?
 }
 
-/// The commands, if this line is the answer to our request.
-fn parse(line: &str) -> Option<Vec<SlashCommand>> {
+/// What the CLI offers, if this line is the answer to our request.
+fn parse(line: &str) -> Option<Initialized> {
     let line: Line = serde_json::from_str(line).ok()?;
     let response = line.response.filter(|_| line.kind == "control_response")?;
     if response.request_id != REQUEST_ID {
         return None;
     }
-    Some(
-        response
-            .response?
-            .commands
-            .into_iter()
-            .map(|entry| SlashCommand {
-                name: entry.name,
-                description: entry.description,
-                argument_hint: entry.argument_hint,
-            })
-            .collect(),
-    )
+    response.response
 }
