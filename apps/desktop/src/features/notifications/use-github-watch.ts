@@ -6,6 +6,8 @@ import { github } from "@kira/ipc";
 import { text, usePreferences } from "../preferences/store";
 import { useProjects } from "../projects/store";
 import { useLive } from "../sessions/live";
+import { useOpenSession } from "../sessions/navigation";
+import { failedChecks } from "./failed-checks-notice";
 import { notice } from "./toasts";
 import type { Notice } from "./toasts";
 
@@ -26,6 +28,7 @@ export function useGithubWatch() {
     (state) => state.available.find((item) => item.id === projectId)?.path ?? null,
   );
   const navigate = useNavigate();
+  const open = useOpenSession();
 
   useEffect(() => {
     if (!on || !projectId || !path) {
@@ -60,16 +63,20 @@ export function useGithubWatch() {
             description: text("notifications.pull"),
             action: view("pulls", number),
           })),
-          ...finishedChecks.map(({ passed, pullRequest: { number, title } }) => ({
-            id: `pull:${projectId}:${number}`,
-            projectId,
-            kind: passed ? ("success" as const) : ("error" as const),
-            title,
-            description: text(
-              passed ? "notifications.checks.passed" : "notifications.checks.failed",
-            ),
-            action: view("pulls", number),
-          })),
+          ...finishedChecks.map(({ passed, pullRequest: { number, title } }): Notice => {
+            const id = `pull:${projectId}:${number}`;
+            const action = view("pulls", number);
+            return passed
+              ? {
+                  id,
+                  projectId,
+                  kind: "success",
+                  title,
+                  description: text("notifications.checks.passed"),
+                  action,
+                }
+              : failedChecks({ id, projectId, dir: path, number, title, view: action, open });
+          }),
         ];
         if (news.length <= MOST) {
           news.forEach(notice);
@@ -84,5 +91,5 @@ export function useGithubWatch() {
         });
       })
       .catch((error: unknown) => console.error(error));
-  }, [on, projectId, path, navigate]);
+  }, [on, projectId, path, navigate, open]);
 }

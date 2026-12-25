@@ -29,6 +29,7 @@ import type {
   SessionId,
   ProjectSessions,
   ProviderLimits,
+  PullRequestSessionRequest,
   SessionRecord,
   SessionState,
   SubagentId,
@@ -67,6 +68,9 @@ export const sessions = {
   /** A session for an open issue, in the project folder or a new worktree. Its first message is returned, not sent. */
   startFromIssue: (request: IssueSessionRequest) =>
     invoke<IssueSession>("start_issue_session", { request }),
+  /** The session that works on the branch of an open pull request, created if there is none. */
+  forPullRequest: (request: PullRequestSessionRequest) =>
+    invoke<SessionRecord>("pull_request_session", { request }),
   rename: (id: SessionId, title: string) => invoke<void>("rename_session", { id, title }),
   setSettings: (
     id: SessionId,

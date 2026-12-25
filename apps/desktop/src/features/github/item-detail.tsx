@@ -11,6 +11,7 @@ import { Button } from "@kira/ui/components/button";
 import { MergeDialog } from "../panel/pull-request/merge-dialog";
 import { useText } from "../preferences/store";
 import { useOpenSession } from "../sessions/navigation";
+import { fixChecks } from "./fix-checks";
 import { IssueDialog } from "./issue-dialog";
 import { ItemDetailSkeleton } from "./skeletons";
 import { startIssueSession } from "./start-session";
@@ -20,7 +21,8 @@ type Detail = IssueDetail | PullRequestDetail;
 
 /**
  * One issue or pull request with its description and comments, and what can be done to it: comment,
- * close, reopen, edit an issue and ask the AI to resolve an open one. Mount it with a `key` per item.
+ * close, reopen, edit an issue, and ask the AI to resolve an open issue or to fix the failed checks of
+ * an open pull request. Mount it with a `key` per item.
  */
 export function ItemDetail({
   dir,
@@ -106,6 +108,10 @@ export function ItemDetail({
       ),
     [run, projectId, number, t, open],
   );
+  const fix = useCallback(
+    () => void run(() => fixChecks(projectId, dir, number, open)),
+    [run, projectId, dir, number, open],
+  );
   const closeEditor = useCallback(() => setEditing(false), []);
   const edited = useCallback(() => void reload(), [reload]);
 
@@ -157,6 +163,12 @@ export function ItemDetail({
               {t("github.resolve.worktree")}
             </Button>
           </>
+        )}
+        {isOpen && "checks" in detail && detail.checks.some((item) => item.result === "failed") && (
+          <Button size="sm" disabled={busy} onClick={fix}>
+            <SparklesIcon />
+            {t("github.fix")}
+          </Button>
         )}
         {kind === "issues" && (
           <Button variant="outline" size="sm" onClick={() => setEditing(true)}>

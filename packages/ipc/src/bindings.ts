@@ -49,6 +49,16 @@ export type IssueSession = { session: SessionRecord,
  */
 firstMessage: string, };
 
+export type PullRequestSessionRequest = { projectId: ProjectId, 
+/**
+ * An open pull request of the project.
+ */
+number: number, 
+/**
+ * `None` uses the saved defaults, as for a new session.
+ */
+provider: ProviderId | null, model: ModelId | null, };
+
 export type GitHubTarget = { "kind": "folder", path: string, } | { "kind": "remote", name: string, };
 
 export type MenuLabels = { about: string, hide: string, hideOthers: string, showAll: string, quit: string, edit: string, undo: string, redo: string, cut: string, copy: string, paste: string, selectAll: string, window: string, minimize: string, zoom: string, fullScreen: string, closeWindow: string, };
