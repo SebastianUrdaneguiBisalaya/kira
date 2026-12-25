@@ -6,7 +6,7 @@ import type { Feed, SessionId, SessionState } from "@kira/ipc";
 import { enqueueEvent, enqueueGuest } from "../chat/feed";
 import { useChat } from "../chat/store";
 import { loadLimits } from "../limits/store";
-import { refreshApproval, showApproval } from "../notifications/approval-notice";
+import { refreshApproval, showApproval, showQuestions } from "../notifications/approval-notice";
 import { dismissSession, notice, sessionNotice } from "../notifications/toasts";
 import { text } from "../preferences/store";
 import { refreshStatus, useLive } from "./live";
@@ -14,6 +14,17 @@ import { useOpenSession } from "./navigation";
 import { useSessions } from "./store";
 
 type Open = (id: SessionId) => void;
+
+/** What a session that stopped working says. Some questions outlive the turn that asked them. */
+async function reasonOf(id: SessionId, state: SessionState) {
+  if (state === "waiting" && (await sessions.pendingPermissions(id)).length > 0) {
+    return "notification.waiting";
+  }
+  if ((await sessions.pendingQuestions(id)).length > 0) {
+    return "notification.questions";
+  }
+  return state === "waiting" ? "notification.waiting" : "notification.finished";
+}
 
 /** Tells the user, who is looking elsewhere, that a session needs them. */
 async function notify(id: SessionId, state: SessionState, open: Open) {
@@ -23,6 +34,7 @@ async function notify(id: SessionId, state: SessionState, open: Open) {
   }
   const session = await sessions.get(id);
   const { title, projectId } = session;
+  const reason = await reasonOf(id, state);
   // It went on while its title was read, so there is nothing to tell.
   if (session.state !== state) {
     return;
@@ -32,6 +44,8 @@ async function notify(id: SessionId, state: SessionState, open: Open) {
     dismissSession(id);
   } else if (state === "waiting" && !isOpen) {
     await showApproval(session, open);
+  } else if (reason === "notification.questions") {
+    showQuestions(session, open);
   } else {
     // With the session open, the user sees the request itself on coming back.
     const waiting = state === "waiting";
@@ -40,17 +54,14 @@ async function notify(id: SessionId, state: SessionState, open: Open) {
       projectId,
       kind: waiting ? "warning" : "success",
       title,
-      description: text(waiting ? "notification.waiting" : "notification.finished"),
+      description: text(reason),
       action: { label: text("notifications.openSession"), onClick: () => open(id) },
     });
   }
   if (document.hasFocus() || !(await settings.get()).notifications) {
     return;
   }
-  notifications.show(
-    title,
-    text(state === "waiting" ? "notification.waiting" : "notification.finished"),
-  );
+  notifications.show(title, text(reason));
 }
 
 /** Asks before quitting would interrupt an agent. */
@@ -83,7 +94,10 @@ async function handle(message: Feed, open: Open) {
     // Already saved: the backend stores an event before publishing it.
     if (message.update.change.event.type === "limits") {
       await loadLimits();
-    } else if (message.update.change.event.type === "permissionCancelled") {
+    } else if (
+      message.update.change.event.type === "permissionCancelled" ||
+      message.update.change.event.type === "questionsCancelled"
+    ) {
       await refreshApproval(message.update.sessionId, open);
     }
   } else if (message.type === "update" && message.update.change.kind === "guest") {
