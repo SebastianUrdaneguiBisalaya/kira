@@ -7,17 +7,24 @@ Press the microphone button in the message box and speak. The text appears phras
 
 ## The model
 
-Dictation needs a speech model of about 550 MB, downloaded once from **Settings → Dictation**: [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA (CC BY 4.0), with [Silero VAD](https://github.com/snakers4/silero-vad) to skip silence and noise.
+Dictation needs a speech model, downloaded once from **Settings → Dictation**. There are two, and you can have both and switch between them:
 
-If you used dictation in Kira 0.1.8 or earlier, download the new model. The old one is removed when the download ends.
+| Model | Download | Languages | Speed |
+| --- | --- | --- | --- |
+| [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (default) | 550 MB | English, Spanish and 23 more European languages | Fast on any computer |
+| [Whisper large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo) | 621 MB | About 100 | Slow without a GPU |
+
+Kira uses the GPU on macOS and the CPU on Windows and Linux. Both models come with [Silero VAD](https://github.com/snakers4/silero-vad), which skips silence and noise. Parakeet is made by NVIDIA and licensed under CC BY 4.0.
+
+If you used dictation in Kira 0.1.8 or earlier, download a new model. The old one is removed when the download ends.
 
 ## Language
 
-There is nothing to choose: the model understands English, Spanish and 23 more European languages, and detects which one you speak.
+Parakeet detects the language you speak, so there is nothing to choose. With Whisper you can choose English, Spanish or automatic detection, which works per phrase and can fail on short ones.
 
 ## Before uninstalling Kira
 
-Delete the model from **Settings → Dictation**: nothing of it stays on your disk. Uninstalling Kira does not always remove it. If you already uninstalled it, delete the `models` folder inside Kira's data folder:
+Delete the models you downloaded from **Settings → Dictation**: nothing of them stays on your disk. Uninstalling Kira does not always remove them. If you already uninstalled it, delete the `models` folder inside Kira's data folder:
 
 | System | Folder |
 | --- | --- |
