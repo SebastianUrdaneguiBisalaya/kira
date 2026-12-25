@@ -19,7 +19,7 @@ const noModes: PermissionMode[] = [];
 /**
  * The model, its effort and the permission mode, behind one button that reads like "Opus 4.6 High".
  * Built from the popover and the command list, with its own look: the select lists one thing, and
- * these are three. A guest agent only has a model: its menu gets no effort and no modes.
+ * these are three. A guest agent only reads: its menu gets no modes.
  */
 export function ModelMenu({
   label,

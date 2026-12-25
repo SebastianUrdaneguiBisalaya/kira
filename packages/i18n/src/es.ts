@@ -436,6 +436,7 @@ export const es: Messages = {
   "settings.agents.check.hint": "Después de instalar la CLI de un agente.",
   "settings.agents.hint":
     "Desactiva un agente para dejar de ofrecerlo en sesiones nuevas. Sus sesiones se conservan y pueden continuar. Al menos uno queda activado.",
+  "settings.agents.effort": "Esfuerzo de {agent}",
   "settings.agents.model": "Modelo de {agent}",
   "settings.agents.model.hint":
     "Se usa cuando le preguntas a {agent} desde la sesión de otro agente o le pides revisar cambios. Puedes cambiarlo para una sola sesión en el chat.",

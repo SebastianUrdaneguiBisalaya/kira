@@ -1,6 +1,4 @@
 import { useOnMount } from "#hooks/use-on-mount";
-import { guestChoice } from "#lib/models";
-import type { ModelChoice } from "#lib/models";
 import type { ProviderId } from "@kira/ipc";
 import { Button } from "@kira/ui/components/button";
 import { Switch } from "@kira/ui/components/switch";
@@ -8,13 +6,13 @@ import { Switch } from "@kira/ui/components/switch";
 import { AgentChip } from "../../agents/agent-chip";
 import { detectAgents, useAgents, useEnabledProviders } from "../../agents/store";
 import { save, usePreferences, useText } from "../../preferences/store";
-import { ModelPicker } from "../model-picker";
 import { SettingRow, SettingsSection } from "../setting-row";
+import { GuestModelRows } from "./guest-model-rows";
 
 const nobody: ProviderId[] = [];
 
 /**
- * The agents of this computer, as in onboarding, which ones new sessions can use, and the model each
+ * The agents of this computer, as in onboarding, which ones new sessions can use, and what each
  * one uses as a guest.
  */
 export function AgentsSection() {
@@ -23,7 +21,6 @@ export function AgentsSection() {
   const looking = useAgents((state) => state.looking);
   const usable = useEnabledProviders();
   const enabled = usable?.providers;
-  const saved = usePreferences((state) => state.saved);
   const disabled = usePreferences((state) => state.saved?.disabledAgents ?? nobody);
 
   // One installed while Kira was open shows up by opening this section.
@@ -33,9 +30,6 @@ export function AgentsSection() {
     const others = disabled.filter((other) => other !== id);
     save({ disabledAgents: on ? others : [...others, id] });
   };
-
-  const chooseModel = ({ provider, model }: ModelChoice) =>
-    save({ agentModels: { ...saved?.agentModels, [provider]: model } });
 
   return (
     <SettingsSection title={t("settings.agents")}>
@@ -60,26 +54,13 @@ export function AgentsSection() {
           );
         })}
       </ul>
-      {usable &&
-        usable.providers.map((provider) => {
-          const name = usable.names[provider.id] ?? provider.id;
-          const label = t("settings.agents.model", { agent: name });
-          return (
-            <SettingRow
-              key={provider.id}
-              title={label}
-              description={t("settings.agents.model.hint", { agent: name })}
-            >
-              <ModelPicker
-                label={label}
-                groups={[{ id: provider.id, name, models: provider.models }]}
-                choice={guestChoice(saved, provider, undefined)}
-                disabled={provider.models.length === 0}
-                onChoice={chooseModel}
-              />
-            </SettingRow>
-          );
-        })}
+      {usable?.providers.map((provider) => (
+        <GuestModelRows
+          key={provider.id}
+          provider={provider}
+          name={usable.names[provider.id] ?? provider.id}
+        />
+      ))}
       <SettingRow title={t("onboarding.checkAgain")} description={t("settings.agents.check.hint")}>
         <Button
           variant="outline"

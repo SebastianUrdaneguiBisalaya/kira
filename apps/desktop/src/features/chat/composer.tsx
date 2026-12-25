@@ -12,10 +12,11 @@ import {
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { ClipboardEvent, KeyboardEvent } from "react";
 
-import { defaultChoice, findModel } from "#lib/models";
+import { changeGuest, defaultChoice, findModel } from "#lib/models";
 import type { ModelChoice } from "#lib/models";
 import { dialogs, sessions } from "@kira/ipc";
 import type {
+  AgentModel,
   Effort,
   PermissionMode,
   ProjectId,
@@ -287,6 +288,12 @@ export function Composer({ session }: { session: SessionId | null }) {
     );
   };
 
+  const changeGuestModel = (next: Partial<AgentModel>) => {
+    if (session && guest && enabledProviders) {
+      chooseGuestModel(session, changeGuest(enabledProviders.providers, guest.choice, next));
+    }
+  };
+
   /** Moves to the next permission mode the provider supports. */
   const cycleMode = () => {
     const modes = capabilities?.permission_modes ?? [];
@@ -517,7 +524,9 @@ export function Composer({ session }: { session: SessionId | null }) {
                   choice={guest.choice}
                   providers={enabledProviders}
                   only={guest.id}
-                  onChoice={(next) => chooseGuestModel(session, next)}
+                  effort={guest.choice.effort}
+                  onChoice={({ model }) => changeGuestModel({ model })}
+                  onEffort={(next) => changeGuestModel({ effort: next })}
                 />
               )}
               {providers && capabilities && (

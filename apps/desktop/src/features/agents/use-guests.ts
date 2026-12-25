@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 
 import { guestChoice } from "#lib/models";
-import type { ModelChoice } from "#lib/models";
+import type { GuestChoice } from "#lib/models";
 import type { ProviderId, SessionId } from "@kira/ipc";
 
 import { usePreferences } from "../preferences/store";
@@ -12,8 +12,8 @@ import { useEnabledProviders } from "./store";
 export interface GuestOption {
   id: ProviderId;
   name: string;
-  /** The model it will use: the one chosen in the session, or else its default. */
-  choice: ModelChoice;
+  /** The model and effort it will use: those chosen in the session, or else its defaults. */
+  choice: GuestChoice;
   images: boolean;
 }
 

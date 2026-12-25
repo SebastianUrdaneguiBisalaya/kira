@@ -1,4 +1,4 @@
-import type { ModelChoice } from "#lib/models";
+import type { GuestChoice, ModelChoice } from "#lib/models";
 import { sessions } from "@kira/ipc";
 import type { Effort, PermissionMode, ProjectId, SessionId, Workspace } from "@kira/ipc";
 
@@ -83,11 +83,16 @@ export async function sendMessage(
  *
  * Rejects if the message cannot be sent.
  */
-export async function askGuest(id: SessionId, guest: ModelChoice, text: string, images: number[]) {
+export async function askGuest(id: SessionId, guest: GuestChoice, text: string, images: number[]) {
   const chat = useChat.getState();
-  const key = chat.addQuestion(id, guest.provider, text, images.length);
+  const { provider, model, effort } = guest;
+  const key = chat.addQuestion(id, provider, text, images.length);
   try {
-    chat.attachMessage(id, key, await sessions.askGuest(id, guest, text, images));
+    chat.attachMessage(
+      id,
+      key,
+      await sessions.askGuest(id, provider, { model, effort }, text, images),
+    );
   } catch (error) {
     chat.dropQuestion(id, key);
     throw error;

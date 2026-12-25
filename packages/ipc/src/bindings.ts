@@ -593,6 +593,16 @@ export type HeatmapPalette = "green" | "blue" | "purple" | "orange";
 
 export type Tint = "neutral" | "rose" | "coral" | "sand" | "lime" | "green" | "teal" | "blue" | "indigo" | "lavender" | "plum";
 
+export type AgentModel = { 
+/**
+ * Model of that agent.
+ */
+model: ModelId, 
+/**
+ * How much it thinks. `None` leaves it to the provider.
+ */
+effort: Effort | null, };
+
 export type Settings = { 
 /**
  * Notify when a session finishes or needs approval, and about new issues
@@ -666,10 +676,10 @@ sessionEffort: Effort | null,
  */
 disabledAgents: Array<ProviderId>, 
 /**
- * Model each agent uses when it helps in another agent's session. One
- * not listed was never chosen.
+ * What each agent uses when it helps in another agent's session. One not
+ * listed was never chosen.
  */
-agentModels: { [key in ProviderId]: ModelId }, 
+agentModels: { [key in ProviderId]: AgentModel }, 
 /**
  * Language dictation listens for.
  */

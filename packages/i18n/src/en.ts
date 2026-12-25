@@ -432,6 +432,7 @@ export const en = {
   "settings.agents.check.hint": "After installing an agent CLI.",
   "settings.agents.hint":
     "Turn off an agent to stop offering it for new sessions. Its sessions stay and can go on. At least one stays on.",
+  "settings.agents.effort": "Effort of {agent}",
   "settings.agents.model": "Model of {agent}",
   "settings.agents.model.hint":
     "Used when you ask {agent} from another agent's session, or to review changes. You can change it for one session in the chat.",

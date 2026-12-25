@@ -1,12 +1,12 @@
-/** The models chosen for guest agents in a single session, over the defaults of the settings. */
+/** What guest agents use in a single session, chosen over the defaults of the settings. */
 import { useEffect } from "react";
 import { create } from "zustand";
 
-import type { ModelChoice } from "#lib/models";
+import type { GuestChoice } from "#lib/models";
 import { sessions } from "@kira/ipc";
-import type { ModelId, ProviderId, SessionId } from "@kira/ipc";
+import type { AgentModel, ProviderId, SessionId } from "@kira/ipc";
 
-type Models = Partial<Record<ProviderId, ModelId>>;
+type Models = Partial<Record<ProviderId, AgentModel>>;
 
 interface GuestModels {
   /** By session; one that is missing was not read yet. */
@@ -23,7 +23,7 @@ async function read(session: SessionId) {
   }));
 }
 
-/** The models chosen in this session; `undefined` until they are read. */
+/** What was chosen in this session; `undefined` until they are read. */
 export function useGuestModels(session: SessionId | null) {
   const models = useStore((state) => (session ? state.chosen[session] : undefined));
   const missing = models === undefined;
@@ -35,10 +35,11 @@ export function useGuestModels(session: SessionId | null) {
   return models;
 }
 
-/** Uses this model for its agent in this session only. */
-export function chooseGuestModel(session: SessionId, choice: ModelChoice) {
+/** Uses this model and effort for their agent in this session only. */
+export function chooseGuestModel(session: SessionId, { provider, model, effort }: GuestChoice) {
+  const next: AgentModel = { model, effort };
   useStore.setState(({ chosen }) => ({
-    chosen: { ...chosen, [session]: { ...chosen[session], [choice.provider]: choice.model } },
+    chosen: { ...chosen, [session]: { ...chosen[session], [provider]: next } },
   }));
-  sessions.setGuestModel(session, choice).catch((error: unknown) => console.error(error));
+  sessions.setGuestModel(session, provider, next).catch((error: unknown) => console.error(error));
 }
