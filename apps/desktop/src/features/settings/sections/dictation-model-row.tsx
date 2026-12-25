@@ -1,5 +1,4 @@
-import { useEffect, useMemo } from "react";
-
+import type { ModelStatus } from "@kira/ipc";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -14,32 +13,32 @@ import {
 import { Button } from "@kira/ui/components/button";
 import { Progress } from "@kira/ui/components/progress";
 
-import { useDictationModel } from "../../dictation/store";
+import { useDictationModels } from "../../dictation/store";
 import { useText } from "../../preferences/store";
 import { SettingRow } from "../setting-row";
 
 const megabytes = (bytes: number) => Math.round(bytes / 1_000_000);
 
-/** The dictation model: its state and the actions it allows (download, cancel, delete). */
-export function DictationModelRow() {
+/** One dictation model: its state and the actions it allows (download, cancel, delete). */
+export function DictationModelRow({ status }: { status: ModelStatus }) {
   const t = useText();
-  const status = useDictationModel((state) => state.status);
-  const progress = useDictationModel((state) => state.progress);
-  const failed = useDictationModel((state) => state.failed);
-  const refresh = useDictationModel((state) => state.refresh);
-  const download = useDictationModel((state) => state.download);
-  const cancel = useDictationModel((state) => state.cancel);
-  const remove = useDictationModel((state) => state.remove);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
-  const percent = useMemo(
-    () => (progress && progress.total > 0 ? (progress.downloaded / progress.total) * 100 : null),
-    [progress],
+  const { model, installed } = status;
+  const progress = useDictationModels((state) =>
+    state.download?.model === model ? state.download.progress : null,
   );
-  const size = status ? megabytes(status.size) : 0;
+  // One download at a time, and none may lose the file the models share.
+  const busy = useDictationModels((state) => state.download !== null);
+  const failed = useDictationModels((state) =>
+    state.failed?.model === model ? state.failed.message : null,
+  );
+  const start = useDictationModels((state) => state.start);
+  const cancel = useDictationModels((state) => state.cancel);
+  const remove = useDictationModels((state) => state.remove);
+
+  const percent =
+    progress && progress.total > 0 ? (progress.downloaded / progress.total) * 100 : null;
+  const size = megabytes(status.size);
+  const name = t(`settings.dictation.model.${model}`);
 
   let control = null;
   if (progress) {
@@ -58,31 +57,33 @@ export function DictationModelRow() {
         </Button>
       </div>
     );
-  } else if (status?.installed) {
+  } else if (installed) {
     control = (
       <AlertDialog>
-        <AlertDialogTrigger render={<Button variant="outline" size="sm" />}>
+        <AlertDialogTrigger render={<Button variant="outline" size="sm" disabled={busy} />}>
           {t("settings.dictation.model.delete")}
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t("settings.dictation.model.delete.title")}</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t("settings.dictation.model.delete.title", { name })}
+            </AlertDialogTitle>
             <AlertDialogDescription>
               {t("settings.dictation.model.delete.description", { size })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("session.cancel")}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => void remove()}>
+            <AlertDialogAction variant="destructive" onClick={() => void remove(model)}>
               {t("settings.dictation.model.delete.confirm")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     );
-  } else if (status) {
+  } else {
     control = (
-      <Button size="sm" onClick={() => void download()}>
+      <Button size="sm" disabled={busy} onClick={() => void start(model)}>
         {t("settings.dictation.model.download", { size })}
       </Button>
     );
@@ -90,12 +91,15 @@ export function DictationModelRow() {
 
   return (
     <SettingRow
-      title={t("settings.dictation.model")}
+      title={name}
       description={
         failed ||
-        (status?.installed
-          ? t("settings.dictation.model.installed", { size })
-          : t("settings.dictation.model.hint"))
+        [
+          t(`settings.dictation.model.${model}.hint`),
+          installed && t("settings.dictation.model.installed", { size }),
+        ]
+          .filter(Boolean)
+          .join(" ")
       }
     >
       {control}

@@ -681,7 +681,11 @@ disabledAgents: Array<ProviderId>,
  */
 agentModels: { [key in ProviderId]: AgentModel }, 
 /**
- * Language dictation listens for.
+ * Speech model dictation uses.
+ */
+dictationModel: DictationModel, 
+/**
+ * Language dictation listens for, if its model lets it be chosen.
  */
 dictationLanguage: DictationLanguage, 
 /**
@@ -1540,6 +1544,14 @@ cols: number, };
 
 export type ModelStatus = { 
 /**
+ * Which one.
+ */
+model: DictationModel, 
+/**
+ * The user can choose the language, instead of it always being detected.
+ */
+choosesLanguage: boolean, 
+/**
  * Ready to dictate.
  */
 installed: boolean, 
@@ -1559,6 +1571,8 @@ downloaded: number,
 total: number, };
 
 export type DictationLanguage = "english" | "spanish" | "auto";
+
+export type DictationModel = "parakeet" | "whisper";
 
 export type DictationEvent = { "type": "phrase", 
 /**

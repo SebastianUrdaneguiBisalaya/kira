@@ -7,7 +7,7 @@ import type { CommandError } from "@kira/ipc";
 export type DictationProblem = "missingModel" | "microphone" | "failed";
 
 /**
- * Starts and stops dictation. `onPhrase` gets each phrase as it is transcribed. The audio never
+ * Starts and stops dictation, with the model and language from settings. `onPhrase` gets each phrase as it is transcribed. The audio never
  * leaves the machine and is not stored.
  */
 export function useDictation(onPhrase: (text: string) => void) {
