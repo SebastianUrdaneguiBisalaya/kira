@@ -1,4 +1,4 @@
-import { MessageSquareIcon } from "lucide-react";
+import { MessageSquareIcon, TriangleAlertIcon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 
 import type { FileChange, Selection } from "@kira/ipc";
@@ -9,6 +9,7 @@ import { useText } from "../preferences/store";
 import { useLive } from "../sessions/live";
 import { CommitForm } from "./commit-form";
 import { useDiff } from "./diff-store";
+import { Overlaps } from "./overlaps";
 import { ReviewAgents } from "./review-agents";
 import { ReviewBar } from "./review-bar";
 import { useReview } from "./review-store";
@@ -54,6 +55,8 @@ export function ChangesSection() {
     () => new Set(comments?.filter((item) => item.body || item.draft).map((item) => item.path)),
     [comments],
   );
+  const overlaps = useLive((state) => state.overlaps);
+  const overlapped = useMemo(() => new Set(overlaps.flatMap((item) => item.files)), [overlaps]);
   // Files left out, so a file that appears is included by default.
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set());
 
@@ -118,6 +121,12 @@ export function ChangesSection() {
                     {letters[change.kind]}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-left">{change.path}</span>
+                  {overlapped.has(change.path) && (
+                    <TriangleAlertIcon
+                      aria-label={t("panel.overlap.file")}
+                      className="text-warning"
+                    />
+                  )}
                   {commented.has(change.path) && (
                     <MessageSquareIcon aria-label={t("review.commented")} />
                   )}
@@ -131,6 +140,7 @@ export function ChangesSection() {
           </ul>
         </>
       )}
+      <Overlaps />
       {truncated && <p className="text-xs text-warning">{t("panel.changes.truncated")}</p>}
       {changes.length > 0 && <ReviewAgents session={session} />}
       <ReviewBar session={session.id} />

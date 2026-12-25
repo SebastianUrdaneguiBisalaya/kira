@@ -11,7 +11,7 @@ use kira_core::{
     SlashCommand, SubagentId, Usage,
 };
 use kira_git::{Removal, Repository};
-use kira_sessions::{Review, RunningGuest, RunningSubagent, Workspace};
+use kira_sessions::{Overlap, Review, RunningGuest, RunningSubagent, Workspace};
 use kira_storage::{
     AgentModel, ContextUse, MessageMatch, NewSession, ProjectId, ProjectSessions, ProviderLimits,
     RestorePoint, SessionChoice, SessionCursor, SessionFilter, SessionRecord, StoredMessage,
@@ -467,6 +467,15 @@ fn worktree_path(state: &AppState, project: &ProjectId, branch: &str) -> PathBuf
         .worktrees_dir()
         .join(&project.0)
         .join(branch.replace(['/', '\\'], "-"))
+}
+
+/// The recent sessions of the project that changed the same files in another folder.
+#[tauri::command]
+pub(super) async fn session_overlaps(
+    state: State<'_, AppState>,
+    id: SessionId,
+) -> CommandResult<Vec<Overlap>> {
+    state.cancellable(state.sessions.overlaps(&id)).await
 }
 
 #[tauri::command]
