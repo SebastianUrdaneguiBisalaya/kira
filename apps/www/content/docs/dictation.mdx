@@ -7,11 +7,23 @@ Press the microphone button in the message box and speak. The text appears phras
 
 ## The model
 
-Dictation needs a speech model of about 148 MB (Whisper `base`), downloaded once from **Settings → Dictation**. You can delete it there.
+Dictation needs a speech model of about 550 MB, downloaded once from **Settings → Dictation**: [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA (CC BY 4.0), with [Silero VAD](https://github.com/snakers4/silero-vad) to skip silence and noise.
+
+If you used dictation in Kira 0.1.8 or earlier, download the new model. The old one is removed when the download ends.
 
 ## Language
 
-Choose English, Spanish or automatic detection. Detection works per phrase and can fail on short ones.
+There is nothing to choose: the model understands English, Spanish and 23 more European languages, and detects which one you speak.
+
+## Before uninstalling Kira
+
+Delete the model from **Settings → Dictation**: nothing of it stays on your disk. Uninstalling Kira does not always remove it. If you already uninstalled it, delete the `models` folder inside Kira's data folder:
+
+| System | Folder |
+| --- | --- |
+| macOS | `~/Library/Application Support/dev.kira.desktop/models` |
+| Windows | `%APPDATA%\dev.kira.desktop\models` |
+| Linux | `~/.local/share/dev.kira.desktop/models` |
 
 ## Privacy
 
