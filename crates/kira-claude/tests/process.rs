@@ -256,6 +256,43 @@ read -r end"#,
 }
 
 #[tokio::test]
+async fn names_models_with_the_version_the_cli_reports() {
+    let cli = FakeCli::new(
+        "models",
+        0,
+        r#"read -r request
+echo '{"type":"control_response","response":{"subtype":"success","request_id":"kira-commands","response":{"models":[{"value":"default","displayName":"Default"},{"value":"opus","displayName":"Opus 9.1"},{"value":"claude-opus-9","displayName":"Opus 9"}]}}}'
+read -r end"#,
+    );
+
+    let models = cli.driver().models().await.expect("models");
+
+    let named: Vec<_> = models
+        .iter()
+        .map(|model| (model.id.as_str(), model.name.as_str()))
+        .collect();
+    assert_eq!(
+        named,
+        [
+            ("opus", "Opus 9.1"),
+            ("sonnet", "Sonnet"),
+            ("haiku", "Haiku"),
+            ("fable", "Fable"),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn offers_the_aliases_when_the_cli_does_not_name_them() {
+    let cli = FakeCli::new("unnamed-models", 0, "exit 1");
+
+    let models = cli.driver().models().await.expect("models");
+
+    assert_eq!(models.len(), 4);
+    assert_eq!(models[0].name, "Opus");
+}
+
+#[tokio::test]
 async fn reports_a_signed_out_cli() {
     let cli = FakeCli::new("signed-out", 1, "");
 
