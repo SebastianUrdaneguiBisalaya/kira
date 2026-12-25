@@ -1,10 +1,10 @@
-import { CircleXIcon, PencilIcon, PlayIcon, RotateCcwIcon } from "lucide-react";
+import { CircleXIcon, GitBranchIcon, PencilIcon, RotateCcwIcon, SparklesIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { CommentForm } from "#components/comment-form";
 import { Markdown } from "#components/markdown";
 import { github } from "@kira/ipc";
-import type { GitHubTarget, IssueDetail, ProjectId, PullRequestDetail } from "@kira/ipc";
+import type { GitHubTarget, IssueDetail, ProjectId, PullRequestDetail, Workspace } from "@kira/ipc";
 import { Badge } from "@kira/ui/components/badge";
 import { Button } from "@kira/ui/components/button";
 
@@ -20,7 +20,7 @@ type Detail = IssueDetail | PullRequestDetail;
 
 /**
  * One issue or pull request with its description and comments, and what can be done to it: comment,
- * close, reopen, edit an issue and start a session on an open one. Mount it with a `key` per item.
+ * close, reopen, edit an issue and ask the AI to resolve an open one. Mount it with a `key` per item.
  */
 export function ItemDetail({
   dir,
@@ -100,8 +100,11 @@ export function ItemDetail({
     [run, target, itemKind, number, reload],
   );
   const start = useCallback(
-    () => void run(() => startIssueSession(projectId, number, open)),
-    [run, projectId, number, open],
+    (workspace: Workspace | null) =>
+      void run(() =>
+        startIssueSession(projectId, number, workspace, t("github.resolve.prompt"), open),
+      ),
+    [run, projectId, number, t, open],
   );
   const closeEditor = useCallback(() => setEditing(false), []);
   const edited = useCallback(() => void reload(), [reload]);
@@ -139,10 +142,21 @@ export function ItemDetail({
       </div>
       <div className="flex flex-wrap gap-2">
         {kind === "issues" && isOpen && (
-          <Button size="sm" disabled={busy} onClick={start}>
-            <PlayIcon />
-            {t("github.start")}
-          </Button>
+          <>
+            <Button size="sm" disabled={busy} onClick={() => start(null)}>
+              <SparklesIcon />
+              {t("github.resolve")}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => start("newWorktree")}
+            >
+              <GitBranchIcon />
+              {t("github.resolve.worktree")}
+            </Button>
+          </>
         )}
         {kind === "issues" && (
           <Button variant="outline" size="sm" onClick={() => setEditing(true)}>

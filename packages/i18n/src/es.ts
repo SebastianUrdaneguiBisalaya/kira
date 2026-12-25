@@ -102,6 +102,9 @@ export const es: Messages = {
   "github.kind.pulls": "Pull requests",
   "github.kind.runs": "Actions",
   "github.project": "Proyecto",
+  "github.resolve": "Resolver con IA",
+  "github.resolve.prompt": "Resuelve este issue:",
+  "github.resolve.worktree": "Resolver en un worktree",
   "github.run.cancel": "Cancelar ejecución",
   "github.run.jobs": "Jobs",
   "github.run.log": "Log de lo que falló",
@@ -116,7 +119,6 @@ export const es: Messages = {
   "github.run.state.running": "En curso",
   "github.run.state.skipped": "Omitida",
   "github.select": "Elige un issue o un pull request.",
-  "github.start": "Iniciar sesión",
   "github.title": "GitHub",
   "github.unavailable":
     "GitHub no está disponible para este proyecto. Revisa que gh esté instalado y con sesión iniciada, y que el proyecto tenga un remoto de GitHub.",

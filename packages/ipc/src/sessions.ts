@@ -64,7 +64,7 @@ export const sessions = {
   counts: (states: SessionState[]) => invoke<ProjectSessions[]>("session_counts", { states }),
   get: (id: SessionId) => invoke<SessionRecord>("get_session", { id }),
   create: (request: NewSessionRequest) => invoke<SessionRecord>("create_session", { request }),
-  /** A session in a new worktree for an open issue. Its first message is returned, not sent. */
+  /** A session for an open issue, in the project folder or a new worktree. Its first message is returned, not sent. */
   startFromIssue: (request: IssueSessionRequest) =>
     invoke<IssueSession>("start_issue_session", { request }),
   rename: (id: SessionId, title: string) => invoke<void>("rename_session", { id, title }),

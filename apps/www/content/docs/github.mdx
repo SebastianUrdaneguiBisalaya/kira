@@ -9,9 +9,13 @@ These features use the [GitHub CLI](https://cli.github.com). Install it, run `gh
 
 **Issues and Pull Requests** in the sidebar lists them by state. You can create, edit, comment on and close issues.
 
-## Start a session from an issue
+## Resolve an issue with AI
 
-**Start session** on an open issue creates a worktree on a new branch, named like `feat/12-short-title`, from the fetched default branch. The agent receives the issue's title, link and text as its first message.
+**Resolve with AI** on an open issue creates a session, opens it and asks the agent to resolve the issue. The message carries the issue's title, link and text.
+
+The session works in the project folder, on its current branch. If another session is active in the project, it works in a new worktree instead, so two agents never edit the same files.
+
+**Resolve in a worktree** always uses a new worktree. Its branch is named like `feat/12-short-title` and starts at the fetched default branch, so your uncommitted changes are not in it.
 
 ## GitHub Actions
 
