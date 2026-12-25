@@ -43,6 +43,7 @@
   --color-border: var(--border);
   --color-destructive: var(--destructive);
   --color-warning: var(--warning);
+  --color-caution: var(--caution);
   --color-success: var(--success);
   --color-heat: var(--heat);
   --color-accent-foreground: var(--accent-foreground);
@@ -97,6 +98,8 @@
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --warning: oklch(0.58 0.16 55);
+  /* Yellow, dark enough here to be read as text. */
+  --caution: oklch(0.56 0.115 90);
   --success: oklch(0.52 0.14 150);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
@@ -135,6 +138,7 @@
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --warning: oklch(0.769 0.17 65);
+  --caution: oklch(0.86 0.17 95);
   --success: oklch(0.765 0.17 150);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);

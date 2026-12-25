@@ -1,7 +1,7 @@
 import { ActivityIcon, FolderIcon, GitBranchIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { LimitBars } from "../features/limits/limit-bars";
+import { AgentLimits } from "../features/limits/agent-limits";
 import { useText } from "../features/preferences/store";
 import { useLive } from "../features/sessions/live";
 import { useSelectedSession } from "../features/sessions/navigation";
@@ -29,7 +29,7 @@ function Item({
   );
 }
 
-/** The bar at the bottom: where the open session works on the left, the account's limits and the running sessions on the right. */
+/** The bar at the bottom: where the open session works on the left, the limits of each agent and the running sessions on the right. */
 export function StatusBar() {
   const t = useText();
   const selected = useSelectedSession();
@@ -45,7 +45,7 @@ export function StatusBar() {
         </Item>
       </div>
       <div className="flex min-w-0 items-center gap-4">
-        <LimitBars />
+        <AgentLimits />
         <Item icon={<ActivityIcon />} tone={running > 0 ? "success" : undefined}>
           {running > 0 ? t("statusBar.running", { count: running }) : t("statusBar.noSessions")}
         </Item>
