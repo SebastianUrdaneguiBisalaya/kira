@@ -20,7 +20,6 @@ import type {
   Effort,
   PermissionMode,
   ProjectId,
-  ProviderId,
   SessionId,
   Workspace,
 } from "@kira/ipc";
@@ -50,6 +49,8 @@ import { useProjects } from "../projects/store";
 import { useNewSessionProject, useOpenSession, useStartNew } from "../sessions/navigation";
 import { useSidebar } from "../sidebar/store";
 import { AgentName } from "./agent-name";
+import { EMPTY_DRAFT, NEW_SESSION, useDrafts } from "./draft-store";
+import type { Attachment, Draft } from "./draft-store";
 import { ModelMenu } from "./model-menu";
 import { askGuest, sendMessage, stopSession } from "./send";
 import { SessionUsage } from "./session-usage";
@@ -69,16 +70,15 @@ import type { Suggestion } from "./use-suggestions";
 const NEVER_DIMMED =
   "has-disabled:[&:not(:has([popover]_:disabled))]:bg-transparent has-disabled:[&:not(:has([popover]_:disabled))]:opacity-100 dark:has-disabled:[&:not(:has([popover]_:disabled))]:bg-input/30";
 
-interface Attachment {
-  id: number;
-  preview: string;
-}
-
 /** Sends an image to the backend, which keeps it until the message goes. */
 async function upload(blob: Blob): Promise<Attachment> {
   const [buffer, preview] = await Promise.all([blob.arrayBuffer(), thumbnail(blob)]);
   return { id: await sessions.attachImage(new Uint8Array(buffer)), preview };
 }
+
+/** Text that was not delivered, before what was written since. */
+const rejoin = (undelivered: string, written: string) =>
+  [undelivered, written].filter((part) => part !== "").join("\n\n");
 
 /** The message box, always at the bottom. With no session open, its first message creates one. */
 export function Composer({ session }: { session: SessionId | null }) {
@@ -94,16 +94,32 @@ export function Composer({ session }: { session: SessionId | null }) {
   const providers = session ? allProviders : enabledProviders;
   const projects = useProjects((state) => state.available);
 
-  const [text, setText] = useState("");
+  // Kept outside the page, so leaving it loses nothing and sessions do not share it.
+  const draftKey = session ?? NEW_SESSION;
+  const {
+    text,
+    attachments,
+    guest: guestPick,
+    failed,
+  } = useDrafts((state) => state.drafts[draftKey] ?? EMPTY_DRAFT);
+  const updateDraft = useDrafts((state) => state.update);
+  const write = useCallback(
+    (change: Partial<Draft>) => updateDraft(draftKey, () => change),
+    [draftKey, updateDraft],
+  );
   const setSettingsOpen = useLayout((state) => state.setSettingsOpen);
   const [caret, setCaret] = useState(0);
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
-  // Another agent the next message is for.
-  const [guestPick, setGuestPick] = useState<ProviderId | null>(null);
   const [sending, setSending] = useState(false);
-  const [failed, setFailed] = useState(false);
   const [active, setActive] = useState(0);
   const [closedAt, setClosedAt] = useState<number | null>(null);
+  // The caret and the suggestions were those of another draft.
+  const [shownKey, setShownKey] = useState(draftKey);
+  if (shownKey !== draftKey) {
+    setShownKey(draftKey);
+    setCaret(0);
+    setActive(0);
+    setClosedAt(null);
+  }
   const asked = useNewSessionProject();
   const startNew = useStartNew();
   // Chosen for one project: another one gets its own suggestion.
@@ -117,11 +133,13 @@ export function Composer({ session }: { session: SessionId | null }) {
   const box = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
   // Phrases are added to the end of the text, spaced from what is already there.
-  const appendPhrase = useCallback((phrase: string) => {
-    setText(
-      (previous) => (previous === "" || /\s$/.test(previous) ? previous : `${previous} `) + phrase,
-    );
-  }, []);
+  const appendPhrase = useCallback(
+    (phrase: string) =>
+      updateDraft(draftKey, ({ text: previous }) => ({
+        text: (previous === "" || /\s$/.test(previous) ? previous : `${previous} `) + phrase,
+      })),
+    [draftKey, updateDraft],
+  );
   const dictation = useDictation(appendPhrase);
 
   // The project and the place of a new session.
@@ -192,8 +210,7 @@ export function Composer({ session }: { session: SessionId | null }) {
       return;
     }
     if (item.kind === "agent") {
-      setGuestPick(item.value);
-      setText(text.slice(0, token.start) + text.slice(caret));
+      write({ guest: item.value, text: text.slice(0, token.start) + text.slice(caret) });
       setCaret(token.start);
       setActive(0);
       box.current?.focus();
@@ -201,18 +218,15 @@ export function Composer({ session }: { session: SessionId | null }) {
     }
     const inserted = `${item.kind === "command" ? "/" : "@"}${item.value} `;
     const next = text.slice(0, token.start) + inserted + text.slice(caret);
-    setText(next);
+    write({ text: next });
     setCaret(token.start + inserted.length);
     setActive(0);
     box.current?.focus();
   };
 
-  /** Puts back text that was not delivered, before what was written since. */
-  const giveBack = (undelivered: string) => {
-    if (undelivered !== "") {
-      setText((written) => (written === "" ? undelivered : `${undelivered}\n\n${written}`));
-    }
-  };
+  /** Puts back the text of messages the agent never read. */
+  const giveBack = (unread: string) =>
+    updateDraft(draftKey, (draft) => ({ text: rejoin(unread, draft.text) }));
 
   const submit = () => {
     if (!canSend) {
@@ -234,24 +248,29 @@ export function Composer({ session }: { session: SessionId | null }) {
       void dictation.stop();
     }
     setSending(true);
-    setFailed(false);
     // Emptied right away, so what is typed or dictated while it goes is the next message.
-    setText("");
+    write(EMPTY_DRAFT);
     setCaret(0);
-    setAttachments([]);
-    setGuestPick(null);
+    // Where the message goes back if it is not delivered: the new session, once there is one.
+    let origin = draftKey;
+    const openCreated = (id: SessionId) => {
+      origin = id;
+      openSession(id);
+    };
     const delivered =
       session && guest
         ? askGuest(session, guest.choice, message, sent)
-        : sendMessage(session, message, sent, session ? null : target, openSession);
+        : sendMessage(session, message, sent, session ? null : target, openCreated);
     delivered.then(
       () => setSending(false),
       (error: unknown) => {
         console.error(error);
-        giveBack(message);
-        setAttachments((others) => [...attachments, ...others]);
-        setGuestPick(guest?.id ?? null);
-        setFailed(true);
+        updateDraft(origin, (draft) => ({
+          text: rejoin(message, draft.text),
+          attachments: [...attachments, ...draft.attachments],
+          guest: guest?.id ?? null,
+          failed: true,
+        }));
         setSending(false);
       },
     );
@@ -318,7 +337,7 @@ export function Composer({ session }: { session: SessionId | null }) {
           const mentions = picked.map((path) => `@${path} `).join("");
           const separator = text === "" || text.endsWith(" ") ? "" : " ";
           const joined = `${text}${separator}${mentions}`;
-          setText(joined);
+          write({ text: joined });
           setCaret(joined.length);
           box.current?.focus();
         }
@@ -332,7 +351,7 @@ export function Composer({ session }: { session: SessionId | null }) {
     for (const blob of blobs) {
       upload(blob).then(
         (image) => {
-          setAttachments((others) => [...others, image]);
+          updateDraft(draftKey, (draft) => ({ attachments: [...draft.attachments, image] }));
           return undefined;
         },
         (error: unknown) => console.error(error),
@@ -366,7 +385,7 @@ export function Composer({ session }: { session: SessionId | null }) {
     const { selectionStart, selectionEnd } = event.currentTarget;
     if (event.key === "Backspace" && guest && selectionStart === 0 && selectionEnd === 0) {
       event.preventDefault();
-      setGuestPick(null);
+      write({ guest: null });
       return;
     }
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -435,7 +454,7 @@ export function Composer({ session }: { session: SessionId | null }) {
                   aria-label={t("chat.guest.remove", { name: guest.name })}
                   className="size-4 rounded-full"
                   onClick={() => {
-                    setGuestPick(null);
+                    write({ guest: null });
                     box.current?.focus();
                   }}
                 >
@@ -455,7 +474,7 @@ export function Composer({ session }: { session: SessionId | null }) {
                     aria-label={t("chat.attachment.remove")}
                     className="absolute -top-1.5 -right-1.5 size-4 rounded-full"
                     onClick={() =>
-                      setAttachments((others) => others.filter((other) => other.id !== item.id))
+                      write({ attachments: attachments.filter((other) => other.id !== item.id) })
                     }
                   >
                     <XIcon className="size-3" />
@@ -473,11 +492,10 @@ export function Composer({ session }: { session: SessionId | null }) {
             className="max-h-48 min-h-12 text-sm md:text-sm"
             aria-invalid={failed || undefined}
             onChange={(event) => {
-              setText(event.target.value);
+              write({ text: event.target.value, failed: false });
               setCaret(event.target.selectionStart);
               setActive(0);
               setClosedAt(null);
-              setFailed(false);
             }}
             onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
             onKeyDown={onKeyDown}

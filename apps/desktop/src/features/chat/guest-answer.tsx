@@ -101,9 +101,9 @@ export function LiveGuest({ session, guest }: { session: SessionId; guest: Guest
       }
     >
       {guest.text !== "" && <Markdown text={guest.text} />}
-      <p className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
-        <LoaderCircleIcon className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" />
-        <span className="truncate">{guest.tool ?? t("chat.reasoning.thinking")}</span>
+      <p className="flex min-w-0 items-start gap-1.5 text-muted-foreground">
+        <LoaderCircleIcon className="mt-0.75 size-3.5 shrink-0 animate-spin motion-reduce:animate-none" />
+        <span className="min-w-0 wrap-anywhere">{guest.tool ?? t("chat.reasoning.thinking")}</span>
       </p>
     </Frame>
   );
