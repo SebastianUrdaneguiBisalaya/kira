@@ -16,6 +16,7 @@ import {
 import { Field, FieldLabel } from "@kira/ui/components/field";
 import { Input } from "@kira/ui/components/input";
 
+import { dismissProject } from "../notifications/toasts";
 import { useText } from "../preferences/store";
 import { useLive } from "../sessions/live";
 import { useSessions } from "../sessions/store";
@@ -38,6 +39,7 @@ function RemoveBody({ project }: { project: Project }) {
     try {
       await projects.remove(project.id, unsaved ? "discardChanges" : "safe");
       useSessions.getState().touch();
+      dismissProject(project.id);
       // The terminals of its sessions end with them.
       useTerminals.getState().dropProject(project.id);
       // Its sessions are gone: leave the one that was open.

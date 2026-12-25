@@ -16,6 +16,7 @@ import {
 import { Field, FieldLabel } from "@kira/ui/components/field";
 import { Input } from "@kira/ui/components/input";
 
+import { dismissSession } from "../notifications/toasts";
 import { useText } from "../preferences/store";
 import { useTerminals } from "../terminal/store";
 import { useSessionActions } from "./actions";
@@ -49,6 +50,7 @@ function DeleteBody({ session }: { session: SessionRecord }) {
     try {
       await sessions.delete(session.id, unsaved ? "discardChanges" : "safe");
       useSessions.getState().touch();
+      dismissSession(session.id);
       // Its terminals end with it.
       useTerminals.getState().dropSession(session.id);
       if (selected === session.id) {
