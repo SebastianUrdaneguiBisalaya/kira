@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use kira_core::{DictationLanguage, Effort, ModelId, PermissionMode, ProviderId};
+use kira_core::{DictationLanguage, DictationModel, Effort, ModelId, PermissionMode, ProviderId};
 use rusqlite::{
     OptionalExtension, Row, params,
     types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef},
@@ -262,7 +262,9 @@ pub struct Settings {
     /// What each agent uses when it helps in another agent's session. One not
     /// listed was never chosen.
     pub agent_models: BTreeMap<ProviderId, AgentModel>,
-    /// Language dictation listens for.
+    /// Speech model dictation uses.
+    pub dictation_model: DictationModel,
+    /// Language dictation listens for, if its model lets it be chosen.
     pub dictation_language: DictationLanguage,
     /// Onboarding was completed, so it is not shown again.
     pub onboarded: bool,
@@ -289,6 +291,7 @@ impl Default for Settings {
             session_effort: None,
             disabled_agents: Vec::new(),
             agent_models: BTreeMap::new(),
+            dictation_model: DictationModel::default(),
             dictation_language: DictationLanguage::default(),
             onboarded: false,
         }
@@ -346,7 +349,8 @@ impl Storage {
                             session_provider, session_model, session_permission_mode, onboarded,
                             session_effort, dictation_language,
                             interface_font, code_font, font_size, heatmap_palette,
-                            heading_font, tint, tint_strength, disabled_agents
+                            heading_font, tint, tint_strength, disabled_agents,
+                            dictation_model
                      FROM settings",
                     [],
                     |row| {
@@ -373,6 +377,7 @@ impl Storage {
                             tint: row.get(16)?,
                             tint_strength: row.get(17)?,
                             disabled_agents: agents_from_text(&row.get::<_, String>(18)?),
+                            dictation_model: dictation_model_from_text(&row.get::<_, String>(19)?)?,
                             agent_models: BTreeMap::new(),
                         })
                     },
@@ -402,9 +407,9 @@ impl Storage {
                       session_provider, session_model, session_permission_mode, onboarded,
                       session_effort, dictation_language,
                       interface_font, code_font, font_size, heatmap_palette,
-                      heading_font, tint, tint_strength, disabled_agents)
+                      heading_font, tint, tint_strength, disabled_agents, dictation_model)
                  VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                         ?17, ?18, ?19)",
+                         ?17, ?18, ?19, ?20)",
                 params![
                     settings.notifications,
                     settings.github_check,
@@ -424,7 +429,8 @@ impl Storage {
                     settings.heading_font,
                     settings.tint,
                     settings.tint_strength,
-                    agents_text(&settings.disabled_agents)
+                    agents_text(&settings.disabled_agents),
+                    dictation_model_text(settings.dictation_model)
                 ],
             )?;
             transaction.execute("DELETE FROM agent_models", [])?;
@@ -484,6 +490,21 @@ fn language_from_text(text: &str) -> rusqlite::Result<DictationLanguage> {
         "spanish" => Ok(DictationLanguage::Spanish),
         "auto" => Ok(DictationLanguage::Auto),
         other => Err(unknown_value("dictation language", other)),
+    }
+}
+
+fn dictation_model_text(model: DictationModel) -> &'static str {
+    match model {
+        DictationModel::Parakeet => "parakeet",
+        DictationModel::Whisper => "whisper",
+    }
+}
+
+fn dictation_model_from_text(text: &str) -> rusqlite::Result<DictationModel> {
+    match text {
+        "parakeet" => Ok(DictationModel::Parakeet),
+        "whisper" => Ok(DictationModel::Whisper),
+        other => Err(unknown_value("dictation model", other)),
     }
 }
 
@@ -628,6 +649,7 @@ mod tests {
                     })
                     .collect(),
                 dictation_language: language,
+                dictation_model: DictationModel::Whisper,
                 // Every choice differs from the default, so none is lost on the way.
                 interface_font: InterfaceFont::Geist,
                 code_font: CodeFont::JetBrainsMono,

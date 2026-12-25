@@ -28,7 +28,7 @@ mod usage;
 
 pub use command::SlashCommand;
 pub use console::hide_console;
-pub use dictation::DictationLanguage;
+pub use dictation::{DictationLanguage, DictationModel};
 pub use driver::{AgentDriver, AgentSession, DriverFuture, EVENT_BUFFER, SessionHandle};
 pub use error::{Error, Result};
 pub use event::{AgentEvent, Message, Role, Subagent, UsageLimit};

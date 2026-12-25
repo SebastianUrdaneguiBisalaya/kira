@@ -141,6 +141,8 @@ const MIGRATIONS: &[&str] = &[
     // 20: how much each of those thinks. Null leaves it to the provider.
     "ALTER TABLE agent_models ADD COLUMN effort TEXT;
     ALTER TABLE session_guest_models ADD COLUMN effort TEXT;",
+    // 21: the speech model dictation uses.
+    "ALTER TABLE settings ADD COLUMN dictation_model TEXT NOT NULL DEFAULT 'parakeet';",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.
@@ -237,6 +239,11 @@ mod tests {
             .query_row("SELECT disabled_agents FROM settings", [], |row| row.get(0))
             .expect("reads");
         assert_eq!(disabled, "");
+
+        let model: String = connection
+            .query_row("SELECT dictation_model FROM settings", [], |row| row.get(0))
+            .expect("reads");
+        assert_eq!(model, "parakeet");
     }
 
     #[test]
