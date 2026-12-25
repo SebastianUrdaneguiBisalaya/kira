@@ -1,6 +1,6 @@
 //! Dictation and its speech model.
 
-use kira_voice::{Dictation, DictationEvent, DictationLanguage, ModelProgress, ModelStatus};
+use kira_voice::{Dictation, DictationEvent, ModelProgress, ModelStatus};
 use tauri::{State, ipc::Channel};
 use tokio::sync::oneshot;
 
@@ -64,14 +64,13 @@ pub(super) async fn delete_voice_model(state: State<'_, AppState>) -> CommandRes
 #[tauri::command]
 pub(super) async fn start_dictation(
     state: State<'_, AppState>,
-    language: DictationLanguage,
     events: Channel<DictationEvent>,
 ) -> CommandResult<()> {
     drop(lock(&state.dictation).take());
     let models = state.voice_models.clone();
     // Opening the microphone blocks, and may wait for the system to ask the user.
     let dictation = tauri::async_runtime::spawn_blocking(move || {
-        Dictation::start(&models, language, move |event| {
+        Dictation::start(&models, move |event| {
             let _ = events.send(event);
         })
     })

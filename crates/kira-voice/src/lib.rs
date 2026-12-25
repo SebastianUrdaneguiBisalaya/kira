@@ -13,5 +13,4 @@ mod transcribe;
 
 pub use dictation::{Dictation, DictationEvent};
 pub use error::Error;
-pub use kira_core::DictationLanguage;
 pub use model::{ModelProgress, ModelStatus, ModelStore};

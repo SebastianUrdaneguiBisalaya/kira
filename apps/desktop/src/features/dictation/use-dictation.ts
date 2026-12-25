@@ -3,18 +3,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { voice } from "@kira/ipc";
 import type { CommandError } from "@kira/ipc";
 
-import { usePreferences } from "../preferences/store";
-
 /** Why dictation could not start or stopped. */
 export type DictationProblem = "missingModel" | "microphone" | "failed";
 
 /**
- * Starts and stops dictation in the language from settings, read at each start so a change applies
- * to the next one. `onPhrase` gets each phrase as it is transcribed. The audio never leaves the
- * machine and is not stored.
+ * Starts and stops dictation. `onPhrase` gets each phrase as it is transcribed. The audio never
+ * leaves the machine and is not stored.
  */
 export function useDictation(onPhrase: (text: string) => void) {
-  const language = usePreferences((state) => state.saved?.dictationLanguage ?? "english");
   const [listening, setListening] = useState(false);
   const [problem, setProblem] = useState<DictationProblem | null>(null);
   // Read when a phrase arrives, so a new callback never restarts the dictation.
@@ -41,7 +37,7 @@ export function useDictation(onPhrase: (text: string) => void) {
     setProblem(null);
     setListening(true);
     try {
-      await voice.start(language, (event) => {
+      await voice.start((event) => {
         if (event.type === "phrase") {
           phrase.current(event.text);
         } else if (event.type === "failed") {
@@ -60,7 +56,7 @@ export function useDictation(onPhrase: (text: string) => void) {
       );
       setListening(false);
     }
-  }, [language]);
+  }, []);
 
   /** Releases the microphone; the last phrases still arrive, then listening ends. */
   const stop = useCallback(async () => {

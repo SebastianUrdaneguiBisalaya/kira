@@ -479,12 +479,6 @@ export const es: Messages = {
   "settings.appearance.tintStrength": "Intensidad del color",
   "settings.appearance.tintStrength.hint": "No tiene efecto en Neutro.",
   "settings.dictation": "Dictado",
-  "settings.dictation.language": "Idioma",
-  "settings.dictation.language.auto": "Detectar automáticamente",
-  "settings.dictation.language.english": "Inglés",
-  "settings.dictation.language.hint":
-    "El idioma en que hablas. Detectarlo funciona por frase y puede fallar en las cortas.",
-  "settings.dictation.language.spanish": "Español",
   "settings.dictation.model": "Modelo",
   "settings.dictation.model.cancel": "Cancelar",
   "settings.dictation.model.delete": "Borrar",
@@ -495,9 +489,9 @@ export const es: Messages = {
   "settings.dictation.model.download": "Descargar ({size} MB)",
   "settings.dictation.model.downloading": "Descargando el modelo",
   "settings.dictation.model.hint":
-    "El dictado se transcribe en este equipo. El modelo se descarga una vez y el audio nunca se guarda ni se envía.",
+    "Parakeet v3 entiende español, inglés y 23 idiomas europeos más, y detecta cuál hablas. Se descarga una vez; el audio no sale de este equipo ni se guarda.",
   "settings.dictation.model.installed":
-    "Listo. El audio se transcribe en este equipo y nunca se guarda ni se envía.",
+    "Parakeet v3 está listo y detecta el idioma que hablas. El audio no sale de este equipo ni se guarda. Antes de desinstalar Kira, borra aquí el modelo para liberar {size} MB.",
   "settings.editor": "Editor",
   "settings.editor.hint": "Donde se abren los proyectos y worktrees.",
   "settings.github": "GitHub",
