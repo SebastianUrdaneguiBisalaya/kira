@@ -13,8 +13,6 @@ use std::{
 use serde::Serialize;
 use ts_rs::TS;
 
-use kira_core::DictationLanguage;
-
 use crate::{
     Error, ModelStore,
     audio::{self, Input},
@@ -67,16 +65,10 @@ impl Dictation {
     /// Fails if the model is not downloaded or the microphone cannot be used.
     pub fn start(
         models: &ModelStore,
-        language: DictationLanguage,
         on_event: impl FnMut(DictationEvent) + Send + 'static,
     ) -> Result<Self, Error> {
-        let model = models.installed().ok_or(Error::ModelMissing)?;
-        Self::spawn(
-            audio::record,
-            move || Transcriber::load(&model),
-            language,
-            on_event,
-        )
+        let files = models.installed().ok_or(Error::ModelMissing)?;
+        Self::spawn(audio::record, move || Transcriber::load(&files), on_event)
     }
 
     /// Runs a dictation with any microphone and model, so tests can check that
@@ -84,7 +76,6 @@ impl Dictation {
     fn spawn<M, S: Speech>(
         open_microphone: impl FnOnce(SyncSender<Input>) -> Result<M, Error> + Send + 'static,
         load_model: impl FnOnce() -> Result<S, Error> + Send + 'static,
-        language: DictationLanguage,
         mut on_event: impl FnMut(DictationEvent) + Send + 'static,
     ) -> Result<Self, Error> {
         let state = Arc::new(AtomicU8::new(RECORDING));
@@ -104,9 +95,8 @@ impl Dictation {
                 };
                 let _ = opened.send(Ok(()));
                 // The model is local to `listen`, so it is freed on return.
-                let result = load_model().and_then(|model| {
-                    listen(model, language, microphone, &input, &shared, &mut on_event)
-                });
+                let result = load_model()
+                    .and_then(|model| listen(model, microphone, &input, &shared, &mut on_event));
                 if let Err(error) = result {
                     on_event(DictationEvent::Failed {
                         message: error.to_string(),
@@ -134,27 +124,20 @@ impl Drop for Dictation {
     }
 }
 
-/// What turns audio into text.
-trait Speech {
-    fn transcribe(&mut self, audio: Vec<f32>, language: DictationLanguage)
-    -> Result<String, Error>;
-}
+/// What finds voice in the audio and turns it into text.
+pub(crate) trait Speech {
+    /// How likely the next [`FRAME`](crate::segment::FRAME) samples are to hold
+    /// voice, from 0 to 1.
+    fn voice(&mut self, frame: &[f32]) -> Result<f32, Error>;
 
-impl Speech for Transcriber {
-    fn transcribe(
-        &mut self,
-        audio: Vec<f32>,
-        language: DictationLanguage,
-    ) -> Result<String, Error> {
-        Transcriber::transcribe(self, audio, language)
-    }
+    /// The text of a phrase, empty if nothing was understood.
+    fn transcribe(&mut self, audio: Vec<f32>) -> Result<String, Error>;
 }
 
 /// Transcribes until stopped. Owns the model and the microphone, so returning
 /// for any reason releases both.
-fn listen<M>(
-    mut model: impl Speech,
-    language: DictationLanguage,
+fn listen<M, S: Speech>(
+    mut model: S,
     microphone: M,
     input: &Receiver<Input>,
     state: &AtomicU8,
@@ -162,11 +145,11 @@ fn listen<M>(
 ) -> Result<(), Error> {
     let mut segmenter = Segmenter::new();
     let mut phrases = Vec::new();
-    let mut say = |audio: Vec<f32>| -> Result<(), Error> {
+    let mut say = |model: &mut S, audio: Vec<f32>| -> Result<(), Error> {
         if state.load(Ordering::Relaxed) == CANCELLED {
             return Ok(());
         }
-        let text = model.transcribe(audio, language)?;
+        let text = model.transcribe(audio)?;
         if !text.is_empty() {
             on_event(DictationEvent::Phrase { text });
         }
@@ -175,23 +158,27 @@ fn listen<M>(
 
     while state.load(Ordering::Relaxed) == RECORDING {
         match input.recv_timeout(TICK) {
-            Ok(Input::Audio(audio)) => segmenter.push(&audio, &mut phrases),
+            Ok(Input::Audio(audio)) => {
+                segmenter.push(&audio, |frame| model.voice(frame), &mut phrases)?;
+            }
             Ok(Input::Failed(message)) => return Err(Error::Microphone(message)),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
         }
         for phrase in phrases.drain(..) {
-            say(phrase)?;
+            say(&mut model, phrase)?;
         }
     }
 
     // Closes the microphone before transcribing what is left.
     drop(microphone);
     while let Ok(Input::Audio(audio)) = input.try_recv() {
-        segmenter.push(&audio, &mut phrases);
+        segmenter.push(&audio, |frame| model.voice(frame), &mut phrases)?;
     }
     phrases.extend(segmenter.finish());
-    phrases.into_iter().try_for_each(say)
+    phrases
+        .into_iter()
+        .try_for_each(|phrase| say(&mut model, phrase))
 }
 
 #[cfg(test)]
@@ -222,7 +209,11 @@ mod tests {
     }
 
     impl Speech for FakeModel {
-        fn transcribe(&mut self, _: Vec<f32>, _: DictationLanguage) -> Result<String, Error> {
+        fn voice(&mut self, _: &[f32]) -> Result<f32, Error> {
+            Ok(1.0)
+        }
+
+        fn transcribe(&mut self, _: Vec<f32>) -> Result<String, Error> {
             if self.broken {
                 return Err(Error::Transcription("broken".into()));
             }
@@ -248,7 +239,6 @@ mod tests {
                     broken,
                 })
             },
-            DictationLanguage::Auto,
             move |event| {
                 let _ = events.send(event);
             },
