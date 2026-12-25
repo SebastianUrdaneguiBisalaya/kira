@@ -1,6 +1,9 @@
 //! Agent sessions and what goes into their messages.
 
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use kira_core::{
     Capabilities, Effort, Image, MAX_IMAGES, Model, ModelId, Page, PermissionDecision,
@@ -61,6 +64,18 @@ pub(crate) struct IssueSession {
     /// The issue, to show in the composer. It is not sent yet, so the user can
     /// edit it.
     first_message: String,
+}
+
+/// A pull request to work on, and what a new session for it would use.
+#[derive(Debug, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PullRequestSessionRequest {
+    project_id: ProjectId,
+    /// An open pull request of the project.
+    number: u64,
+    /// `None` uses the saved defaults, as for a new session.
+    provider: Option<ProviderId>,
+    model: Option<ModelId>,
 }
 
 /// What the user chooses when starting a session.
@@ -344,6 +359,105 @@ pub(super) async fn start_issue_session(
             }
             Err(error.into())
         }
+    }
+}
+
+/// The session to fix an open pull request in: the latest one in the folder that has its branch.
+/// Without one, creates it there, or in a new worktree if no folder has the branch.
+#[tauri::command]
+pub(super) async fn pull_request_session(
+    state: State<'_, AppState>,
+    request: PullRequestSessionRequest,
+) -> CommandResult<SessionRecord> {
+    let project = state.project(&request.project_id).await?;
+    let repository = state.cancellable(Repository::open(&project.path)).await?;
+    let work = state
+        .cancellable(repository.github().pull_request_work(request.number))
+        .await?;
+    let branch = work.head_ref_name;
+    let found = state.cancellable(repository.worktree_of(&branch)).await?;
+    // The project may be a folder inside the repository.
+    let folder = found.map(|tree| {
+        if same_or_inside(&project.path, &tree.path) {
+            project.path.clone()
+        } else {
+            tree.path
+        }
+    });
+    if let Some(folder) = &folder
+        && let Some(session) = latest_session_in(&state, &project.id, folder).await?
+    {
+        return Ok(session);
+    }
+
+    // Checks the provider before creating a worktree for it.
+    let choice = session_choice(&state, request.provider, request.model, None, None).await?;
+    let created_tree = folder.is_none();
+    let working_dir = match folder {
+        Some(folder) => folder,
+        None => {
+            let path = worktree_path(&state, &project.id, &branch);
+            let commit = &work.head_commit;
+            state
+                .cancellable(repository.add_branch_worktree(&path, &branch, commit))
+                .await?;
+            path
+        }
+    };
+    let created = state
+        .sessions
+        .create(NewSession {
+            project_id: request.project_id,
+            title: work.issue.title,
+            provider: choice.provider,
+            model: choice.model,
+            permission_mode: choice.permission_mode,
+            effort: choice.effort,
+            working_dir: working_dir.clone(),
+            branch: Some(branch),
+        })
+        .await;
+    if created.is_err() && created_tree {
+        // Nothing has worked in it yet. The branch stays.
+        let _ = repository
+            .remove_worktree(&working_dir, Removal::Safe)
+            .await;
+    }
+    Ok(created?)
+}
+
+/// The session of a project that worked last in `folder`. Git and Kira may spell
+/// the same folder differently, such as through a link.
+async fn latest_session_in(
+    state: &AppState,
+    project: &ProjectId,
+    folder: &Path,
+) -> CommandResult<Option<SessionRecord>> {
+    let mut latest: Option<SessionRecord> = None;
+    for dir in state.storage.working_dirs().await? {
+        if !(same_or_inside(&dir, folder) && same_or_inside(folder, &dir)) {
+            continue;
+        }
+        let found = state
+            .storage
+            .latest_session_in(project.clone(), dir)
+            .await?;
+        if let Some(found) = found
+            && latest
+                .as_ref()
+                .is_none_or(|latest| found.updated_at > latest.updated_at)
+        {
+            latest = Some(found);
+        }
+    }
+    Ok(latest)
+}
+
+/// Whether `dir` is `parent` or something in it. A folder that is gone is in none.
+fn same_or_inside(dir: &Path, parent: &Path) -> bool {
+    match (dir.canonicalize(), parent.canonicalize()) {
+        (Ok(dir), Ok(parent)) => dir.starts_with(parent),
+        _ => false,
     }
 }
 

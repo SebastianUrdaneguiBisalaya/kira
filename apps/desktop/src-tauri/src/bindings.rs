@@ -22,6 +22,7 @@ fn generate() -> String {
         crate::commands::NewSessionRequest,
         crate::commands::IssueSessionRequest,
         crate::commands::IssueSession,
+        crate::commands::PullRequestSessionRequest,
         crate::commands::GitHubTarget,
         crate::commands::MenuLabels,
         crate::commands::AvailableUpdate,

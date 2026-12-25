@@ -17,6 +17,14 @@ The session works in the project folder, on its current branch. If another sessi
 
 **Resolve in a worktree** always uses a new worktree. Its branch is named like `feat/12-short-title` and starts at the fetched default branch, so your uncommitted changes are not in it.
 
+## Fix failed checks with AI
+
+When a check of an open pull request fails, **Fix with AI** gives the agent the name, link and log of each failed check. The button is in the notification and in the detail of the pull request.
+
+Kira opens the latest session that works on the branch of the pull request. If there is none, it creates one in the folder that has the branch, or in a new worktree. Your local commits and uncommitted changes stay as they are.
+
+The branch has to be in `origin`: pull requests from someone else's fork are not supported.
+
 ## GitHub Actions
 
 **Actions** lists the workflow runs of the project, their jobs and the log of what failed. You can cancel a run, or re-run all jobs or only the failed ones.

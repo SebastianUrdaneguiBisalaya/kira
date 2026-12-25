@@ -21,6 +21,7 @@ mod github_profile;
 mod github_runs;
 mod issue_work;
 mod project;
+mod pull_request_work;
 mod restore;
 mod run;
 mod search;

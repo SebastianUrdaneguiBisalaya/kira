@@ -9,7 +9,7 @@ use kira_core::{
     Effort, ModelId, Page, PermissionMode, ProviderId, ResumeToken, SessionId, SessionState,
     page_size,
 };
-use rusqlite::{Connection, Row, ToSql, params, types::Type};
+use rusqlite::{Connection, OptionalExtension, Row, ToSql, params, types::Type};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -489,6 +489,28 @@ impl Storage {
                 .query_map(params![working_dir, branch], |row| row.get::<_, String>(0))?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             Ok(changed.into_iter().next().map(SessionId::new))
+        })
+        .await
+    }
+
+    /// The session of a project that worked last in `dir`, if any.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be read.
+    pub async fn latest_session_in(
+        &self,
+        project: ProjectId,
+        dir: PathBuf,
+    ) -> Result<Option<SessionRecord>> {
+        self.run(move |connection| {
+            let mut statement = connection.prepare_cached(
+                "SELECT * FROM sessions WHERE project_id = ?1 AND working_dir = ?2
+                 ORDER BY updated_at DESC, id DESC LIMIT 1",
+            )?;
+            Ok(statement
+                .query_row(params![project.0, path_text(&dir)?], from_row)
+                .optional()?)
         })
         .await
     }

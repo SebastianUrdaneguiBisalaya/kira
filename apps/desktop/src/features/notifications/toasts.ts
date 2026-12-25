@@ -83,12 +83,15 @@ export const sessionNotice = (id: SessionId) => `session:${id}`;
 
 export const isSessionShown = (id: SessionId) => shown.has(sessionNotice(id));
 
-/** Closes the toast of a session: it was opened, answered or deleted. */
-export function dismissSession(id: SessionId) {
-  if (isSessionShown(id)) {
-    toast.dismiss(sessionNotice(id));
+/** Closes a toast, if it is shown. */
+export function dismiss(id: string) {
+  if (shown.has(id)) {
+    toast.dismiss(id);
   }
 }
+
+/** Closes the toast of a session: it was opened, answered or deleted. */
+export const dismissSession = (id: SessionId) => dismiss(sessionNotice(id));
 
 /** Closes the toasts of a project that was removed. */
 export function dismissProject(projectId: ProjectId) {

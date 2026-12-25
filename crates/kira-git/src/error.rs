@@ -80,6 +80,19 @@ pub enum Error {
     #[error("issue #{0} is not open")]
     IssueClosed(u64),
 
+    /// Work can only start on an open pull request.
+    #[error("pull request #{0} is not open")]
+    PullRequestClosed(u64),
+
+    /// The branch of a pull request is not the one in `origin`: it is in a fork, or `origin` has
+    /// another commit.
+    #[error("the branch `{0}` of the pull request is not in `origin`, it may be in a fork")]
+    NotInOrigin(String),
+
+    /// The local branch and the one of `origin` each have commits the other lacks.
+    #[error("the local branch `{0}` and the one in `origin` have different commits")]
+    Diverged(String),
+
     /// The command took too long and was terminated.
     #[error("the command took too long")]
     Timeout,
