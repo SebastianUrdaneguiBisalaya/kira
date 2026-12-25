@@ -4,11 +4,13 @@ use std::path::Path;
 
 use transcribe_cpp::{Model, ModelOptions, RunOptions, Session, SessionOptions, VadSession};
 
+use kira_core::{DictationLanguage, DictationModel};
+
 use crate::{Error, audio::SAMPLE_RATE, dictation::Speech, model::ModelFiles};
 
-/// Shorter phrases are padded with silence: a second is enough context for the
-/// model to recognize a single word.
-const MIN_SAMPLES: usize = SAMPLE_RATE as usize;
+/// Shorter phrases are padded with silence: a second is enough context to
+/// recognize a single word, and Whisper ignores anything shorter.
+const MIN_SAMPLES: usize = SAMPLE_RATE as usize * 11 / 10;
 
 /// Finds the voice in the audio and turns it into text.
 pub(crate) struct Transcriber {
@@ -18,7 +20,11 @@ pub(crate) struct Transcriber {
 }
 
 impl Transcriber {
-    pub(crate) fn load(files: &ModelFiles) -> Result<Self, Error> {
+    pub(crate) fn load(
+        files: &ModelFiles,
+        model: DictationModel,
+        language: DictationLanguage,
+    ) -> Result<Self, Error> {
         // Keeps the engine from printing to the terminal.
         transcribe_cpp::disable_logging();
         let cores = std::thread::available_parallelism().map_or(4, usize::from);
@@ -33,7 +39,10 @@ impl Transcriber {
         Ok(Self {
             session,
             detector,
-            options: RunOptions::default(),
+            options: RunOptions {
+                language: code(model, language).map(Into::into),
+                ..RunOptions::default()
+            },
         })
     }
 }
@@ -47,7 +56,7 @@ impl Speech for Transcriber {
     fn transcribe(&mut self, mut audio: Vec<f32>) -> Result<String, Error> {
         audio.resize(audio.len().max(MIN_SAMPLES), 0.0);
         let transcript = self.session.run(&audio, &self.options).map_err(failed)?;
-        Ok(transcript.text.trim().to_owned())
+        Ok(spoken(&transcript.text).to_owned())
     }
 }
 
@@ -61,6 +70,39 @@ fn load(path: &Path) -> Result<Model, Error> {
     Model::load_with(path, &options).map_err(failed)
 }
 
+/// The code the model knows the language by, or `None` to detect it.
+fn code(model: DictationModel, language: DictationLanguage) -> Option<&'static str> {
+    match (model, language) {
+        (DictationModel::Parakeet, _) | (_, DictationLanguage::Auto) => None,
+        (DictationModel::Whisper, DictationLanguage::English) => Some("en"),
+        (DictationModel::Whisper, DictationLanguage::Spanish) => Some("es"),
+    }
+}
+
+/// Drops the descriptions of sounds Whisper writes, such as `[BLANK_AUDIO]` or
+/// `(music)`.
+fn spoken(text: &str) -> &str {
+    let text = text.trim();
+    let described = (text.starts_with('[') && text.ends_with(']'))
+        || (text.starts_with('(') && text.ends_with(')'));
+    if described { "" } else { text }
+}
+
 fn failed(error: transcribe_cpp::Error) -> Error {
     Error::Transcription(error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sound_descriptions_are_not_text() {
+        assert_eq!(spoken(" [BLANK_AUDIO] "), "");
+        assert_eq!(spoken("(music)"), "");
+        assert_eq!(
+            spoken(" Fix the bug (the second one). "),
+            "Fix the bug (the second one)."
+        );
+    }
 }

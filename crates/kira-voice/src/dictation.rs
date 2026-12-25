@@ -13,6 +13,8 @@ use std::{
 use serde::Serialize;
 use ts_rs::TS;
 
+use kira_core::{DictationLanguage, DictationModel};
+
 use crate::{
     Error, ModelStore,
     audio::{self, Input},
@@ -58,6 +60,8 @@ impl Dictation {
     /// Opens the microphone and starts transcribing, reporting to `on_event`
     /// from another thread. Speech is captured while the model loads.
     ///
+    /// `language` only matters to a model that lets it be chosen.
+    ///
     /// Blocks until the microphone is open.
     ///
     /// # Errors
@@ -65,10 +69,16 @@ impl Dictation {
     /// Fails if the model is not downloaded or the microphone cannot be used.
     pub fn start(
         models: &ModelStore,
+        model: DictationModel,
+        language: DictationLanguage,
         on_event: impl FnMut(DictationEvent) + Send + 'static,
     ) -> Result<Self, Error> {
-        let files = models.installed().ok_or(Error::ModelMissing)?;
-        Self::spawn(audio::record, move || Transcriber::load(&files), on_event)
+        let files = models.installed(model).ok_or(Error::ModelMissing)?;
+        Self::spawn(
+            audio::record,
+            move || Transcriber::load(&files, model, language),
+            on_event,
+        )
     }
 
     /// Runs a dictation with any microphone and model, so tests can check that

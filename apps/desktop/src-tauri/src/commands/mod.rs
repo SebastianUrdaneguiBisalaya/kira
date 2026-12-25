@@ -44,7 +44,7 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         desktop::set_menu_labels,
         updates::check_for_update,
         updates::install_update,
-        voice::voice_model_status,
+        voice::voice_models,
         voice::download_voice_model,
         voice::cancel_voice_download,
         voice::delete_voice_model,
