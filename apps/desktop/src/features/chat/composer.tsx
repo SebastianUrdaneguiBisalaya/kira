@@ -62,6 +62,13 @@ import { useSessionRecord, useSuggestedWorkspace } from "./use-composer-data";
 import { tokenAt, useSuggestions } from "./use-suggestions";
 import type { Suggestion } from "./use-suggestions";
 
+/**
+ * The group dims itself while any button in it is disabled. Here one often is, such as sending with
+ * nothing written, and the box can still be used.
+ */
+const NEVER_DIMMED =
+  "has-disabled:[&:not(:has([popover]_:disabled))]:bg-transparent has-disabled:[&:not(:has([popover]_:disabled))]:opacity-100 dark:has-disabled:[&:not(:has([popover]_:disabled))]:bg-input/30";
+
 interface Attachment {
   id: number;
   preview: string;
@@ -417,7 +424,7 @@ export function Composer({ session }: { session: SessionId | null }) {
             <SessionUsage totals={chat.totals} />
           </div>
         )}
-        <InputGroup className="rounded-xl">
+        <InputGroup className={`rounded-xl ${NEVER_DIMMED}`}>
           {guest && (
             <InputGroupAddon align="block-start">
               <Badge variant="secondary" className="h-6 pr-0.5">
