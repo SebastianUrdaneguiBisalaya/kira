@@ -479,19 +479,32 @@ export const es: Messages = {
   "settings.appearance.tintStrength": "Intensidad del color",
   "settings.appearance.tintStrength.hint": "No tiene efecto en Neutro.",
   "settings.dictation": "Dictado",
+  "settings.dictation.language": "Idioma",
+  "settings.dictation.language.auto": "Detectar automáticamente",
+  "settings.dictation.language.english": "Inglés",
+  "settings.dictation.language.hint":
+    "El idioma en que hablas. Detectarlo funciona por frase y puede fallar en las cortas.",
+  "settings.dictation.language.spanish": "Español",
   "settings.dictation.model": "Modelo",
   "settings.dictation.model.cancel": "Cancelar",
   "settings.dictation.model.delete": "Borrar",
   "settings.dictation.model.delete.confirm": "Borrar modelo",
   "settings.dictation.model.delete.description":
-    "El modelo ({size} MB) se borra de este equipo. El dictado deja de funcionar hasta que lo descargues de nuevo.",
-  "settings.dictation.model.delete.title": "Borrar el modelo de dictado",
+    "El modelo ({size} MB) se borra de este equipo. Para volver a usarlo tendrás que descargarlo de nuevo.",
+  "settings.dictation.model.delete.title": "Borrar {name}",
   "settings.dictation.model.download": "Descargar ({size} MB)",
   "settings.dictation.model.downloading": "Descargando el modelo",
   "settings.dictation.model.hint":
-    "Parakeet v3 entiende español, inglés y 23 idiomas europeos más, y detecta cuál hablas. Se descarga una vez; el audio no sale de este equipo ni se guarda.",
+    "El que usa el dictado. El audio no sale de este equipo ni se guarda.",
   "settings.dictation.model.installed":
-    "Parakeet v3 está listo y detecta el idioma que hablas. El audio no sale de este equipo ni se guarda. Antes de desinstalar Kira, borra aquí el modelo para liberar {size} MB.",
+    "Listo. Antes de desinstalar Kira, bórralo aquí para liberar {size} MB.",
+  "settings.dictation.model.missing":
+    "Este modelo aún no está descargado. Descárgalo abajo para dictar.",
+  "settings.dictation.model.parakeet": "Parakeet v3 (recomendado)",
+  "settings.dictation.model.parakeet.hint":
+    "Rápido en cualquier equipo. Español, inglés y 23 idiomas europeos más, que detecta al hablar.",
+  "settings.dictation.model.whisper": "Whisper Large v3 Turbo",
+  "settings.dictation.model.whisper.hint": "Unos 100 idiomas. Lento sin GPU.",
   "settings.editor": "Editor",
   "settings.editor.hint": "Donde se abren los proyectos y worktrees.",
   "settings.github": "GitHub",

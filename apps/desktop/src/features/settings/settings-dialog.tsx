@@ -103,7 +103,7 @@ const sections: Section[] = [
     id: "dictation",
     group: 1,
     title: "settings.dictation",
-    terms: ["settings.dictation.model"],
+    terms: ["settings.dictation.model", "settings.dictation.language"],
     icon: MicIcon,
     Content: DictationSection,
   },

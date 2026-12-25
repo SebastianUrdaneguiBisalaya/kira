@@ -1,53 +1,52 @@
-/** The dictation model: whether it is installed, and its download. Shared by settings and the composer. */
+/** The dictation models: which are installed, and the download in progress. */
 import { create } from "zustand";
 
 import { voice } from "@kira/ipc";
-import type { CommandError, ModelProgress, ModelStatus } from "@kira/ipc";
+import type { CommandError, DictationModel, ModelProgress, ModelStatus } from "@kira/ipc";
 
-interface DictationModelState {
-  /** `null` until it is read. */
-  status: ModelStatus | null;
-  /** Set while the model downloads. */
-  progress: ModelProgress | null;
+interface DictationModelsState {
+  /** `null` until they are read. */
+  models: ModelStatus[] | null;
+  /** The model being downloaded, one at a time, and how much has arrived. */
+  download: { model: DictationModel; progress: ModelProgress } | null;
   /** The last download or deletion that failed, in the words of the backend. */
-  failed: string | null;
+  failed: { model: DictationModel; message: string } | null;
   refresh: () => Promise<void>;
-  download: () => Promise<void>;
+  start: (model: DictationModel) => Promise<void>;
   cancel: () => Promise<void>;
-  remove: () => Promise<void>;
+  remove: (model: DictationModel) => Promise<void>;
 }
 
 const messageOf = (error: unknown) => (error as { message?: string } | null)?.message ?? "";
 
-export const useDictationModel = create<DictationModelState>()((set, get) => ({
-  status: null,
-  progress: null,
+export const useDictationModels = create<DictationModelsState>()((set, get) => ({
+  models: null,
+  download: null,
   failed: null,
 
   refresh: async () => {
     try {
-      set({ status: await voice.modelStatus() });
+      set({ models: await voice.models() });
     } catch (error) {
       console.error(error);
     }
   },
 
-  download: async () => {
-    const { status, progress } = get();
-    if (progress !== null) {
+  start: async (model) => {
+    if (get().download !== null) {
       return;
     }
-    set({ progress: { downloaded: 0, total: status?.size ?? 0 }, failed: null });
+    set({ download: { model, progress: { downloaded: 0, total: 0 } }, failed: null });
     try {
-      await voice.downloadModel((next) => set({ progress: next }));
+      await voice.downloadModel(model, (progress) => set({ download: { model, progress } }));
     } catch (error) {
       // Cancelling is the user's choice, not a failure.
       if ((error as CommandError | null)?.code !== "cancelled") {
         console.error(error);
-        set({ failed: messageOf(error) });
+        set({ failed: { model, message: messageOf(error) } });
       }
     } finally {
-      set({ progress: null });
+      set({ download: null });
       await get().refresh();
     }
   },
@@ -60,13 +59,13 @@ export const useDictationModel = create<DictationModelState>()((set, get) => ({
     }
   },
 
-  remove: async () => {
+  remove: async (model) => {
     set({ failed: null });
     try {
-      await voice.deleteModel();
+      await voice.deleteModel(model);
     } catch (error) {
       console.error(error);
-      set({ failed: messageOf(error) });
+      set({ failed: { model, message: messageOf(error) } });
     }
     await get().refresh();
   },
