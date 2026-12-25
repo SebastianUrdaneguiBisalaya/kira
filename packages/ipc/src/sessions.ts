@@ -11,6 +11,7 @@ import type {
   MessageMatch,
   ModelId,
   NewSessionRequest,
+  Overlap,
   Page,
   PermissionDecision,
   PermissionId,
@@ -71,6 +72,8 @@ export const sessions = {
   /** The session that works on the branch of an open pull request, created if there is none. */
   forPullRequest: (request: PullRequestSessionRequest) =>
     invoke<SessionRecord>("pull_request_session", { request }),
+  /** Recent sessions of the project that changed the same files in another folder. */
+  overlaps: (id: SessionId) => invoke<Overlap[]>("session_overlaps", { id }),
   rename: (id: SessionId, title: string) => invoke<void>("rename_session", { id, title }),
   setSettings: (
     id: SessionId,

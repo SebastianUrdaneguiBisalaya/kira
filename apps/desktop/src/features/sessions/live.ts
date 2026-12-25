@@ -2,7 +2,7 @@
 import { create } from "zustand";
 
 import { git } from "@kira/ipc";
-import type { FileChange, Project, SessionRecord } from "@kira/ipc";
+import type { FileChange, Overlap, Project, SessionRecord } from "@kira/ipc";
 
 interface Live {
   session: SessionRecord | null;
@@ -19,6 +19,8 @@ interface Live {
   upstream: string | null;
   ahead: number;
   behind: number;
+  /** Other sessions that changed the same files in another folder. */
+  overlaps: Overlap[];
   /** Sessions working, in all projects. */
   running: number;
 }
@@ -33,6 +35,7 @@ export const useLive = create<Live>()(() => ({
   upstream: null,
   ahead: 0,
   behind: 0,
+  overlaps: [],
   running: 0,
 }));
 

@@ -9,6 +9,7 @@ mod branch;
 mod error;
 mod guest;
 mod leftover;
+mod overlap;
 mod project;
 mod restore;
 mod review;
@@ -33,6 +34,7 @@ use tokio::{sync::broadcast, task::JoinSet};
 
 pub use error::{Error, Result};
 pub use leftover::{LeftoverState, LeftoverWorktree};
+pub use overlap::Overlap;
 pub use review::{Finding, Review};
 pub use update::{Change, GuestUpdate, RunningGuest, RunningSubagent, SessionUpdate, Workspace};
 

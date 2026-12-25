@@ -26,6 +26,7 @@ import { useLive } from "../features/sessions/live";
 import { useStartNewHere } from "../features/sessions/navigation";
 import { RenameDialog } from "../features/sessions/rename-dialog";
 import { useLiveSession } from "../features/sessions/use-live-session";
+import { useOverlaps } from "../features/sessions/use-overlaps";
 import { useSessionCommands } from "../features/sessions/use-session-commands";
 import { SettingsDialog } from "../features/settings/settings-dialog";
 import { useUpdates } from "../features/updates/store";
@@ -121,6 +122,7 @@ export function AppLayout({
   usePaletteCommands(commands);
   useSessionCommands();
   useLiveSession();
+  useOverlaps();
   useProjectsSync();
   useGithubWatch();
 

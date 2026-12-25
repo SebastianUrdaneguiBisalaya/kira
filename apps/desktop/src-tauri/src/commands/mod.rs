@@ -71,6 +71,7 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         sessions::create_session,
         sessions::start_issue_session,
         sessions::pull_request_session,
+        sessions::session_overlaps,
         sessions::rename_session,
         sessions::set_session_settings,
         sessions::delete_session,

@@ -1653,3 +1653,27 @@ async fn a_folder_inside_another_repository_is_not_taken_for_its_worktree() {
 
     assert_eq!(found[0].state, LeftoverState::Unknown);
 }
+
+#[tokio::test]
+async fn finds_sessions_that_change_the_same_file_in_another_folder() {
+    let app = App::new().await;
+    let project = Project::new(&app).await;
+    let open = project.session(&app, project.folder()).await;
+    // Its changes cannot be told apart from those of the open one.
+    project.session(&app, project.folder()).await;
+    let (other, tree) = project.worktree_session(&app).await;
+    let overlaps = async || app.manager.overlaps(&open).await.expect("compares");
+
+    std::fs::write(tree.join("a.txt"), "theirs").expect("writes");
+    assert_eq!(overlaps().await, []);
+
+    std::fs::write(project.folder().join("a.txt"), "mine").expect("writes");
+    let found = overlaps().await;
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].session, other);
+    assert_eq!(found[0].files, ["a.txt"]);
+
+    // A folder deleted by hand is left out.
+    std::fs::remove_dir_all(&tree).expect("removes");
+    assert_eq!(overlaps().await, []);
+}

@@ -664,3 +664,61 @@ mod branch_worktree {
         assert_eq!(head(&temp.root()), local);
     }
 }
+
+mod overlap {
+    use super::*;
+
+    /// The project folder and a worktree of it, both at the same commit.
+    async fn two() -> (Temp, Repository, Repository) {
+        let temp = Temp::new();
+        temp.write("b.txt", "b\n");
+        temp.write("c.txt", "c\n");
+        temp.git(&["add", "--all"]);
+        temp.git(&["commit", "--quiet", "--message=more"]);
+        let here = temp.open().await;
+        let there = here
+            .add_worktree(&temp.base.join("tree"), "other")
+            .await
+            .expect("adds");
+        (temp, here, there)
+    }
+
+    #[tokio::test]
+    async fn finds_what_both_changed_committed_or_not() {
+        let (temp, here, there) = two().await;
+        let tree = there.root().to_path_buf();
+        let write = |path: &str, text: &str| fs::write(tree.join(path), text).expect("write");
+
+        // Committed here, uncommitted there.
+        temp.write("a.txt", "mine\n");
+        temp.git(&["commit", "--quiet", "--all", "--message=mine"]);
+        write("a.txt", "theirs\n");
+        // New on both sides.
+        temp.write("new.txt", "mine\n");
+        write("new.txt", "other\n");
+        // Deleted here, changed there.
+        fs::remove_file(temp.root().join("c.txt")).expect("removes");
+        write("c.txt", "changed\n");
+        // Only on one side.
+        temp.write("b.txt", "mine\n");
+        write("only.txt", "theirs\n");
+        // The same on both.
+        temp.write("same.txt", "same\n");
+        write("same.txt", "same\n");
+
+        let expected = ["a.txt", "c.txt", "new.txt"];
+        assert_eq!(here.overlap(&there).await.expect("compares"), expected);
+        assert_eq!(there.overlap(&here).await.expect("compares"), expected);
+    }
+
+    #[tokio::test]
+    async fn merged_work_no_longer_overlaps() {
+        let (temp, here, there) = two().await;
+        fs::write(there.root().join("a.txt"), "theirs\n").expect("write");
+        git_in(there.root(), &["commit", "--quiet", "--all", "--message=t"]);
+        temp.git(&["merge", "--quiet", "other"]);
+        temp.write("a.txt", "after the merge\n");
+
+        assert!(here.overlap(&there).await.expect("compares").is_empty());
+    }
+}

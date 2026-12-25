@@ -874,6 +874,20 @@ findings: Array<Finding>,
  */
 partial: boolean, };
 
+export type Overlap = { 
+/**
+ * The other session, the latest one in its folder.
+ */
+session: SessionId, 
+/**
+ * Its title.
+ */
+title: string, 
+/**
+ * The files, from the top of the repository. Never empty.
+ */
+files: Array<string>, };
+
 export type Workspace = "projectFolder" | "newWorktree";
 
 export type LeftoverWorktree = { 
