@@ -579,6 +579,7 @@ export const es: Messages = {
   "limits.label": "Límite de {window}",
   "limits.pending": "Se actualiza con el próximo mensaje",
   "limits.resets": "Se reinicia {date}",
+  "limits.title": "Límites de {agent}",
   "statusBar.noBranch": "Sin rama",
   "statusBar.noProject": "Sin proyecto",
   "statusBar.noSessions": "Ninguna sesión activa",

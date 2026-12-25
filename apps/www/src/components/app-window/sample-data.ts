@@ -32,10 +32,8 @@ export const changes = [
   { path: "tests/coupon.test.ts", letter: "A", added: 31, removed: 0 },
 ];
 
-export const limits = [
-  { window: "5h", percent: 42 },
-  { window: "7d", percent: 18 },
-];
+/** The weekly limit of each agent's account. */
+export const limits = { claude: 42, codex: 18 };
 
 /** Part of the change to `total.ts`, numbered as in the file it leaves, or as before if removed. */
 export const diff: {

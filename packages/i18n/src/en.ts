@@ -573,6 +573,7 @@ export const en = {
   "limits.label": "{window} limit",
   "limits.pending": "Updates with the next message",
   "limits.resets": "Resets {date}",
+  "limits.title": "{agent} limits",
   "statusBar.noBranch": "No branch",
   "statusBar.noProject": "No project",
   "statusBar.noSessions": "No sessions running",
