@@ -17,10 +17,12 @@ export interface ModelGroup {
 export function ModelGroups({
   groups,
   choice,
+  disabled,
   onChoice,
 }: {
   groups: ModelGroup[];
   choice: ModelChoice | null;
+  disabled?: boolean;
   onChoice: (choice: ModelChoice) => void;
 }) {
   return groups.map((group) => (
@@ -30,6 +32,7 @@ export function ModelGroups({
           key={model.id}
           value={`model:${group.id}:${model.id}`}
           data-checked={choice?.provider === group.id && choice.model === model.id}
+          disabled={disabled}
           className="text-xs"
           onSelect={() => onChoice({ provider: group.id, model: model.id })}
         >
