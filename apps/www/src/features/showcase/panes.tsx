@@ -63,20 +63,27 @@ export const panes: Pane[] = [
     label: "A comment under a line of a diff, and the button that sends the comments to the agent",
   },
   {
-    id: "second-opinion",
+    id: "shared-work",
     title: "One message, several agents",
     text: (
       <>
         Mention <Mention name="claude" Icon={ClaudeAI} /> and{" "}
-        <Mention name="codex" Icon={OpenAIDark} /> to share the work: each does its part and you get
-        the results together. Or have the other agent review the whole diff, and choose which of its
-        comments go to yours.
+        <Mention name="codex" Icon={OpenAIDark} /> to share the work. They do their parts at the
+        same time, those that change files in their own git worktree, and you get the results
+        together. Follow each one, or stop only that one.
       </>
     ),
     scene: "guest",
-    parts: ["guest", "agent-review"],
-    label:
-      "A message that gives a task to Claude and another to Codex, and a review of the changes",
+    parts: ["guest"],
+    label: "A message that gives a task to Claude and another to Codex, and both working on them",
+  },
+  {
+    id: "second-opinion",
+    title: "A second opinion on the diff",
+    text: "Have the other agent review all the changes. It leaves its comments on the lines they are about, and you choose which ones go to the agent of the session.",
+    scene: "review",
+    parts: ["agent-comment", "agent-review"],
+    label: "A comment by Codex under a line of the diff, and the button to choose what to send",
   },
   {
     id: "restore",
@@ -84,5 +91,13 @@ export const panes: Pane[] = [
     text: "Restore the files of a session to how they were before any message. Tokens, the space left in the context window and, with Claude, the cost stay visible while you work.",
     parts: ["restore", "usage"],
     label: "The button that restores files under a message, and the usage of the session",
+  },
+  {
+    id: "statistics",
+    title: "See where your usage goes",
+    text: "One page with your activity of the last year, and your turns, tokens and time worked of the last day, week, month or quarter, with the cost when the agent reports it. Compare agents, projects and models, also after deleting their sessions.",
+    scene: "statistics",
+    parts: ["statistics"],
+    label: "The statistics page: a year of activity, the totals of a month and the tokens by agent",
   },
 ];

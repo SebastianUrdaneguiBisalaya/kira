@@ -4,10 +4,19 @@ import { useEffect, useMemo, useState } from "react";
 import { appScale } from "#hooks/use-fit-scale";
 
 import type { Box } from "./camera";
+import { hidesSidebar } from "./window-frame";
 import type { Scene } from "./window-frame";
 
 /** Parts that the narrow window has, so a phone can show them without cropping. */
-const chatParts = new Set(["approval", "restore", "usage", "comment", "guest"]);
+const narrowParts = new Set([
+  "approval",
+  "restore",
+  "usage",
+  "comment",
+  "guest",
+  "agent-comment",
+  "statistics",
+]);
 
 const sizes = {
   full: { width: 1180, height: 720 },
@@ -38,7 +47,7 @@ export function useSpotlight(
   }, [stage]);
 
   const variant: keyof typeof sizes =
-    area && area.width < 620 && parts.some((part) => chatParts.has(part)) ? "narrow" : "full";
+    area && area.width < 620 && parts.some((part) => narrowParts.has(part)) ? "narrow" : "full";
   const shown = area !== null;
 
   useEffect(() => {
@@ -71,7 +80,7 @@ export function useSpotlight(
   }, [frame, parts, shown, variant]);
 
   // Without its sidebar, the window can shrink to the stage and show its parts whole.
-  const room = scene === "guest" && area ? area.width / appScale : Infinity;
+  const room = hidesSidebar(scene) && area ? area.width / appScale : Infinity;
   const size = useMemo(
     () => ({ width: Math.min(sizes[variant].width, room), height: sizes[variant].height }),
     [variant, room],

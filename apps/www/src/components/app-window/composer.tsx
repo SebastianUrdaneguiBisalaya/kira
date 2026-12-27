@@ -18,12 +18,13 @@ import {
 import { Progress } from "@kira/ui/components/progress";
 
 import { subagents } from "./sample-data";
+import type { Scene } from "./window-frame";
 
-/** The running subagents while it is `working`, the usage of the session and the message box. */
-export function Composer({ working }: { working: boolean }) {
+/** The running subagents of the agent, the usage of the session and the message box. */
+export function Composer({ scene, working }: { scene: Scene; working: boolean }) {
   return (
     <div data-part="composer" className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
-      {working && (
+      {scene === "working" && (
         <ul data-part="subagent-bar" className="flex flex-col gap-1">
           {subagents.map((subagent) => (
             <li key={subagent.name} className="flex items-center gap-2 text-muted-foreground">

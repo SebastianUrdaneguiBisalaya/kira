@@ -14,6 +14,7 @@ import { Button } from "@kira/ui/components/button";
 import { Checkbox } from "@kira/ui/components/checkbox";
 import { Textarea } from "@kira/ui/components/textarea";
 
+import { tasks } from "./guest-chat";
 import { AgentReview, ReviewBar } from "./review";
 import { changes, session, subagents } from "./sample-data";
 import type { Scene } from "./window-frame";
@@ -26,6 +27,12 @@ function Section({ part, title, children }: { part: string; title: string; child
     </section>
   );
 }
+
+/** What runs now: the subagents of the agent, or the agents it gave tasks to. */
+const running = {
+  working: subagents.map(({ name, elapsed }) => ({ name, elapsed, Icon: BotIcon })),
+  guest: tasks.map(({ title, elapsed, Icon }) => ({ name: title, elapsed, Icon })),
+};
 
 /** The floating panel: where the session works, its subagents, what it changed and its review. */
 export function Panel({ scene }: { scene: Scene }) {
@@ -49,15 +56,15 @@ export function Panel({ scene }: { scene: Scene }) {
           Open in editor
         </Button>
       </Section>
-      {scene === "working" && (
+      {(scene === "working" || scene === "guest") && (
         <Section part="subagents" title="Subagents">
           <ul className="flex flex-col gap-1.5">
-            {subagents.map((subagent) => (
-              <li key={subagent.name} className="flex items-center gap-2 text-xs">
-                <BotIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1 truncate">{subagent.name}</span>
-                <span className="text-muted-foreground tabular-nums">{subagent.elapsed}</span>
-                <Button variant="ghost" size="icon-xs" aria-label={`Stop ${subagent.name}`}>
+            {running[scene].map(({ name, elapsed, Icon }) => (
+              <li key={name} className="flex items-center gap-2 text-xs">
+                <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">{name}</span>
+                <span className="text-muted-foreground tabular-nums">{elapsed}</span>
+                <Button variant="ghost" size="icon-xs" aria-label={`Stop ${name}`}>
                   <SquareIcon />
                 </Button>
               </li>
@@ -80,7 +87,7 @@ export function Panel({ scene }: { scene: Scene }) {
               </li>
             ))}
           </ul>
-          {scene === "guest" && (
+          {scene === "review" && (
             <div data-part="agent-review" className="flex flex-col gap-2">
               <AgentReview />
               <ReviewBar ready={2} undecided={1} />
