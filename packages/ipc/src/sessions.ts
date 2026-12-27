@@ -28,20 +28,20 @@ import type {
   RestorePoint,
   Review,
   RunningSubagent,
+  SessionCounts,
   SessionCursor,
   SessionFilter,
   SessionId,
-  ProjectSessions,
   ProviderLimits,
   PullRequestSessionRequest,
   SessionRecord,
-  SessionState,
   SubagentId,
   SlashCommand,
   StoredMessage,
   TaskSummary,
   TurnExtensions,
   Usage,
+  WorkingTask,
   Workspace,
 } from "./bindings";
 
@@ -66,8 +66,10 @@ export const sessions = {
   refreshBranches: () => invoke<void>("refresh_branches"),
   list: (filter: Partial<SessionFilter>) =>
     invoke<Page<SessionRecord, SessionCursor>>("list_sessions", { filter }),
-  /** How many sessions each project has in these states (any if empty). */
-  counts: (states: SessionState[]) => invoke<ProjectSessions[]>("session_counts", { states }),
+  /** How many sessions of a project, or of all of them, there are in each state. */
+  counts: (project: ProjectId | null) => invoke<SessionCounts>("session_counts", { project }),
+  /** The tasks that agents are doing now for the agents of the sessions. */
+  workingTasks: () => invoke<WorkingTask[]>("working_tasks"),
   get: (id: SessionId) => invoke<SessionRecord>("get_session", { id }),
   create: (request: NewSessionRequest) => invoke<SessionRecord>("create_session", { request }),
   /** A session for an open issue, in the project folder or a new worktree. Its first message is returned, not sent. */

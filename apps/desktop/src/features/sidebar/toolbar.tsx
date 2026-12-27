@@ -1,52 +1,29 @@
 import { useNavigate } from "@tanstack/react-router";
-import {
-  CheckIcon,
-  ClockIcon,
-  DownloadIcon,
-  FolderIcon,
-  FolderPlusIcon,
-  GitPullRequestIcon,
-  LoaderIcon,
-} from "lucide-react";
+import { DownloadIcon, FolderIcon, FolderPlusIcon, GitPullRequestIcon } from "lucide-react";
 import { useCallback } from "react";
-import type { ReactNode } from "react";
 
 import { IconButton } from "#components/icon-button";
-import type { Project, SessionState } from "@kira/ipc";
+import type { Project } from "@kira/ipc";
 import { Button } from "@kira/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@kira/ui/components/dropdown-menu";
-import { ToggleGroup, ToggleGroupItem } from "@kira/ui/components/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kira/ui/components/tooltip";
 
 import { useText } from "../preferences/store";
 import { useAddProject } from "../projects/add-project";
 import { useProjectDialog } from "../projects/dialog-store";
+import { ProjectSelector } from "./project-selector";
 import { useSidebar } from "./store";
 
-const stateIcons: { state: SessionState; icon: ReactNode }[] = [
-  { state: "working", icon: <LoaderIcon /> },
-  { state: "waiting", icon: <ClockIcon /> },
-  { state: "done", icon: <CheckIcon /> },
-];
-
-const isState = (value: string): value is SessionState =>
-  stateIcons.some((item) => item.state === value);
-
-/** Two rows: projects and which one to list, then which states to show. They fit the sidebar's width. */
+/** Which project to list, how to add one and its GitHub page, in one row. */
 export function Toolbar({ projects }: { projects: Project[] }) {
   const t = useText();
   const addProject = useAddProject();
   const project = useSidebar((state) => state.project);
-  const states = useSidebar((state) => state.states);
-  const setProject = useSidebar((state) => state.setProject);
-  const setStates = useSidebar((state) => state.setStates);
   const showProjectDialog = useProjectDialog((state) => state.show);
   const navigate = useNavigate();
   // The project the list is narrowed to, or the first one.
@@ -62,98 +39,45 @@ export function Toolbar({ projects }: { projects: Project[] }) {
   }, [navigate, githubProject]);
 
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-1">
-        <DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <DropdownMenuTrigger
-                  render={
-                    <Button variant="ghost" size="icon-sm" aria-label={t("sidebar.addProject")} />
-                  }
-                />
-              }
-            >
-              <FolderPlusIcon />
-            </TooltipTrigger>
-            <TooltipContent side="bottom">{t("sidebar.addProject")}</TooltipContent>
-          </Tooltip>
-          <DropdownMenuContent align="start" className="min-w-[11.2rem]">
-            <DropdownMenuItem onClick={() => void addProject()}>
-              <FolderIcon />
-              {t("projects.open")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => showProjectDialog({ kind: "create" })}>
-              <FolderPlusIcon />
-              {t("projects.create")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => showProjectDialog({ kind: "clone" })}>
-              <DownloadIcon />
-              {t("projects.clone")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <IconButton
-          label={t("sidebar.github")}
-          disabled={githubProject === undefined}
-          onClick={openGitHub}
-        >
-          <GitPullRequestIcon />
-        </IconButton>
-        <div className="ml-auto">
-          <DropdownMenu>
-            <Tooltip>
-              <TooltipTrigger
+    <div className="flex items-center gap-1">
+      <ProjectSelector />
+      <DropdownMenu>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <DropdownMenuTrigger
                 render={
-                  <DropdownMenuTrigger
-                    render={
-                      <Button
-                        variant={project ? "secondary" : "ghost"}
-                        size="icon-sm"
-                        aria-label={t("sidebar.filter.project")}
-                      />
-                    }
-                  />
+                  <Button variant="ghost" size="icon-sm" aria-label={t("sidebar.addProject")} />
                 }
-              >
-                <FolderIcon />
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{t("sidebar.filter.project")}</TooltipContent>
-            </Tooltip>
-            <DropdownMenuContent align="end">
-              <DropdownMenuRadioGroup
-                value={project ?? ""}
-                onValueChange={(value) => setProject(value === "" ? null : value)}
-              >
-                <DropdownMenuRadioItem value="">
-                  {t("sidebar.filter.allProjects")}
-                </DropdownMenuRadioItem>
-                {projects.map((item) => (
-                  <DropdownMenuRadioItem key={item.id} value={item.id}>
-                    {item.name}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </div>
-      <ToggleGroup
-        multiple
-        size="sm"
-        spacing={1}
-        className="w-full"
-        value={states}
-        onValueChange={(value) => setStates(value.filter(isState))}
+              />
+            }
+          >
+            <FolderPlusIcon />
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{t("sidebar.addProject")}</TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent align="start" className="min-w-[11.2rem]">
+          <DropdownMenuItem onClick={() => void addProject()}>
+            <FolderIcon />
+            {t("projects.open")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => showProjectDialog({ kind: "create" })}>
+            <FolderPlusIcon />
+            {t("projects.create")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => showProjectDialog({ kind: "clone" })}>
+            <DownloadIcon />
+            {t("projects.clone")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <IconButton
+        label={t("sidebar.github")}
+        disabled={githubProject === undefined}
+        onClick={openGitHub}
       >
-        {stateIcons.map(({ state, icon }) => (
-          <ToggleGroupItem key={state} value={state} className="flex-1 gap-1 text-xs">
-            {icon}
-            {t(`sidebar.state.${state}`)}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+        <GitPullRequestIcon />
+      </IconButton>
     </div>
   );
 }

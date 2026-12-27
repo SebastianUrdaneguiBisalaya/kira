@@ -747,15 +747,19 @@ after: SessionCursor | null,
  */
 limit: number, };
 
-export type ProjectSessions = { 
+export type SessionCounts = { 
 /**
- * The project.
+ * Those that need the user.
  */
-projectId: ProjectId, 
+waiting: number, 
 /**
- * Its sessions, in the states asked for.
+ * Those whose agent is working.
  */
-count: number, };
+working: number, 
+/**
+ * Those whose last turn finished.
+ */
+done: number, };
 
 export type StoredMessage = { 
 /**
@@ -811,6 +815,24 @@ error: string | null,
  * The branch with its work, if it has one.
  */
 branch: string | null, };
+
+export type WorkingTask = { 
+/**
+ * Which one.
+ */
+id: number, 
+/**
+ * The session whose agent gave it.
+ */
+sessionId: SessionId, 
+/**
+ * What it is, in a few words.
+ */
+title: string, 
+/**
+ * The agent that does it.
+ */
+agent: ProviderId, };
 
 export type MessageMatch = { 
 /**

@@ -14,29 +14,28 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@kira/ui/components/too
 import { usePalette } from "../palette/store";
 import { useText } from "../preferences/store";
 import { useAddProject } from "../projects/add-project";
+import { useProjects } from "../projects/store";
 import { Profile } from "./profile";
 import { SessionList } from "./session-list";
 import { SkeletonRows } from "./skeleton-rows";
-import { useSidebar } from "./store";
 import { Toolbar } from "./toolbar";
 import { useSidebarData } from "./use-sidebar-data";
 
-/** The left sidebar: where to start, how to narrow, and every session by project. */
+/** The left sidebar: where to start, how to narrow, and every session by state. */
 export function Sidebar() {
   const t = useText();
   const addProject = useAddProject();
   const setPaletteOpen = usePalette((state) => state.setOpen);
-  const filtered = useSidebar((state) => state.states.length > 0);
-  const { projects, allProjects, availableProjects, counts, items, loaded, hasMore, loadMore } =
-    useSidebarData();
+  const projects = useProjects((state) => state.available);
+  const noProjects = useProjects((state) => state.all.length === 0);
+  const projectsLoaded = useProjects((state) => state.loaded);
+  const { counts, active, done, tasks, loaded, hasMore, loadMore } = useSidebarData();
 
-  const noProjects = allProjects.length === 0;
-  // Without a filter the projects are listed even with no sessions: their menu is there.
-  const noResults = filtered && items.length === 0;
+  const noSessions = counts !== null && counts.waiting + counts.working + counts.done === 0;
 
   return (
     <div className="flex h-full flex-col gap-2 p-2 text-xs">
-      <Toolbar projects={availableProjects} />
+      <Toolbar projects={projects} />
       <Tooltip>
         <TooltipTrigger
           render={
@@ -56,16 +55,16 @@ export function Sidebar() {
           <ShortcutHint action="openPalette" />
         </TooltipContent>
       </Tooltip>
-      {!loaded ? (
+      {!counts || !loaded || !projectsLoaded ? (
         <SkeletonRows count={6} />
-      ) : noProjects || noResults ? (
+      ) : noProjects || noSessions ? (
         <Empty className="p-2">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               {noProjects ? <FolderPlusIcon /> : <MessageSquareIcon />}
             </EmptyMedia>
             {/* With no projects, the button says it all. */}
-            {!noProjects && <EmptyTitle>{t("sidebar.empty.results")}</EmptyTitle>}
+            {!noProjects && <EmptyTitle>{t("sidebar.empty.sessions")}</EmptyTitle>}
           </EmptyHeader>
           {noProjects && (
             <EmptyContent>
@@ -78,9 +77,10 @@ export function Sidebar() {
         </Empty>
       ) : (
         <SessionList
-          projects={projects}
-          items={items}
           counts={counts}
+          active={active}
+          done={done}
+          tasks={tasks}
           hasMore={hasMore}
           loadMore={loadMore}
         />

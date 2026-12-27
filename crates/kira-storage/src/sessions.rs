@@ -107,14 +107,16 @@ pub struct SessionFilter {
     pub limit: u32,
 }
 
-/// How many sessions a project has.
-#[derive(Clone, Debug, Serialize, ts_rs::TS)]
+/// How many sessions there are in each state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
-pub struct ProjectSessions {
-    /// The project.
-    pub project_id: ProjectId,
-    /// Its sessions, in the states asked for.
-    pub count: u32,
+pub struct SessionCounts {
+    /// Those that need the user.
+    pub waiting: u32,
+    /// Those whose agent is working.
+    pub working: u32,
+    /// Those whose last turn finished.
+    pub done: u32,
 }
 
 pub(crate) fn mode_text(mode: PermissionMode) -> &'static str {
@@ -323,32 +325,27 @@ impl Storage {
         .await
     }
 
-    /// How many sessions each project has in `states` (any state if empty). Projects
-    /// without sessions are left out.
+    /// How many sessions of `project`, or of all of them, there are in each state.
     ///
     /// # Errors
     ///
     /// Fails if the database cannot be read.
-    pub async fn session_counts(&self, states: Vec<SessionState>) -> Result<Vec<ProjectSessions>> {
+    pub async fn session_counts(&self, project: Option<ProjectId>) -> Result<SessionCounts> {
         self.run(move |connection| {
-            // The three states are fixed placeholders, so a short list repeats its first one.
-            let mut names = states.iter().copied().map(state_text);
-            let first = names.next();
-            let second = names.next().or(first);
-            let third = names.next().or(first);
             let mut statement = connection.prepare_cached(
-                "SELECT project_id, COUNT(*) FROM sessions
-                 WHERE (?1 IS NULL OR state IN (?1, ?2, ?3))
-                 GROUP BY project_id",
+                "SELECT COUNT(*) FILTER (WHERE state = 'waiting'),
+                        COUNT(*) FILTER (WHERE state = 'working'),
+                        COUNT(*) FILTER (WHERE state = 'done')
+                 FROM sessions
+                 WHERE (?1 IS NULL OR project_id = ?1)",
             )?;
-            let counts = statement
-                .query_map(params![first, second, third], |row| {
-                    Ok(ProjectSessions {
-                        project_id: ProjectId(row.get(0)?),
-                        count: row.get(1)?,
-                    })
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
+            let counts = statement.query_row([project.map(|id| id.0)], |row| {
+                Ok(SessionCounts {
+                    waiting: row.get(0)?,
+                    working: row.get(1)?,
+                    done: row.get(2)?,
+                })
+            })?;
             Ok(counts)
         })
         .await
@@ -814,38 +811,35 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn counts_sessions_per_project_and_state() {
+    async fn counts_sessions_in_each_state() {
         let storage = Storage::open_in_memory().await.expect("opens");
         let one = project(&storage, "/one").await;
         let two = project(&storage, "/two").await;
-        project(&storage, "/empty").await;
+        let empty = project(&storage, "/empty").await;
         let working = session(&storage, &one, "a").await.id;
         session(&storage, &one, "b").await;
-        session(&storage, &two, "c").await;
-        storage
-            .set_session_state(working, SessionState::Working)
-            .await
-            .expect("sets");
-        let count_of = |counts: &[ProjectSessions], id: &ProjectId| {
-            counts
-                .iter()
-                .find(|item| &item.project_id == id)
-                .map(|item| item.count)
-        };
+        let waiting = session(&storage, &two, "c").await.id;
+        for (id, state) in [
+            (working, SessionState::Working),
+            (waiting, SessionState::Waiting),
+        ] {
+            storage.set_session_state(id, state).await.expect("sets");
+        }
 
-        let all = storage.session_counts(Vec::new()).await.expect("counts");
-        assert_eq!(
-            (count_of(&all, &one), count_of(&all, &two)),
-            (Some(2), Some(1))
-        );
-        assert_eq!(all.len(), 2);
-
-        let working_only = storage
-            .session_counts(vec![SessionState::Working])
-            .await
-            .expect("counts");
-        assert_eq!(count_of(&working_only, &one), Some(1));
-        assert_eq!(count_of(&working_only, &two), None);
+        for (project, waiting, working, done) in [
+            (None, 1, 1, 1),
+            (Some(one), 0, 1, 1),
+            (Some(two), 1, 0, 0),
+            (Some(empty), 0, 0, 0),
+        ] {
+            let expected = SessionCounts {
+                waiting,
+                working,
+                done,
+            };
+            let counts = storage.session_counts(project).await.expect("counts");
+            assert_eq!(counts, expected);
+        }
     }
 
     #[tokio::test]

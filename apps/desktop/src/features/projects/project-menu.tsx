@@ -1,36 +1,36 @@
 import {
   CloudUploadIcon,
+  EllipsisIcon,
   FolderGitIcon,
   GitBranchIcon,
   SquareArrowOutUpRightIcon,
   Trash2Icon,
 } from "lucide-react";
 import { useCallback, useState } from "react";
-import type { ReactElement, ReactNode } from "react";
 
 import { editors, git, github } from "@kira/ipc";
 import type { Project } from "@kira/ipc";
+import { Button } from "@kira/ui/components/button";
 import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from "@kira/ui/components/context-menu";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@kira/ui/components/dropdown-menu";
 
 import { usePreferences, useText } from "../preferences/store";
 import { useProjectDialog } from "./dialog-store";
+import type { ProjectDialog } from "./dialog-store";
 
-/** The menu of a project's row: open in the editor, start git, worktrees and remove. */
+/** The button with the menu of a project: open in the editor, start git, worktrees and remove. */
 export function ProjectMenu({
   project,
-  trigger,
-  children,
+  onChoose,
 }: {
   project: Project;
-  /** The row the menu opens from. */
-  trigger: ReactElement;
-  children: ReactNode;
+  /** Called when something was chosen, to close what the menu is in. */
+  onChoose: () => void;
 }) {
   const t = useText();
   const editor = usePreferences((state) => state.saved?.editor ?? null);
@@ -55,57 +55,76 @@ export function ProjectMenu({
     },
     [project.path],
   );
+  const ask = useCallback(
+    (dialog: ProjectDialog) => {
+      show(dialog);
+      onChoose();
+    },
+    [show, onChoose],
+  );
   const openEditor = useCallback(() => {
+    onChoose();
     if (editor) {
       editors.open(editor, project.path).catch((error: unknown) => console.error(error));
     }
-  }, [editor, project.path]);
+  }, [editor, project.path, onChoose]);
   const init = useCallback(() => {
+    onChoose();
     git.init(project.path).catch((error: unknown) => console.error(error));
-  }, [project.path]);
+  }, [project.path, onChoose]);
 
   return (
-    <ContextMenu onOpenChange={checkGit}>
-      <ContextMenuTrigger render={trigger}>{children}</ContextMenuTrigger>
-      <ContextMenuContent>
+    <DropdownMenu onOpenChange={checkGit}>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("projects.menu", { name: project.name })}
+          />
+        }
+      >
+        <EllipsisIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-auto min-w-44">
         {editor && (
-          <ContextMenuItem onClick={openEditor}>
+          <DropdownMenuItem onClick={openEditor}>
             <SquareArrowOutUpRightIcon />
             {t("projects.menu.editor")}
-          </ContextMenuItem>
+          </DropdownMenuItem>
         )}
         {hasGit ? (
-          <ContextMenuItem onClick={() => show({ kind: "worktrees", project })}>
+          <DropdownMenuItem onClick={() => ask({ kind: "worktrees", project })}>
             <GitBranchIcon />
             {t("projects.menu.worktrees")}
-          </ContextMenuItem>
+          </DropdownMenuItem>
         ) : (
-          <ContextMenuItem onClick={init}>
+          <DropdownMenuItem onClick={init}>
             <FolderGitIcon />
             {t("projects.menu.git")}
-          </ContextMenuItem>
+          </DropdownMenuItem>
         )}
         {hasGit && !onGitHub && (
-          <ContextMenuItem onClick={() => show({ kind: "publish", project })}>
+          <DropdownMenuItem onClick={() => ask({ kind: "publish", project })}>
             <CloudUploadIcon />
             {t("projects.menu.publish")}
-          </ContextMenuItem>
+          </DropdownMenuItem>
         )}
-        <ContextMenuSeparator />
+        <DropdownMenuSeparator />
         {onGitHub && (
-          <ContextMenuItem
+          <DropdownMenuItem
             variant="destructive"
-            onClick={() => show({ kind: "deleteRepository", project })}
+            onClick={() => ask({ kind: "deleteRepository", project })}
           >
             <Trash2Icon />
             {t("projects.menu.deleteRepository")}
-          </ContextMenuItem>
+          </DropdownMenuItem>
         )}
-        <ContextMenuItem variant="destructive" onClick={() => show({ kind: "remove", project })}>
+        <DropdownMenuItem variant="destructive" onClick={() => ask({ kind: "remove", project })}>
           <Trash2Icon />
           {t("projects.menu.remove")}
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

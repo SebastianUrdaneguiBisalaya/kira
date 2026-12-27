@@ -8,14 +8,14 @@ use std::{
 use kira_core::{
     Capabilities, Effort, Image, MAX_IMAGES, Model, ModelId, Page, PermissionDecision,
     PermissionId, PermissionMode, PermissionRequest, Prompt, ProviderId, QuestionId, QuestionReply,
-    QuestionRequest, SessionId, SessionState, SlashCommand, SubagentId, Usage,
+    QuestionRequest, SessionId, SlashCommand, SubagentId, Usage,
 };
 use kira_git::{Removal, Repository};
 use kira_sessions::{Answered, Overlap, Review, RunningSubagent, Workspace};
 use kira_storage::{
-    AgentModel, ContextUse, MessageMatch, NewSession, ProjectId, ProjectSessions, ProviderLimits,
-    RestorePoint, SessionChoice, SessionCursor, SessionFilter, SessionRecord, StoredMessage,
-    TaskSummary, TurnExtensions,
+    AgentModel, ContextUse, MessageMatch, NewSession, ProjectId, ProviderLimits, RestorePoint,
+    SessionChoice, SessionCounts, SessionCursor, SessionFilter, SessionRecord, StoredMessage,
+    TaskSummary, TurnExtensions, WorkingTask,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -187,9 +187,15 @@ pub(super) async fn list_sessions(
 #[tauri::command]
 pub(super) async fn session_counts(
     state: State<'_, AppState>,
-    states: Vec<SessionState>,
-) -> CommandResult<Vec<ProjectSessions>> {
-    Ok(state.storage.session_counts(states).await?)
+    project: Option<ProjectId>,
+) -> CommandResult<SessionCounts> {
+    Ok(state.storage.session_counts(project).await?)
+}
+
+/// The tasks that agents are doing now for the agents of the sessions.
+#[tauri::command]
+pub(super) async fn working_tasks(state: State<'_, AppState>) -> CommandResult<Vec<WorkingTask>> {
+    Ok(state.storage.working_tasks().await?)
 }
 
 #[tauri::command]

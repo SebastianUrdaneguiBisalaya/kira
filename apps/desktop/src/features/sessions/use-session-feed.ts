@@ -119,6 +119,8 @@ async function handle(message: Feed, open: Open) {
     }
   } else if (message.type === "update" && message.update.change.kind === "task") {
     enqueueTask(message.update.sessionId, message.update.change.task);
+    // The sidebar lists the tasks being done.
+    useSessions.getState().touch();
   } else if (message.type === "update" && message.update.change.kind === "notStarted") {
     const { messageId, agents } = message.update.change;
     useChat.getState().setNotStarted(message.update.sessionId, messageId, agents);

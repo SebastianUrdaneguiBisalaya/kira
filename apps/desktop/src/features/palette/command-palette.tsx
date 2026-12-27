@@ -2,6 +2,7 @@ import { ArrowDownIcon, ArrowUpIcon, CornerDownLeftIcon } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 
 import { ShortcutHint } from "#components/shortcut-hint";
+import { StateDot } from "#components/state-dot";
 import { useDebounced } from "#hooks/use-debounced";
 import { useIgnoreStillPointer } from "#hooks/use-ignore-still-pointer";
 import { useLoadNearEnd } from "#hooks/use-load-near-end";
@@ -24,7 +25,6 @@ import { useText } from "../preferences/store";
 import { useProjects } from "../projects/store";
 import { useOpenSession } from "../sessions/navigation";
 import { SkeletonRows } from "../sidebar/skeleton-rows";
-import { StateDot } from "../sidebar/state-dot";
 import { useSidebar } from "../sidebar/store";
 import { usePalette } from "./store";
 import type { Command as PaletteCommand } from "./store";
