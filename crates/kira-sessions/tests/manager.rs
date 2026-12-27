@@ -625,12 +625,44 @@ async fn an_agent_that_exits_leaves_the_session_done() {
     app.manager.send(&id, "go".into()).await.expect("sends");
 
     app.driver.agent(0).events.lock().expect("lock").take();
+    let message = "The agent exited before it finished".to_owned();
+    let event = AgentEvent::Failed { message };
+    app.wait_for(&id, Change::Event { event }).await;
     app.wait_for(&id, DONE).await;
 
     app.manager
         .send(&id, "again".into())
         .await
         .expect("restarts");
+}
+
+#[tokio::test]
+async fn an_agent_that_exits_between_turns_does_not_fail() {
+    let mut app = App::new().await;
+    let id = app.session().await;
+    app.manager.send(&id, "go".into()).await.expect("sends");
+    let agent = app.driver.agent(0);
+    agent.emit(AgentEvent::TurnCompleted).await;
+    app.wait_for(&id, DONE).await;
+
+    agent.events.lock().expect("lock").take();
+    // Once it is forgotten, the next message starts another.
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while app.driver.agents.lock().expect("lock").len() < 2 {
+            let _ = app.manager.send(&id, "again".into()).await;
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("restarts");
+    while let Ok(update) = app.updates.try_recv() {
+        assert!(!matches!(
+            update.change,
+            Change::Event {
+                event: AgentEvent::Failed { .. }
+            }
+        ));
+    }
 }
 
 #[tokio::test]
