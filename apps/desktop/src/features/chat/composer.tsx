@@ -177,7 +177,10 @@ export function Composer({ session }: { session: SessionId | null }) {
   const agents = useMemo(() => (givesTasks ? able : []), [givesTasks, able]);
   const agentIds = useMemo(() => new Set(agents.map((item) => item.id)), [agents]);
   const mentions = findMentions(text, agentIds);
-  const mentioned = agents.filter((item) => mentions.some(({ agent }) => agent === item.id));
+  // In the order of the message, each once.
+  const mentioned = [...new Set(mentions.map(({ agent }) => agent))].flatMap(
+    (id) => agents.find((item) => item.id === id) ?? [],
+  );
   const acceptsImages = capabilities?.images ?? false;
 
   // Suggestions for the word at the caret.
@@ -508,32 +511,33 @@ export function Composer({ session }: { session: SessionId | null }) {
               {dictation.listening ? <MicOffIcon /> : <MicIcon />}
             </InputGroupButton>
             <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
-              {enabledProviders &&
-                mentioned.map((agent) => (
-                  <ModelMenu
-                    key={agent.id}
-                    label={t("chat.mention.model", { name: agent.name })}
-                    choice={agent.choice}
-                    providers={enabledProviders}
-                    only={agent.id}
-                    effort={agent.choice.effort}
-                    onChoice={(next) => changeAgentModel(agent, { model: next.model })}
-                    onEffort={(next) => changeAgentModel(agent, { effort: next })}
-                  />
-                ))}
               {providers && capabilities && (
                 <ModelMenu
-                  label={t("chat.menu.model")}
-                  choice={choice}
-                  providers={providers}
-                  only={record?.provider}
-                  effort={effort}
-                  mode={mode}
-                  modes={capabilities.permission_modes}
-                  disabled={busy}
-                  onChoice={(next) => change({ choice: next })}
-                  onEffort={(next) => change({ effort: next })}
-                  onMode={(next) => change({ mode: next })}
+                  main={{
+                    choice,
+                    providers,
+                    only: record?.provider,
+                    effort,
+                    mode,
+                    modes: capabilities.permission_modes,
+                    disabled: busy,
+                    onChoice: (next) => change({ choice: next }),
+                    onEffort: (next) => change({ effort: next }),
+                    onMode: (next) => change({ mode: next }),
+                  }}
+                  guests={
+                    enabledProviders
+                      ? mentioned.map((agent) => ({
+                          id: agent.id,
+                          choice: agent.choice,
+                          providers: enabledProviders,
+                          only: agent.id,
+                          effort: agent.choice.effort,
+                          onChoice: (next) => changeAgentModel(agent, { model: next.model }),
+                          onEffort: (next) => changeAgentModel(agent, { effort: next }),
+                        }))
+                      : []
+                  }
                 />
               )}
               {busy && (
