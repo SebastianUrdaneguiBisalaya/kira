@@ -5,9 +5,61 @@ description: Requirements, installers and the first launch.
 
 ## Requirements
 
-- [Claude Code](https://code.claude.com/docs) or [Codex](https://github.com/openai/codex), installed and signed in. One is enough; with both, you choose for each session.
+- At least one [agent](#agents), installed and signed in: Claude Code, Codex, Antigravity CLI or OpenCode. With several, you choose for each session.
 - `git`.
 - [GitHub CLI](https://cli.github.com) (`gh`). Sign in with `gh auth login` to use issues, pull requests and Actions.
+
+## Agents
+
+Kira runs the CLI of each agent, not its desktop app. Install and sign in to the ones you want in a terminal.
+
+### Claude Code and Codex
+
+Follow the instructions of [Claude Code](https://code.claude.com/docs) and [Codex](https://github.com/openai/codex).
+
+### Antigravity CLI
+
+On macOS and Linux:
+
+```sh
+curl -fsSL https://antigravity.google/cli/install.sh | bash
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://antigravity.google/cli/install.ps1 | iex
+```
+
+Then sign in with your Google account, in the browser it opens:
+
+```sh
+agy login
+```
+
+See [its documentation](https://antigravity.google/docs/cli/install) for other ways to sign in.
+
+### OpenCode
+
+Kira needs OpenCode 2. On macOS and Linux:
+
+```sh
+curl -fsSL https://opencode.ai/v2/install | bash
+```
+
+On Windows, with npm:
+
+```sh
+npm install -g @opencode/cli
+```
+
+Then choose a provider and connect your account:
+
+```sh
+opencode auth login
+```
+
+See [its documentation](https://opencode.ai/docs) for other ways to install it and the providers it supports.
 
 ## Download
 
@@ -43,7 +95,7 @@ Run the `.exe`. On **Windows protected your PC**, click **More info**, then **Ru
 
 ## Welcome screen
 
-On first run, Kira looks for your agent CLIs, `git` and `gh`. It needs Claude Code or Codex, `git` and `gh` to continue; after installing one, press **Check again**.
+On first run, Kira looks for your agent CLIs, `git` and `gh`. It needs at least one agent, `git` and `gh` to continue; after installing one, press **Check again**.
 
 You also choose the default model, the default permission mode, an external editor, the appearance and whether to receive notifications. All of it can be changed later in [preferences](./preferences.mdx).
 

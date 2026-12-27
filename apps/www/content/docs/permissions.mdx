@@ -3,7 +3,7 @@ title: Models and permissions
 description: Choose the model, the effort and how much the agent asks.
 ---
 
-Every session has its own model, effort and permission mode, chosen from the button in the message box. The model decides the agent, Claude or Codex, which stays the same for the whole session.
+Every session has its own model, effort and permission mode, chosen from the button in the message box. The model decides the agent (Claude, Codex, Antigravity or OpenCode), which stays the same for the whole session.
 
 ## Permission modes
 
@@ -29,6 +29,22 @@ Kira always starts Codex in its read-only sandbox, whatever your own Codex setti
 
 Sometimes the model tries a command that writes without asking first. The sandbox blocks it: tell the agent to ask for permission and try again.
 
+### With Antigravity
+
+- **Auto-accept edits** accepts changes to files inside the session's folder. Changes outside it or in `.git` are still asked for.
+- In **Plan**, Kira refuses every edit and command the agent asks for, and shows its plan in the chat.
+- The permission rules in your own Antigravity settings still apply, in every mode: what they allow is not asked.
+
+### With OpenCode
+
+OpenCode allows almost everything by default. Kira makes it ask in its sessions, without changing your configuration files:
+
+- What only reads runs without asking, and what your configuration forbids stays forbidden.
+- **Auto-accept edits** still asks for changes in `.git`, `.opencode` and `opencode.json`.
+- In **Plan**, edits and commands are forbidden.
+- What you chose to always allow in OpenCode itself still applies.
+- Denying a request ends the turn.
+
 ## Approving a request
 
 - **Allow** lets this action run once.
@@ -42,7 +58,7 @@ A request nobody answers is denied after one hour.
 ## Model and effort
 
 - **Claude**: Opus, Sonnet, Haiku and Fable. Each name points to the latest version your CLI offers.
-- **Codex**: the models your CLI lists for your account.
+- **Codex**, **Antigravity** and **OpenCode**: the models your CLI lists. Those of OpenCode depend on the providers you connected in it.
 
 **Effort** sets how much the agent thinks: more is slower and costs more. The levels depend on the model.
 

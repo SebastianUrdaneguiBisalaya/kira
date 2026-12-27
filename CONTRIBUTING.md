@@ -38,7 +38,7 @@ git remote add upstream https://github.com/SebastianUrdaneguiBisalaya/kira.git
 | [Bun](https://bun.sh) | CI builds with 1.4.2 |
 | [CMake](https://cmake.org) | Builds the dictation engine |
 | `git` and [`gh`](https://cli.github.com) | `gh auth login` for GitHub features |
-| [Claude Code](https://code.claude.com/docs) or [Codex](https://github.com/openai/codex) | Installed and signed in, to use the app |
+| [Claude Code](https://code.claude.com/docs), [Codex](https://github.com/openai/codex), [Antigravity CLI](https://antigravity.google/docs/cli/install) or [OpenCode](https://opencode.ai/docs) | Installed and signed in, to use the app |
 
 You also need the [Tauri prerequisites](https://tauri.app/start/prerequisites/) of your system:
 
@@ -124,7 +124,7 @@ cargo test -p kira-git worktree               # tests whose name contains "workt
 cargo test -p kira-git worktree -- --nocapture  # showing their output
 ```
 
-The crates are `kira-core`, `kira-claude`, `kira-codex`, `kira-sessions`, `kira-mcp`, `kira-storage`, `kira-git`, `kira-terminal`, `kira-system`, `kira-voice` and `kira-desktop` (the Tauri shell).
+The crates are `kira-core`, `kira-claude`, `kira-codex`, `kira-acp`, `kira-antigravity`, `kira-opencode`, `kira-sessions`, `kira-mcp`, `kira-storage`, `kira-git`, `kira-terminal`, `kira-system`, `kira-voice` and `kira-desktop` (the Tauri shell).
 
 Test what would break the app or lose data. Tests never use a real provider account: use fixtures, temporary repositories and in-memory databases.
 

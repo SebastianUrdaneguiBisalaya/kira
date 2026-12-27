@@ -13,7 +13,16 @@ Install it, then press **Check again** in the welcome screen or in settings.
 
 ## An agent does not answer
 
-Check that its CLI is up to date and signed in: `claude auth status` for Claude Code, `codex login status` for Codex.
+Check that its CLI is up to date and signed in:
+
+| Agent | Command |
+| --- | --- |
+| Claude Code | `claude auth status` |
+| Codex | `codex login status` |
+| Antigravity CLI | `agy login --status` |
+| OpenCode | `opencode auth list` |
+
+Kira needs OpenCode 2: check it with `opencode --version`.
 
 ## GitHub is not available for a project
 
