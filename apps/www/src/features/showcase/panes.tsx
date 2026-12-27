@@ -29,9 +29,10 @@ export const panes: Pane[] = [
   {
     id: "sessions",
     title: "Sessions that don’t touch each other",
-    text: "Run several at once, in one project or across many. Each works in the project folder or in its own git worktree, and the list shows which are working, waiting or done.",
+    text: "Run several at once, in one project or across many. Each works in the project folder or in its own git worktree, and the list puts first the ones waiting for you, then those working, with the agent that runs each one.",
     parts: ["sidebar"],
-    label: "The sidebar of Kira, listing sessions of two projects with their state and branch",
+    label:
+      "The sidebar of Kira, listing by state the sessions of two projects, each with its branch and its agent",
   },
   {
     id: "permissions",

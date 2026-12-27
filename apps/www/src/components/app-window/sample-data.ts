@@ -1,25 +1,58 @@
 /** Made-up content of the app window: no real person, project or repository. */
 export const user = { name: "John Doe", initials: "JD" };
 
-export const projects = [
+/** The hues are as far apart as those of the app. */
+const acmeStore = { name: "acme-store", initials: "AS", hue: 137.5 };
+const weatherCli = { name: "weather-cli", initials: "WC", hue: 275 };
+
+export type Agent = "claude" | "codex";
+
+export type Session = {
+  project: typeof acmeStore;
+  title: string;
+  branch: string;
+  agent: Agent;
+  ago: string;
+  /** What other agents are doing for it. */
+  tasks?: { title: string; agent: Agent }[];
+};
+
+export const project = acmeStore;
+/** The open one. */
+export const session: Session = {
+  project,
+  title: "Add coupon codes",
+  branch: "feat/12-coupon-codes",
+  agent: "claude",
+  ago: "2m",
+};
+
+/** Another one, which needs the user. */
+export const waitingSession: Session = {
+  project,
+  title: "Fix cart rounding",
+  branch: "fix/15-cart-rounding",
+  agent: "codex",
+  ago: "4m",
+};
+
+/** The sessions of the sidebar by state. Those that are done are folded, so only counted. */
+export const waiting = [waitingSession];
+export const working: Session[] = [
+  session,
   {
-    name: "acme-store",
-    sessions: [
-      { title: "Add coupon codes", branch: "feat/12-coupon-codes", state: "working", ago: "2m" },
-      { title: "Fix cart rounding", branch: "fix/15-cart-rounding", state: "waiting", ago: "4m" },
-      { title: "Show order history", branch: "feat/18-order-history", state: "working", ago: "9m" },
+    project: weatherCli,
+    title: "Cache the forecast",
+    branch: "main",
+    agent: "claude",
+    ago: "9m",
+    tasks: [
+      { title: "Write the cache tests", agent: "codex" },
+      { title: "Document the cache option", agent: "claude" },
     ],
   },
-  {
-    name: "weather-cli",
-    sessions: [{ title: "Cache the forecast", branch: "main", state: "done", ago: "1h" }],
-  },
-] as const;
-
-export type SessionState = (typeof projects)[number]["sessions"][number]["state"];
-
-export const project = projects[0];
-export const session = project.sessions[0];
+];
+export const doneCount = 12;
 
 export const subagents = [
   { name: "Find the checkout code", elapsed: "0:18" },
