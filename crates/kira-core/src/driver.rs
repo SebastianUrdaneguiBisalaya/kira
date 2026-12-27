@@ -7,6 +7,7 @@ use tokio::sync::mpsc;
 use crate::{
     AgentEvent, Capabilities, Model, PermissionDecision, PermissionId, Prompt, ProviderId,
     QuestionId, QuestionReply, Result, ResumeToken, SessionConfig, SlashCommand, SubagentId,
+    UsageLimit,
 };
 
 /// Capacity of a session's event channel. It is bounded so that a slow reader
@@ -118,6 +119,16 @@ pub trait AgentDriver: Send + Sync {
     /// Fails if the provider is not installed or does not answer.
     fn commands<'a>(&'a self, working_dir: &'a Path) -> DriverFuture<'a, Vec<SlashCommand>> {
         let _ = working_dir;
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    /// The usage limits of the account as they are now, asked without sending a message to a
+    /// model. Empty for an account or a provider without them.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the provider is not installed or does not say them.
+    fn limits(&self) -> DriverFuture<'_, Vec<UsageLimit>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 

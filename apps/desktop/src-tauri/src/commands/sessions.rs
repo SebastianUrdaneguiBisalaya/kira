@@ -549,6 +549,17 @@ pub(super) async fn usage_limits(state: State<'_, AppState>) -> CommandResult<Ve
     Ok(state.storage.usage_limits().await?)
 }
 
+/// Asks a provider for the limits of its account, unless it was asked a moment ago.
+#[tauri::command]
+pub(super) async fn refresh_usage_limits(
+    state: State<'_, AppState>,
+    provider: ProviderId,
+) -> CommandResult<()> {
+    state
+        .cancellable(state.sessions.refresh_usage_limits(&provider))
+        .await
+}
+
 #[tauri::command]
 pub(super) async fn session_usage(
     state: State<'_, AppState>,

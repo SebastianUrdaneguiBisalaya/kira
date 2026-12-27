@@ -7,7 +7,7 @@ use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, time::Duration};
 use kira_codex::CodexDriver;
 use kira_core::{
     AgentDriver, AgentEvent, Effort, Error, Image, ModelId, PermissionDecision, PermissionMode,
-    Prompt, ResumeToken, SessionConfig, ToolServer,
+    Prompt, ResumeToken, SessionConfig, ToolServer, UsageLimit,
 };
 
 /// Answers like the real CLI, writing down what it gets.
@@ -272,6 +272,20 @@ async fn lists_models_and_commands() {
         .map(|command| command.name.as_str())
         .collect();
     assert_eq!(names, ["compact", "hello"]);
+    assert_dies(cli.grandchild()).await;
+}
+
+#[tokio::test]
+async fn reads_the_limits_without_a_conversation() {
+    let cli = FakeCli::new("limits");
+    let limits = cli.driver().limits().await.expect("limits");
+    let expected = UsageLimit {
+        window_minutes: 300,
+        used_percent: 3.0,
+        resets_at: Some(9000),
+    };
+    assert_eq!(limits, [expected]);
+    assert!(!cli.received().contains("thread/"));
     assert_dies(cli.grandchild()).await;
 }
 

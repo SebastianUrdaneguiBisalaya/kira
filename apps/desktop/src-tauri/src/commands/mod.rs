@@ -82,6 +82,7 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         sessions::session_extensions,
         sessions::session_usage,
         sessions::usage_limits,
+        sessions::refresh_usage_limits,
         sessions::session_context,
         sessions::attach_image,
         sessions::send_message,

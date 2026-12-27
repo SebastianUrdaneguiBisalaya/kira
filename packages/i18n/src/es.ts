@@ -607,7 +607,7 @@ export const es: Messages = {
   "limits.days": "{count}d",
   "limits.hours": "{count}h",
   "limits.label": "Límite de {window}",
-  "limits.pending": "Se actualiza con el próximo mensaje",
+  "limits.pending": "No disponible por ahora",
   "limits.resets": "Se reinicia {date}",
   "limits.title": "Límites de {agent}",
   "statistics.active": "{count} turnos en el último año",

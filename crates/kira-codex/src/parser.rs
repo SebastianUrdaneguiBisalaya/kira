@@ -179,6 +179,32 @@ struct Window {
     resets_at: Option<i64>,
 }
 
+impl Window {
+    /// `None` if the CLI does not say how long it is.
+    fn limit(&self) -> Option<UsageLimit> {
+        Some(UsageLimit {
+            window_minutes: self.window_duration_mins?,
+            used_percent: self.used_percent,
+            resets_at: self.resets_at.map(|seconds| seconds.saturating_mul(1000)),
+        })
+    }
+}
+
+impl LimitParams {
+    /// Every window of a whole answer. An update may bring only one, so a session goes through
+    /// [`Parser::limits`].
+    pub(crate) fn limits(&self) -> Vec<UsageLimit> {
+        let RateLimits {
+            primary, secondary, ..
+        } = &self.rate_limits;
+        [primary, secondary]
+            .into_iter()
+            .flatten()
+            .filter_map(Window::limit)
+            .collect()
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Resolved {
@@ -543,13 +569,7 @@ impl Parser {
             .limits
             .iter()
             .flatten()
-            .filter_map(|window| {
-                Some(UsageLimit {
-                    window_minutes: window.window_duration_mins?,
-                    used_percent: window.used_percent,
-                    resets_at: window.resets_at.map(|seconds| seconds.saturating_mul(1000)),
-                })
-            })
+            .filter_map(Window::limit)
             .collect();
         (!limits.is_empty()).then(|| vec![AgentEvent::Limits { limits }])
     }

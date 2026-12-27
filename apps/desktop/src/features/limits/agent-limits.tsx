@@ -9,6 +9,7 @@ import { Progress } from "@kira/ui/components/progress";
 import { useProviders } from "../agents/store";
 import { usePreferences, useText } from "../preferences/store";
 import { loadLimits, useLimits } from "./store";
+import { useLimitsRefresh } from "./use-limits-refresh";
 
 const WEEK = 7 * 24 * 60;
 
@@ -32,7 +33,7 @@ function useNow() {
   return now;
 }
 
-/** `null` once the window started over: it says nothing until the provider reports it again. */
+/** `null` once the window started over or what was saved is old: nothing is known until the provider reports it again. */
 function percentOf(limit: UsageLimit, now: number) {
   return limit.resetsAt !== null && limit.resetsAt <= now
     ? null
@@ -176,6 +177,7 @@ export function LimitDetails({ agents }: { agents: ReturnType<typeof useAgentLim
  * same whatever session is open. Nothing for an agent that reports none.
  */
 export function AgentLimits() {
+  useLimitsRefresh();
   const agents = useAgentLimits();
   const now = useNow();
   return agents.map((agent) => (

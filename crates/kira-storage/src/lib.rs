@@ -90,6 +90,7 @@ impl Storage {
         migrations::run(&mut connection)?;
         sessions::settle_interrupted(&connection)?;
         tasks::settle_interrupted(&connection)?;
+        limits::expire(&connection, None)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
         })
