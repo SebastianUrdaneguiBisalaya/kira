@@ -549,6 +549,9 @@ export const en = {
   "settings.sessions.effort.hint": "How much the agent thinks. More is slower and costs more.",
   "settings.sessions.model.hint": "The model new sessions start with.",
   "settings.sessions.permissionMode.hint": "How tool calls are approved in new sessions.",
+  "settings.sessions.titles": "Automatic titles",
+  "settings.sessions.titles.hint":
+    "The agent writes the title from your first message. It uses a little of your plan.",
   "settings.storage": "Storage",
   "settings.storage.empty": "There are no unused worktrees.",
   "settings.storage.remove.clean":

@@ -6,6 +6,7 @@ import type { ModelGroup } from "#components/model-groups";
 import { defaultChoice, findModel } from "#lib/models";
 import type { ModelChoice } from "#lib/models";
 import type { Effort, PermissionMode } from "@kira/ipc";
+import { Switch } from "@kira/ui/components/switch";
 
 import { useEnabledProviders } from "../../agents/store";
 import { save, usePreferences, useText } from "../../preferences/store";
@@ -14,10 +15,11 @@ import { SettingRow, SettingsSection } from "../setting-row";
 
 const permissionModes: PermissionMode[] = ["ask", "acceptEdits", "plan"];
 
-/** What new sessions start with: the model, the permission mode and the effort. */
+/** What new sessions start with: the model, the permission mode, the effort and how they get their title. */
 export function SessionsSection() {
   const t = useText();
   const saved = usePreferences((state) => state.saved);
+  const titles = saved?.generateTitles ?? true;
   const mode = saved?.sessionPermissionMode ?? "ask";
   const enabled = useEnabledProviders();
 
@@ -103,6 +105,16 @@ export function SessionsSection() {
           />
         </SettingRow>
       )}
+      <SettingRow
+        title={t("settings.sessions.titles")}
+        description={t("settings.sessions.titles.hint")}
+      >
+        <Switch
+          aria-label={t("settings.sessions.titles")}
+          checked={titles}
+          onCheckedChange={(on) => save({ generateTitles: on })}
+        />
+      </SettingRow>
     </SettingsSection>
   );
 }

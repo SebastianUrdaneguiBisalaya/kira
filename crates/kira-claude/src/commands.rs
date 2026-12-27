@@ -16,6 +16,13 @@ const TIME_LIMIT: Duration = Duration::from_secs(30);
 const MAX_ANSWER_BYTES: u64 = 8 * 1024 * 1024;
 const REQUEST_ID: &str = "kira-commands";
 
+/// For what is asked often and needs neither the user's hooks nor their MCP servers.
+pub(crate) const ALONE: [&str; 3] = [
+    "--strict-mcp-config",
+    "--settings",
+    r#"{"disableAllHooks":true}"#,
+];
+
 #[derive(Deserialize)]
 struct Line {
     #[serde(rename = "type")]

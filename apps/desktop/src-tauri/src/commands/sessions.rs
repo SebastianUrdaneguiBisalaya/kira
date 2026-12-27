@@ -494,6 +494,17 @@ pub(super) async fn rename_session(
 }
 
 #[tauri::command]
+pub(super) async fn generate_session_title(
+    state: State<'_, AppState>,
+    id: SessionId,
+    message: String,
+) -> CommandResult<()> {
+    state
+        .cancellable(state.sessions.generate_title(&id, &message))
+        .await
+}
+
+#[tauri::command]
 pub(super) async fn set_session_settings(
     state: State<'_, AppState>,
     id: SessionId,

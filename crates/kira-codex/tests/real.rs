@@ -505,3 +505,15 @@ async fn shows_what_the_agent_is_thinking() {
     );
     session.handle.stop().await.expect("stops");
 }
+
+#[tokio::test]
+#[ignore = "uses the real CLI and spends plan usage"]
+async fn writes_a_title_without_doing_what_the_message_asks() {
+    let title = CodexDriver::new()
+        .title("Arregla el botón de iniciar sesión, en Safari no hace nada")
+        .await
+        .expect("answers")
+        .expect("a title");
+    println!("{title}");
+    assert!((1..=120).contains(&title.chars().count()), "{title}");
+}

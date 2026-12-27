@@ -43,6 +43,8 @@ pub enum Change {
     },
     /// Sessions in this one's folder are on another branch, so lists must read them again.
     Branch,
+    /// The session got the title its agent wrote, so lists must read it again.
+    Title,
     /// The agent did something.
     Event {
         /// What it did.

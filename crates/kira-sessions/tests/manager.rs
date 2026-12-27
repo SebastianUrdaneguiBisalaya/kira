@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
-    sync::{broadcast, mpsc},
+    sync::{Semaphore, broadcast, mpsc},
 };
 
 type Events = Arc<Mutex<Option<mpsc::Sender<AgentEvent>>>>;
@@ -74,6 +74,12 @@ struct TestDriver {
     agents: Mutex<Vec<Agent>>,
     /// What it says of its account, once for each time it is asked. Fails when there is no more.
     limits: Mutex<Vec<Vec<UsageLimit>>>,
+    /// The title it writes. Fails without one.
+    title: Mutex<Option<&'static str>>,
+    /// What it was asked to write titles from.
+    titled: Mutex<Vec<String>>,
+    /// Holds the answer back until the test lets it go.
+    title_gate: Semaphore,
 }
 
 impl TestDriver {
@@ -83,6 +89,9 @@ impl TestDriver {
             tools: true,
             agents: Mutex::default(),
             limits: Mutex::default(),
+            title: Mutex::default(),
+            titled: Mutex::default(),
+            title_gate: Semaphore::new(0),
         })
     }
 
@@ -151,6 +160,17 @@ impl AgentDriver for TestDriver {
     fn limits(&self) -> DriverFuture<'_, Vec<UsageLimit>> {
         let next = self.limits.lock().expect("lock").pop();
         Box::pin(async { next.ok_or(AgentError::Timeout) })
+    }
+
+    fn title<'a>(&'a self, message: &'a str) -> DriverFuture<'a, Option<String>> {
+        Box::pin(async move {
+            self.titled.lock().expect("lock").push(message.to_owned());
+            let _open = self.title_gate.acquire().await.expect("open");
+            let title = *self.title.lock().expect("lock");
+            title
+                .map(|title| Some(title.to_owned()))
+                .ok_or(AgentError::Timeout)
+        })
     }
 
     fn start(&self, config: SessionConfig) -> DriverFuture<'_, AgentSession> {
@@ -2573,6 +2593,9 @@ async fn an_agent_without_the_tools_gets_no_mentions() {
         tools: false,
         agents: Mutex::default(),
         limits: Mutex::default(),
+        title: Mutex::default(),
+        titled: Mutex::default(),
+        title_gate: Semaphore::new(0),
     });
     let mut app = App::new().await;
     let drivers: Vec<Arc<dyn AgentDriver>> = vec![driver, app.other.clone()];
@@ -2641,4 +2664,67 @@ async fn reads_the_limits_of_an_account_once_in_a_while() {
     let stored = storage.usage_limits().await.expect("reads");
     assert_eq!(stored[0].limits[0].resets_at, Some(0));
     assert_eq!(stored[1], stored_limits(20.0, 50.0)[1]);
+}
+
+#[tokio::test]
+async fn a_new_session_gets_the_title_its_agent_writes() {
+    let mut app = App::new().await;
+    let id = app.session().await;
+    let title = async || app.storage.session(id.clone()).await.expect("reads").title;
+    let first = title().await;
+    app.driver.title_gate.add_permits(1);
+
+    // Without an answer the title stays.
+    assert!(app.manager.generate_title(&id, "fix it").await.is_err());
+    assert_eq!(title().await, first);
+    *app.driver.title.lock().expect("lock") = Some(" \n");
+    let empty = app.manager.generate_title(&id, "fix it").await;
+    empty.expect("ignores it");
+    assert_eq!(title().await, first);
+
+    *app.driver.title.lock().expect("lock") = Some("\n Fix the login \nmore");
+    let long = "ñ".repeat(5000);
+    let written = app.manager.generate_title(&id, &long).await;
+    written.expect("writes");
+    assert_eq!(title().await, "Fix the login");
+    let asked = app.driver.titled.lock().expect("lock").pop();
+    assert_eq!(asked.expect("asked").chars().count(), 2000);
+    while app.updates.recv().await.expect("updates").change != Change::Title {}
+    // It is not part of the conversation.
+    assert!(app.history(&id).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_title_the_user_chose_is_never_replaced() {
+    let app = App::new().await;
+    let id = app.session().await;
+    *app.driver.title.lock().expect("lock") = Some("Written");
+    let rename = async {
+        while app.driver.titled.lock().expect("lock").is_empty() {
+            tokio::task::yield_now().await;
+        }
+        let renamed = app.storage.rename_session(id.clone(), "Mine".into());
+        renamed.await.expect("renames");
+        app.driver.title_gate.add_permits(1);
+    };
+    let (written, ()) = tokio::join!(app.manager.generate_title(&id, "fix it"), rename);
+    written.expect("ends");
+    let session = app.storage.session(id).await.expect("reads");
+    assert_eq!(session.title, "Mine");
+}
+
+#[tokio::test]
+async fn asks_for_no_title_without_need_or_permission() {
+    let app = App::new().await;
+    let id = app.session().await;
+    for message in ["", " \n", "/review 12"] {
+        let ignored = app.manager.generate_title(&id, message).await;
+        ignored.expect("ignores it");
+    }
+    let mut settings = app.storage.settings().await.expect("settings");
+    settings.generate_titles = false;
+    app.storage.save_settings(settings).await.expect("saves");
+    let off = app.manager.generate_title(&id, "fix it").await;
+    off.expect("ignores it");
+    assert!(app.driver.titled.lock().expect("lock").is_empty());
 }

@@ -226,6 +226,8 @@ const MIGRATIONS: &[&str] = &[
         SELECT COUNT(*) FROM projects AS older
         WHERE (older.created_at, older.id) < (projects.created_at, projects.id)
     );",
+    // Whether the agent of a new session writes its title.
+    "ALTER TABLE settings ADD COLUMN generate_titles INTEGER NOT NULL DEFAULT 1;",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.
@@ -327,6 +329,11 @@ mod tests {
             .query_row("SELECT dictation_model FROM settings", [], |row| row.get(0))
             .expect("reads");
         assert_eq!(model, "parakeet");
+
+        let titles: bool = connection
+            .query_row("SELECT generate_titles FROM settings", [], |row| row.get(0))
+            .expect("reads");
+        assert!(titles);
     }
 
     #[test]
@@ -426,7 +433,7 @@ mod tests {
     #[test]
     fn gives_each_older_project_its_own_color() {
         let mut connection = Connection::open_in_memory().expect("opens");
-        let before = MIGRATIONS.len() - 1;
+        let before = 24;
         for (number, sql) in (1..).zip(&MIGRATIONS[..before]) {
             connection.execute_batch(sql).expect("migrates");
             connection

@@ -940,6 +940,10 @@ notifications: boolean,
  */
 githubCheck: boolean, 
 /**
+ * Let the agent of a new session write its title.
+ */
+generateTitles: boolean, 
+/**
  * Editor to open projects in, if one was chosen.
  */
 editor: string | null, 
@@ -1097,7 +1101,7 @@ export type Change = { "kind": "created" } | { "kind": "state",
 /**
  * The new state.
  */
-state: SessionState, } | { "kind": "branch" } | { "kind": "event", 
+state: SessionState, } | { "kind": "branch" } | { "kind": "title" } | { "kind": "event", 
 /**
  * What it did.
  */

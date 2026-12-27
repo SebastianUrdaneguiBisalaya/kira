@@ -10,6 +10,7 @@ mod commands;
 mod limits;
 mod parser;
 mod process;
+mod title;
 mod tools;
 
 use std::{
@@ -224,6 +225,10 @@ impl AgentDriver for ClaudeDriver {
 
     fn limits(&self) -> DriverFuture<'_, Vec<UsageLimit>> {
         Box::pin(async { limits::read(&self.program()?, &env::temp_dir()).await })
+    }
+
+    fn title<'a>(&'a self, message: &'a str) -> DriverFuture<'a, Option<String>> {
+        Box::pin(async move { title::write(&self.program()?, &env::temp_dir(), message).await })
     }
 
     fn start(&self, config: SessionConfig) -> DriverFuture<'_, AgentSession> {
