@@ -32,6 +32,22 @@ pub enum Error {
     #[error("{0}")]
     Guest(String),
 
+    /// The agent gave a task without saying what to do.
+    #[error("the task is empty")]
+    EmptyTask,
+
+    /// The session has no such task, or it was forgotten.
+    #[error("there is no task with that number")]
+    UnknownTask,
+
+    /// As many tasks as one session can have are working.
+    #[error("too many tasks are working; wait until one ends")]
+    TooManyTasks,
+
+    /// The provider offers no model to use.
+    #[error("the agent has no model")]
+    NoModel,
+
     /// No text file of the session changed.
     #[error("there are no changes to review")]
     NothingToReview,

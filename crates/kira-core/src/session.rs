@@ -1,6 +1,6 @@
 //! Settings and state of a session.
 
-use std::path::PathBuf;
+use std::{fmt, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -64,4 +64,32 @@ pub struct SessionConfig {
     /// What the session has cost so far, in US dollars, as Kira recorded it. A driver whose
     /// provider keeps a running total across resumes uses it to tell what a turn added.
     pub spent_usd: f64,
+    /// Where the agent finds Kira's tools. Only for providers that declare
+    /// [`Capabilities::tools`](crate::Capabilities::tools).
+    #[serde(skip)]
+    #[ts(skip)]
+    pub tools: Option<ToolServer>,
+}
+
+/// Name agents know Kira's tools by.
+pub const TOOL_SERVER: &str = "kira";
+
+/// How one session reaches Kira's tools: an MCP server over HTTP on this computer. The address
+/// and the token go to the CLI through its input, never in its arguments, its environment or a
+/// file.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ToolServer {
+    /// Address of the server.
+    pub url: String,
+    /// Sent as a bearer token. It identifies the session.
+    pub token: String,
+}
+
+impl fmt::Debug for ToolServer {
+    /// Leaves the token out, so it cannot reach a log.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ToolServer")
+            .field("url", &self.url)
+            .finish_non_exhaustive()
+    }
 }

@@ -7,12 +7,14 @@ use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, time::Duration};
 use kira_codex::CodexDriver;
 use kira_core::{
     AgentDriver, AgentEvent, Effort, Error, Image, ModelId, PermissionDecision, PermissionMode,
-    Prompt, ResumeToken, SessionConfig,
+    Prompt, ResumeToken, SessionConfig, ToolServer,
 };
 
 /// Answers like the real CLI, writing down what it gets.
 const SERVER: &str = r#"#!/bin/sh
 cd "$(dirname "$0")"
+echo "$@" > arguments
+env > environment
 sleep 60 &
 echo $! > grandchild.pid
 answer() { echo "{\"id\":$id,\"result\":$1}"; }
@@ -83,6 +85,7 @@ impl FakeCli {
             permission_mode: PermissionMode::Ask,
             effort: Some(Effort::Low),
             spent_usd: 0.0,
+            tools: None,
         }
     }
 
@@ -270,4 +273,45 @@ async fn lists_models_and_commands() {
         .collect();
     assert_eq!(names, ["compact", "hello"]);
     assert_dies(cli.grandchild()).await;
+}
+
+#[tokio::test]
+async fn adds_the_tools_of_kira_through_the_input_only() {
+    let cli = FakeCli::new("tools");
+    let mut config = cli.config();
+    config.tools = Some(ToolServer {
+        url: "http://127.0.0.1:1/mcp".into(),
+        token: "secret-token".into(),
+    });
+    let driver = cli.driver();
+    let started = driver.start(config.clone()).await.expect("starts");
+    started.handle.stop().await.expect("stops");
+    let resumed = driver.resume(ResumeToken::new("th"), config).await;
+    let resumed = resumed.expect("resumes");
+    resumed.handle.stop().await.expect("stops");
+
+    let received = cli.received();
+    let opened: Vec<serde_json::Value> = received
+        .lines()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .filter(|sent: &serde_json::Value| {
+            matches!(
+                sent["method"].as_str(),
+                Some("thread/start" | "thread/resume")
+            )
+        })
+        .collect();
+    assert_eq!(opened.len(), 2);
+    for sent in opened {
+        let server = &sent["params"]["config"]["mcp_servers.kira"];
+        assert_eq!(server["url"], "http://127.0.0.1:1/mcp");
+        assert_eq!(
+            server["http_headers"]["Authorization"],
+            "Bearer secret-token"
+        );
+    }
+    for file in ["arguments", "environment"] {
+        let seen = fs::read_to_string(cli.dir.join(file)).expect("file");
+        assert!(!seen.contains("secret-token"), "in the {file}");
+    }
 }

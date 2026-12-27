@@ -43,6 +43,6 @@ pub use permission::{PermissionDecision, PermissionRequest};
 pub use process::{EXIT_GRACE, ProcessTree, agent_command, tail};
 pub use prompt::{Image, ImageType, MAX_IMAGE_BYTES, MAX_IMAGES, Prompt};
 pub use question::{Question, QuestionOption, QuestionReply, QuestionRequest};
-pub use session::{Effort, PermissionMode, SessionConfig, SessionState};
+pub use session::{Effort, PermissionMode, SessionConfig, SessionState, TOOL_SERVER, ToolServer};
 pub use tool::{ExtensionUse, ToolKind};
 pub use usage::Usage;

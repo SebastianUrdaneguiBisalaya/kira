@@ -8,11 +8,17 @@ edition = "2024"
 repository = "https://github.com/SebastianUrdaneguiBisalaya/kira"
 
 [workspace.dependencies]
+bytes = "=1.12.2"
 cpal = "=0.18.2"
+getrandom = "=0.4.4"
+http-body-util = "=0.1.5"
+hyper = { version = "=1.13.1", default-features = false }
+hyper-util = { version = "=0.1.22", default-features = false }
 kira-claude = { path = "crates/kira-claude" }
 kira-codex = { path = "crates/kira-codex" }
 kira-core = { path = "crates/kira-core" }
 kira-git = { path = "crates/kira-git" }
+kira-mcp = { path = "crates/kira-mcp" }
 kira-sessions = { path = "crates/kira-sessions" }
 kira-storage = { path = "crates/kira-storage" }
 kira-system = { path = "crates/kira-system" }

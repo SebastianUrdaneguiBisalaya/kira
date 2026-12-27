@@ -50,6 +50,7 @@ crates/             # Rust business logic, no Tauri dependency
   kira-codex/       # Codex driver
   kira-storage/     # SQLite: projects, sessions, history, usage
   kira-sessions/    # concurrent session manager
+  kira-mcp/         # local MCP server that offers Kira's tools to the agents
   kira-git/         # git, worktrees, GitHub through gh
   kira-terminal/    # PTY
   kira-system/      # open external editors and system settings

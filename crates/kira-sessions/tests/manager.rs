@@ -10,14 +10,19 @@ use kira_core::{
     Image, Message, Model, ModelId, PermissionDecision, PermissionId, PermissionMode,
     PermissionRequest, Prompt, ProviderId, Question, QuestionId, QuestionReply, QuestionRequest,
     ResumeToken, Role, SessionConfig, SessionHandle, SessionId, SessionState, Subagent, SubagentId,
-    Usage, UsageLimit,
+    ToolServer, Usage, UsageLimit,
 };
 use kira_git::{Removal, Repository};
 use kira_sessions::{
     Change, Error, GuestUpdate, LeftoverState, Review, SessionManager, SessionUpdate, Workspace,
 };
 use kira_storage::{AgentModel, NewSession, ProjectId, ProviderLimits, Storage, Turn, TurnResult};
-use tokio::sync::{broadcast, mpsc};
+use serde_json::{Value, json};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpStream,
+    sync::{broadcast, mpsc},
+};
 
 type Events = Arc<Mutex<Option<mpsc::Sender<AgentEvent>>>>;
 type Answers = Arc<Mutex<Vec<(PermissionId, PermissionDecision)>>>;
@@ -37,6 +42,8 @@ struct Agent {
     stopped: Stopped,
     mode: PermissionMode,
     effort: Option<Effort>,
+    /// Where it finds Kira's tools.
+    tools: Option<ToolServer>,
     /// Text of the messages it received.
     prompts: Arc<Mutex<Vec<String>>>,
 }
@@ -88,6 +95,7 @@ impl TestDriver {
             stopped: Arc::clone(&stopped),
             mode: config.permission_mode,
             effort: config.effort,
+            tools: config.tools.clone(),
             prompts: Arc::clone(&prompts),
         });
         AgentSession {
@@ -120,6 +128,7 @@ impl AgentDriver for TestDriver {
         Capabilities {
             permission_modes: vec![PermissionMode::Ask, PermissionMode::Plan],
             efforts: vec![Effort::Low, Effort::High],
+            tools: true,
             ..Capabilities::default()
         }
     }
@@ -1986,4 +1995,265 @@ async fn finds_sessions_that_change_the_same_file_in_another_folder() {
     // A folder deleted by hand is left out.
     std::fs::remove_dir_all(&tree).expect("removes");
     assert_eq!(overlaps().await, []);
+}
+
+/// Calls one of Kira's tools as an agent does. `None` if it is refused or nobody listens.
+async fn rpc(tools: &ToolServer, method: &str, params: Value) -> Option<Value> {
+    let address = tools.url.strip_prefix("http://")?.strip_suffix("/mcp")?;
+    let body = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params }).to_string();
+    let request = format!(
+        "POST /mcp HTTP/1.1\r\nHost: {address}\r\nAuthorization: Bearer {}\r\n\
+         Connection: close\r\nContent-Length: {}\r\n\r\n{body}",
+        tools.token,
+        body.len()
+    );
+    let mut stream = TcpStream::connect(address).await.ok()?;
+    stream.write_all(request.as_bytes()).await.ok()?;
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).await.ok()?;
+    let answer: Value = serde_json::from_str(answer.split_once("\r\n\r\n")?.1).ok()?;
+    Some(answer["result"].clone())
+}
+
+/// What a tool answers, or why it failed.
+async fn call(tools: &ToolServer, name: &str, input: Value) -> Result<Value, String> {
+    let params = json!({ "name": name, "arguments": input });
+    let result = rpc(tools, "tools/call", params).await.expect("answers");
+    let text = result["content"][0]["text"].as_str().expect("text");
+    if result["isError"] == true {
+        return Err(text.to_owned());
+    }
+    Ok(serde_json::from_str(text).expect("JSON"))
+}
+
+/// Reads a task until it is no longer working.
+async fn result_of(tools: &ToolServer, task: &Value) -> Value {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let told = call(tools, "read_task", json!({ "task": task })).await;
+            let told = told.expect("reads");
+            if told["state"] != "working" {
+                return told;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the task ends")
+}
+
+impl App {
+    /// A session whose agent is running, and its access to the tools.
+    async fn with_tools(&self) -> (SessionId, Agent, ToolServer) {
+        let id = self.session().await;
+        let index = self.driver.agents.lock().expect("lock").len();
+        self.manager.send(&id, "go".into()).await.expect("sends");
+        let agent = self.driver.agent(index);
+        let tools = agent.tools.clone().expect("tools");
+        (id, agent, tools)
+    }
+
+    /// The other provider offers no models, so the user has to have chosen one.
+    async fn choose_model(&self, id: &SessionId) {
+        self.storage
+            .set_guest_model(id.clone(), ProviderId::new("other"), model(None))
+            .await
+            .expect("chooses");
+    }
+}
+
+fn task_for(agent: &str) -> Value {
+    json!({ "agent": agent, "prompt": "look at this" })
+}
+
+#[tokio::test]
+async fn an_agent_gives_a_task_and_reads_its_result() {
+    let app = App::new().await;
+    let (id, _, tools) = app.with_tools().await;
+    app.choose_model(&id).await;
+
+    let listed = rpc(&tools, "tools/list", json!({})).await.expect("lists");
+    let start = &listed["tools"][0];
+    assert_eq!(start["name"], "start_task");
+    assert_eq!(start["annotations"]["readOnlyHint"], false);
+    let agents = &start["inputSchema"]["properties"]["agent"]["enum"];
+    assert_eq!(agents, &json!(["other", "test"]));
+
+    let started = call(&tools, "start_task", task_for("other")).await;
+    let started = started.expect("starts");
+    assert_eq!(started["state"], "working");
+    let child = app.guest_at(0).await;
+    assert_eq!(child.mode, PermissionMode::Plan);
+    // It cannot give tasks itself, and gets nothing of the chat.
+    assert_eq!(child.tools, None);
+    let prompt = child.prompts.lock().expect("lock")[0].clone();
+    assert!(prompt.ends_with("look at this") && !prompt.contains("go\n"));
+
+    child
+        .emit(AgentEvent::Message {
+            message: Message {
+                role: Role::Assistant,
+                text: "all good".into(),
+            },
+        })
+        .await;
+    child.emit(AgentEvent::TurnCompleted).await;
+    let told = result_of(&tools, &started["task"]).await;
+    assert_eq!(
+        (&told["state"], &told["result"]),
+        (&json!("done"), &json!("all good"))
+    );
+    assert!(child.is_stopped());
+
+    // Another session does not see it.
+    let (_, _, others) = app.with_tools().await;
+    let hidden = call(&others, "read_task", json!({ "task": started["task"] })).await;
+    assert!(hidden.is_err());
+}
+
+#[tokio::test]
+async fn an_agent_cancels_a_task() {
+    let app = App::new().await;
+    let (id, _, tools) = app.with_tools().await;
+    app.choose_model(&id).await;
+    let started = call(&tools, "start_task", task_for("other")).await;
+    let task = started.expect("starts")["task"].clone();
+    let child = app.guest_at(0).await;
+
+    let told = call(&tools, "cancel_task", json!({ "task": task })).await;
+    assert_eq!(told.expect("cancels")["state"], "cancelled");
+    assert!(child.is_stopped());
+}
+
+#[tokio::test]
+async fn refuses_tasks_it_cannot_do() {
+    let app = App::new().await;
+    let (id, _, tools) = app.with_tools().await;
+    for wrong in [
+        json!({ "agent": "nobody", "prompt": "x" }),
+        json!({ "agent": "other", "prompt": "  " }),
+        json!({ "agent": "other" }),
+        json!({ "agent": "other", "prompt": "x", "mode": "ask" }),
+        // No model was chosen and it offers none.
+        task_for("other"),
+        Value::Null,
+    ] {
+        let refused = call(&tools, "start_task", wrong.clone()).await;
+        assert!(refused.is_err(), "{wrong}");
+    }
+    for task in [json!(99), json!(-1), json!("1")] {
+        let input = json!({ "task": task });
+        assert!(call(&tools, "read_task", input.clone()).await.is_err());
+        assert!(call(&tools, "cancel_task", input).await.is_err());
+    }
+
+    app.choose_model(&id).await;
+    for _ in 0..4 {
+        let started = call(&tools, "start_task", task_for("other")).await;
+        started.expect("starts");
+    }
+    let many = call(&tools, "start_task", task_for("other")).await;
+    assert!(many.expect_err("too many").contains("too many"));
+
+    let mut settings = app.storage.settings().await.expect("settings");
+    settings.disabled_agents = vec![ProviderId::new("other")];
+    app.storage.save_settings(settings).await.expect("saves");
+    let disabled = call(&tools, "start_task", task_for("other")).await;
+    assert!(
+        disabled
+            .expect_err("turned off")
+            .contains("unknown provider")
+    );
+}
+
+#[tokio::test]
+async fn stopping_a_session_ends_its_tasks_and_its_token() {
+    let app = App::new().await;
+    let (id, _, tools) = app.with_tools().await;
+    app.choose_model(&id).await;
+    let started = call(&tools, "start_task", task_for("other")).await;
+    let task = started.expect("starts")["task"].clone();
+    let child = app.guest_at(0).await;
+
+    app.manager.stop(&id).await.expect("stops");
+    assert!(child.is_stopped());
+    assert_eq!(rpc(&tools, "ping", json!({})).await, None);
+
+    // The agent that goes on gets another token, and can still read what happened.
+    app.manager.send(&id, "again".into()).await.expect("sends");
+    let next = app.driver.agent(1).tools.expect("tools");
+    assert_ne!(next.token, tools.token);
+    let told = call(&next, "read_task", json!({ "task": task })).await;
+    assert_eq!(told.expect("reads")["state"], "cancelled");
+}
+
+#[tokio::test]
+async fn an_agent_that_exits_takes_its_tasks_with_it() {
+    let app = App::new().await;
+    let (id, agent, tools) = app.with_tools().await;
+    app.choose_model(&id).await;
+    let started = call(&tools, "start_task", task_for("other")).await;
+    started.expect("starts");
+    let child = app.guest_at(0).await;
+
+    // The process ended by itself.
+    agent.events.lock().expect("lock").take();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !child.is_stopped() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the task ends");
+    assert_eq!(rpc(&tools, "ping", json!({})).await, None);
+}
+
+#[tokio::test]
+async fn quitting_ends_the_tasks_and_the_server() {
+    let app = App::new().await;
+    let (id, _, tools) = app.with_tools().await;
+    app.choose_model(&id).await;
+    let started = call(&tools, "start_task", task_for("other")).await;
+    started.expect("starts");
+    let child = app.guest_at(0).await;
+
+    app.manager.shutdown().await.expect("shuts down");
+    assert!(child.is_stopped());
+    let address = tools.url.strip_prefix("http://").expect("http");
+    let address = address.strip_suffix("/mcp").expect("path");
+    // Not at once: a process that another test is starting holds a copy of every open socket for
+    // an instant. Nobody answers through it.
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while TcpStream::connect(address).await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the server stops");
+}
+
+#[tokio::test]
+async fn asks_the_user_only_before_starting_a_task() {
+    let mut app = App::new().await;
+    let (id, agent, _) = app.with_tools().await;
+    for tool in ["read_task", "cancel_task", "start_task"] {
+        let request = PermissionRequest {
+            id: PermissionId::new(tool),
+            subagent: None,
+            tool: format!("mcp__kira__{tool}"),
+            summary: String::new(),
+            detail: String::new(),
+        };
+        agent
+            .emit(AgentEvent::PermissionRequested { request })
+            .await;
+    }
+    let waiting = SessionState::Waiting;
+    app.wait_for(&id, Change::State { state: waiting }).await;
+    let allow = |id| (PermissionId::new(id), PermissionDecision::Allow);
+    let answers = agent.answers.lock().expect("lock").clone();
+    assert_eq!(answers, [allow("read_task"), allow("cancel_task")]);
+    let pending = app.manager.pending_permissions(&id);
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].tool, "mcp__kira__start_task");
 }

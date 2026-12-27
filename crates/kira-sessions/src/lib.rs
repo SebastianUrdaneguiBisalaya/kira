@@ -14,6 +14,7 @@ mod project;
 mod restore;
 mod review;
 mod slot;
+mod tasks;
 mod update;
 
 use std::{
@@ -61,6 +62,8 @@ struct Shared {
     storage: Storage,
     drivers: HashMap<ProviderId, Arc<dyn AgentDriver>>,
     registry: Mutex<Registry>,
+    /// Offers Kira's tools to the agents. `None` until one can use them, and once quitting.
+    tool_server: tokio::sync::Mutex<Option<kira_mcp::Server>>,
     updates: broadcast::Sender<SessionUpdate>,
     approval_timeout: Duration,
 }
@@ -69,6 +72,10 @@ struct Shared {
 #[derive(Default)]
 struct Registry {
     slots: HashMap<SessionId, Arc<Slot>>,
+    /// Tasks the agents gave to others.
+    tasks: tasks::Book,
+    /// Sessions whose agent can give tasks now.
+    giving: HashSet<SessionId>,
     /// Guests working now, at most one per session and task.
     guests: HashMap<(SessionId, Task), Arc<Guest>>,
     folders: HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>,
@@ -117,6 +124,7 @@ impl SessionManager {
                 storage,
                 drivers: drivers.into_iter().map(|d| (d.id(), d)).collect(),
                 registry: Mutex::default(),
+                tool_server: tokio::sync::Mutex::default(),
                 updates,
                 approval_timeout: timeout,
             }),
@@ -429,7 +437,9 @@ impl SessionManager {
         let refs = owned.map(|(repository, _)| repository);
         self.delete_restore_points(id, refs).await?;
         self.shared.storage.delete_session(id.clone()).await?;
-        self.shared.registry().slots.remove(id);
+        let mut registry = self.shared.registry();
+        registry.slots.remove(id);
+        registry.tasks.forget(id);
         Ok(())
     }
 
@@ -483,6 +493,8 @@ impl SessionManager {
                 registry.guests.values().cloned().collect(),
             )
         };
+        // First, so that no agent asks for anything while they stop.
+        self.close_tools().await;
         // Together, so quitting takes as long as the slowest one.
         let mut stopping = JoinSet::new();
         for slot in slots {
@@ -539,7 +551,13 @@ impl SessionManager {
             return Ok(Arc::clone(&open.handle));
         }
         let driver = self.driver(&record.provider)?;
+        let tools = if driver.capabilities().tools {
+            self.open_tools(&record.id).await
+        } else {
+            None
+        };
         let config = SessionConfig {
+            tools: tools.as_ref().map(|access| access.server().clone()),
             working_dir: record.working_dir.clone(),
             model: record.model.clone(),
             permission_mode: record.permission_mode,
@@ -558,9 +576,13 @@ impl SessionManager {
         };
         let handle: Arc<dyn SessionHandle> = Arc::from(session.handle);
         let generation = slot.next_generation();
+        if tools.is_some() {
+            self.shared.attach_tasks(&record.id);
+        }
         *connection = Some(Connection {
             handle: Arc::clone(&handle),
             generation,
+            _tools: tools,
         });
         // Holds no handle, so dropping the connection ends the agent, which
         // closes the events and ends this task.
@@ -616,12 +638,16 @@ async fn own_worktree(project: &Path, working_dir: &Path) -> Result<Option<(Repo
 
 /// Ends a session's agent. Returns the messages it never read.
 async fn stop_slot(shared: &Shared, slot: &Slot) -> Result<Vec<i64>> {
-    let Some(open) = slot.connection.lock().await.take() else {
-        return Ok(Vec::new());
+    let (open, tasks) = {
+        let mut connection = slot.connection.lock().await;
+        let Some(open) = connection.take() else {
+            return Ok(Vec::new());
+        };
+        // Makes the listener of this connection stop changing the session.
+        slot.next_generation();
+        (open, shared.detach_tasks(&slot.id))
     };
-    // Makes the listener of this connection stop changing the session.
-    slot.next_generation();
-    let stopped = open.handle.stop().await;
+    let (stopped, ()) = tokio::join!(open.handle.stop(), tasks::stop_all(tasks));
     // The statistics must not get in the way of stopping.
     let _ = slot::save_turn(shared, slot, TurnResult::Stopped).await;
     let unread = slot.clear_activity();

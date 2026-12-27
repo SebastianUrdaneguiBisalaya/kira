@@ -29,6 +29,8 @@ pub struct Capabilities {
     pub images: bool,
     /// The agent offers commands the user can call with `/`.
     pub commands: bool,
+    /// The agent can use the tools of Kira.
+    pub tools: bool,
     /// Usage events include a monetary cost.
     pub cost: bool,
     /// Permission modes the provider can enforce.

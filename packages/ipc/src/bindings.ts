@@ -357,6 +357,10 @@ images: boolean,
  */
 commands: boolean, 
 /**
+ * The agent can use the tools of Kira.
+ */
+tools: boolean, 
+/**
  * Usage events include a monetary cost.
  */
 cost: boolean, 

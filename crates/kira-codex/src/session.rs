@@ -8,7 +8,7 @@ use std::{
 use kira_core::{
     AgentSession, DriverFuture, Error, PermissionDecision, PermissionId, PermissionMode, Prompt,
     ProviderId, QuestionId, QuestionReply, Result, ResumeToken, SessionConfig, SessionHandle,
-    SubagentId,
+    SubagentId, TOOL_SERVER,
 };
 use serde::{Deserialize, de::IgnoredAny};
 use serde_json::{Value, json};
@@ -153,6 +153,13 @@ fn thread_request(config: &SessionConfig, resume: Option<&ResumeToken>) -> (&'st
         .find(|(effort, _)| Some(*effort) == config.effort);
     if let Some((_, name)) = effort {
         settings["model_reasoning_effort"] = (*name).into();
+    }
+    if let Some(tools) = &config.tools {
+        // Added to the user's own servers, for this conversation only.
+        settings[format!("mcp_servers.{TOOL_SERVER}")] = json!({
+            "url": tools.url,
+            "http_headers": { "Authorization": format!("Bearer {}", tools.token) },
+        });
     }
     let mut params = json!({
         "model": config.model,

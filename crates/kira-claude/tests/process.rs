@@ -7,7 +7,7 @@ use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, time::Duration};
 use kira_claude::ClaudeDriver;
 use kira_core::{
     AgentDriver, AgentEvent, Error, Image, ModelId, PermissionDecision, PermissionMode, Prompt,
-    QuestionReply, SessionConfig,
+    QuestionReply, SessionConfig, ToolServer,
 };
 
 /// Starts a long-lived grandchild, like a dev server run by the agent.
@@ -57,6 +57,7 @@ impl FakeCli {
             permission_mode: PermissionMode::Ask,
             effort: None,
             spent_usd: 0.0,
+            tools: None,
         }
     }
 
@@ -421,4 +422,42 @@ async fn declining_to_answer_lets_the_agent_go_on() {
     let sent = reply_with("declined", QuestionReply::Declined).await;
 
     assert_eq!(sent["behavior"], "deny");
+}
+
+/// Notes how it was started and what it was told, and answers about the tools.
+const WITH_TOOLS: &str = r#"
+echo "$@" > arguments
+env > environment
+read -r tools
+echo "$tools" > tools.json
+echo '{"type":"control_response","response":{"subtype":"success","request_id":"kira-tools","response":{"added":["kira"]}}}'
+read -r message
+echo '{"type":"result","subtype":"success"}'
+wait
+"#;
+
+#[tokio::test]
+async fn adds_the_tools_of_kira_through_the_input_only() {
+    let cli = FakeCli::new("tools", 0, WITH_TOOLS);
+    let mut config = cli.config();
+    config.tools = Some(ToolServer {
+        url: "http://127.0.0.1:1/mcp".into(),
+        token: "secret-token".into(),
+    });
+    let mut session = cli.driver().start(config).await.expect("starts");
+    // Told before any message.
+    let told = fs::read_to_string(cli.dir.join("tools.json")).expect("told");
+    let told: serde_json::Value = serde_json::from_str(&told).expect("JSON");
+    assert_eq!(told["request"]["subtype"], "mcp_set_servers");
+    let server = &told["request"]["servers"]["kira"];
+    assert_eq!(server["url"], "http://127.0.0.1:1/mcp");
+    assert_eq!(server["headers"]["Authorization"], "Bearer secret-token");
+    for file in ["arguments", "environment"] {
+        let seen = fs::read_to_string(cli.dir.join(file)).expect("file");
+        assert!(!seen.contains("secret-token"), "in the {file}");
+    }
+
+    session.handle.send(&"hi".into()).await.expect("sends");
+    assert_eq!(session.events.recv().await, Some(AgentEvent::TurnCompleted));
+    session.handle.stop().await.expect("stops");
 }

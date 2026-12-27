@@ -8,7 +8,7 @@ use std::{path::Path, time::Duration};
 use kira_core::{
     AgentEvent, AgentSession, DriverFuture, EVENT_BUFFER, EXIT_GRACE, Error, PermissionDecision,
     PermissionId, ProcessTree, Prompt, QuestionId, QuestionReply, Result, SessionHandle,
-    SubagentId, agent_command, tail,
+    SubagentId, TOOL_SERVER, ToolServer, agent_command, tail,
 };
 use serde_json::{Map, Value, json};
 use tokio::{
@@ -29,13 +29,16 @@ const MAX_LINE_BYTES: u64 = 32 * 1024 * 1024;
 /// Capacity kept between lines; a larger buffer is released after use.
 const KEPT_LINE_BYTES: usize = 1024 * 1024;
 const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long the CLI gets to connect to Kira's tools.
+const TOOLS_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Starts the CLI in `working_dir`.
-pub(crate) fn spawn(
+/// Starts the CLI in `working_dir`, with Kira's tools if there are any.
+pub(crate) async fn spawn(
     program: &Path,
     arguments: &[String],
     working_dir: &Path,
-    parser: Parser,
+    mut parser: Parser,
+    tools: Option<&ToolServer>,
 ) -> Result<AgentSession> {
     let mut command = agent_command(program, working_dir);
     command.args(arguments);
@@ -51,14 +54,24 @@ pub(crate) fn spawn(
     let (sender, events) = mpsc::channel(EVENT_BUFFER);
     let (stop, stopped) = oneshot::channel();
     let pending = parser.pending_inputs();
+    let tools = tools.map(|tools| (tools, parser.expect_tools()));
     let task = tokio::spawn(supervise(tree, stdout, stderr, parser, sender, stopped));
-
+    let handle = Handle {
+        stdin: Mutex::new(Some(stdin)),
+        pending,
+        supervisor: Mutex::new(Some((stop, task))),
+    };
+    if let Some((tools, added)) = tools {
+        // Before the first message, whose turn would miss them. A session without them is still
+        // useful, and if the CLI ended its events say why.
+        let _ = timeout(TOOLS_TIMEOUT, async {
+            handle.add_tools(tools).await?;
+            added.await.map_err(|_| Error::SessionClosed)
+        })
+        .await;
+    }
     Ok(AgentSession {
-        handle: Box::new(Handle {
-            stdin: Mutex::new(Some(stdin)),
-            pending,
-            supervisor: Mutex::new(Some((stop, task))),
-        }),
+        handle: Box::new(handle),
         events,
     })
 }
@@ -71,6 +84,21 @@ struct Handle {
 }
 
 impl Handle {
+    /// Adds Kira's tools to the MCP servers of the user, for this process only.
+    async fn add_tools(&self, tools: &ToolServer) -> Result<()> {
+        let server = json!({
+            "type": "http",
+            "url": tools.url,
+            "headers": { "Authorization": format!("Bearer {}", tools.token) },
+        });
+        self.write(json!({
+            "type": "control_request",
+            "request_id": parser::TOOLS_REQUEST,
+            "request": { "subtype": "mcp_set_servers", "servers": { TOOL_SERVER: server } },
+        }))
+        .await
+    }
+
     /// Tells the CLI what to do with a tool it asked about.
     async fn decide(&self, request_id: &str, decision: Value) -> Result<()> {
         self.write(json!({
