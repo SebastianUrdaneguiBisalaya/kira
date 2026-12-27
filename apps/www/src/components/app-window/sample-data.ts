@@ -75,3 +75,51 @@ export const comments = [
     body: "The coupon is looked up twice, here and in total(). Pass it instead of its code.",
   },
 ];
+
+/** Tokens by day for a month, in hundreds of thousands: what Claude spent and what Codex did. */
+export const use: { day: number; claude: number; codex: number }[] = [
+  [21, 6],
+  [34, 11],
+  [28, 14],
+  [9, 0],
+  [4, 3],
+  [31, 12],
+  [42, 17],
+  [38, 9],
+  [45, 21],
+  [26, 15],
+  [7, 2],
+  [0, 0],
+  [36, 19],
+  [48, 14],
+  [33, 22],
+  [51, 18],
+  [29, 24],
+  [12, 4],
+  [6, 0],
+  [40, 16],
+  [37, 27],
+  [55, 20],
+  [44, 31],
+  [39, 12],
+  [14, 8],
+  [3, 5],
+  [47, 23],
+  [58, 29],
+  [41, 34],
+  [35, 18],
+].map(([claude = 0, codex = 0], day) => ({ day, claude, codex }));
+
+/** What the statistics page says besides the use by day. */
+export const statistics = {
+  year: "1,284 turns in the last year",
+  streak: "18 days in a row",
+  figures: [
+    { label: "Turns", value: "312" },
+    { label: "Input from cache", value: "87%" },
+    { label: "Cost", value: "$64.18" },
+    { label: "Time worked", value: "21 hr 40 min" },
+  ],
+  /** The days named under the chart, evenly apart. */
+  days: ["Nov 2", "Nov 9", "Nov 16", "Nov 23", "Nov 30"],
+};

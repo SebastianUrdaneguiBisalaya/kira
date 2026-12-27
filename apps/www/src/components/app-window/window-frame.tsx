@@ -7,10 +7,18 @@ import { Chat } from "./chat";
 import { MenuBar } from "./menu-bar";
 import { Panel } from "./panel";
 import { Sidebar } from "./sidebar";
+import { StatisticsPage } from "./statistics-page";
 import { StatusBar } from "./status-bar";
 
-/** What the window shows: the agent working, a comment on its diff, or the work shared between agents. */
-export type Scene = "working" | "comments" | "guest";
+/**
+ * What the window shows: the agent working, a comment on its diff, the work shared between agents,
+ * the review of another agent, or the statistics page.
+ */
+export type Scene = "working" | "comments" | "guest" | "review" | "statistics";
+
+/** Whether `scene` leaves the sidebar out, to show all of the rest in less room. */
+export const hidesSidebar = (scene?: Scene) =>
+  scene === "guest" || scene === "review" || scene === "statistics";
 
 /**
  * The window itself, at a logical size, placed by `style`. It is a picture: nothing in it takes
@@ -49,12 +57,17 @@ export function WindowFrame({
         className,
       )}
     >
-      <MenuBar compact={narrow} />
+      <MenuBar compact={narrow} scene={scene} />
       <div className="flex min-h-0 flex-1">
-        {/* Hidden to have the conversation and the panel side by side in less room. */}
-        {!narrow && scene !== "guest" && <Sidebar />}
-        <Chat scene={scene} />
-        {variant === "full" && <Panel scene={scene} />}
+        {!narrow && !hidesSidebar(scene) && <Sidebar />}
+        {scene === "statistics" ? (
+          <StatisticsPage />
+        ) : (
+          <>
+            <Chat scene={scene} />
+            {variant === "full" && <Panel scene={scene} />}
+          </>
+        )}
       </div>
       <StatusBar narrow={narrow} />
       {children}

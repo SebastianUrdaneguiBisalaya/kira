@@ -6,6 +6,7 @@ import { Checkbox } from "@kira/ui/components/checkbox";
 import { cn } from "@kira/ui/lib/utils";
 
 import { comments, diff } from "./sample-data";
+import type { Scene } from "./window-frame";
 
 /** What the panel says of Codex reviewing the changes, once it has finished. */
 export function AgentReview() {
@@ -55,7 +56,7 @@ export function ReviewBar({ ready, undecided = 0 }: { ready: number; undecided?:
 function CommentCard({ comment }: { comment: (typeof comments)[number] }) {
   return (
     <div
-      data-part={comment.author ? undefined : "comment"}
+      data-part={comment.author ? "agent-comment" : "comment"}
       className="m-2 flex flex-col gap-2 rounded-lg border bg-card p-3 font-sans text-xs text-card-foreground"
     >
       <div className="flex min-h-6 items-center gap-1 text-muted-foreground">
@@ -84,8 +85,15 @@ function CommentCard({ comment }: { comment: (typeof comments)[number] }) {
   );
 }
 
-/** The diff of a changed file, open over the conversation, with comments under its lines. */
-export function DiffDialog() {
+/** Where the part of the diff that Codex comments on starts. */
+const reviewed = diff.lines.findIndex((line) => line.code.includes("function summary"));
+
+/**
+ * The diff of a changed file, open over the conversation, with comments under its lines. The review
+ * starts further down, so the comment of Codex fits.
+ */
+export function DiffDialog({ scene }: { scene: Scene }) {
+  const lines = scene === "review" ? diff.lines.slice(reviewed) : diff.lines;
   return (
     <div className="absolute inset-0 bg-black/10 p-3 backdrop-blur-xs">
       <div className="relative flex h-full flex-col gap-3 rounded-xl bg-popover p-4 text-popover-foreground ring-1 ring-foreground/10">
@@ -100,7 +108,7 @@ export function DiffDialog() {
         <p className="truncate pr-8 font-mono text-sm">{diff.path}</p>
         <div className="min-h-0 flex-1 overflow-hidden">
           <div className="overflow-hidden rounded-md border font-mono text-xs leading-5">
-            {diff.lines.map((line) => (
+            {lines.map((line) => (
               <div key={`${line.kind}${line.number}`}>
                 <div
                   className={cn(

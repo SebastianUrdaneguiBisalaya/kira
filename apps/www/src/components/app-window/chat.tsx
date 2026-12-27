@@ -33,7 +33,7 @@ const tools = [
 
 /** The conversation of the open session, and what `scene` puts in it or over it. */
 export function Chat({ scene }: { scene: Scene }) {
-  const working = scene === "working";
+  const working = scene === "working" || scene === "guest";
   return (
     <div className="relative flex min-w-0 flex-1 flex-col">
       <div
@@ -132,8 +132,8 @@ export function Chat({ scene }: { scene: Scene }) {
           )}
         </div>
       </div>
-      <Composer working={working} />
-      {scene === "comments" && <DiffDialog />}
+      <Composer scene={scene} working={working} />
+      {(scene === "comments" || scene === "review") && <DiffDialog scene={scene} />}
     </div>
   );
 }
