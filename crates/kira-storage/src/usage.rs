@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::{Error, Result, Storage};
 
 /// SQLite integers are signed; no real count gets near the limit.
-fn count(tokens: u64) -> i64 {
+pub(crate) fn count(tokens: u64) -> i64 {
     i64::try_from(tokens).unwrap_or(i64::MAX)
 }
 

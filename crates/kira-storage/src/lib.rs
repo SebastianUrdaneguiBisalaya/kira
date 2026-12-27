@@ -7,6 +7,7 @@
 
 mod error;
 mod extensions;
+mod history;
 mod limits;
 mod messages;
 mod migrations;
@@ -26,6 +27,7 @@ use rusqlite::Connection;
 
 pub use error::{Error, Result};
 pub use extensions::{MAX_EXTENSIONS, TurnExtensions};
+pub use history::{Turn, TurnResult};
 pub use limits::ProviderLimits;
 pub use messages::{Fragment, MessageMatch, StoredMessage};
 pub use projects::{Project, ProjectId};

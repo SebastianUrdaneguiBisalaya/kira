@@ -7,15 +7,15 @@ use std::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
     },
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use kira_core::{
     AgentEvent, ExtensionUse, PermissionDecision, PermissionId, PermissionRequest, ProviderId,
     QuestionId, QuestionRequest, SessionHandle, SessionId, SessionState, Subagent, SubagentId,
-    ToolKind,
+    ToolKind, Usage,
 };
-use kira_storage::{MAX_EXTENSIONS, ProjectId, SessionRecord, TurnExtensions};
+use kira_storage::{MAX_EXTENSIONS, ProjectId, SessionRecord, Turn, TurnExtensions, TurnResult};
 use tokio::{sync::mpsc, time::sleep_until};
 
 use crate::{Change, Result, RunningSubagent, Shared, branch, deny_expired};
@@ -44,7 +44,9 @@ pub(crate) struct Connection {
 }
 
 pub(crate) struct Activity {
-    pub(crate) state: SessionState,
+    state: SessionState,
+    /// The turn in progress as the statistics count it.
+    measured: Option<Measured>,
     pub(crate) subagents: Vec<(Subagent, Instant)>,
     /// Requests waiting for the user, each with when it expires.
     permissions: Vec<(PermissionRequest, Instant)>,
@@ -58,6 +60,28 @@ pub(crate) struct Activity {
     queued: Vec<i64>,
     /// The agent said it starts another turn by itself when this one ends.
     turn_follows: bool,
+}
+
+/// What a turn has taken so far.
+#[derive(Default)]
+struct Measured {
+    usage: Usage,
+    /// Time worked before `since`.
+    worked: Duration,
+    /// When it last started or went on; `None` while it is paused for the user.
+    since: Option<Instant>,
+}
+
+impl Measured {
+    fn go_on(&mut self) {
+        self.since.get_or_insert_with(Instant::now);
+    }
+
+    fn pause(&mut self) {
+        if let Some(since) = self.since.take() {
+            self.worked += since.elapsed();
+        }
+    }
 }
 
 /// Messages that can wait for the agent at once.
@@ -74,6 +98,28 @@ struct TurnEnd {
 }
 
 impl Activity {
+    /// Moves to a state, counting only the time the agent works.
+    fn enter(&mut self, state: SessionState) {
+        self.state = state;
+        match state {
+            SessionState::Working => self.measured.get_or_insert_default().go_on(),
+            SessionState::Waiting => {
+                if self.is_blocked()
+                    && let Some(measured) = &mut self.measured
+                {
+                    measured.pause();
+                }
+            }
+            // A turn that ended was taken before. One still here never reached the agent.
+            SessionState::Done => self.measured = None,
+        }
+    }
+
+    /// Something pauses the agent until the user answers.
+    fn is_blocked(&self) -> bool {
+        !self.permissions.is_empty() || self.questions.iter().any(|(request, _)| request.blocking)
+    }
+
     /// Forgets the requests the agent was paused for.
     fn clear_blocking(&mut self) {
         self.permissions.clear();
@@ -112,6 +158,7 @@ impl Slot {
             connection: tokio::sync::Mutex::new(None),
             activity: Mutex::new(Activity {
                 state: SessionState::Done,
+                measured: None,
                 subagents: Vec::new(),
                 permissions: Vec::new(),
                 questions: Vec::new(),
@@ -137,6 +184,22 @@ impl Slot {
 
     pub(crate) fn activity(&self) -> MutexGuard<'_, Activity> {
         self.activity.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn enter(&self, state: SessionState) {
+        self.activity().enter(state);
+    }
+
+    fn add_usage(&self, usage: Usage) {
+        let mut activity = self.activity();
+        activity.measured.get_or_insert_default().usage.add(usage);
+    }
+
+    /// Takes the turn in progress, so that it is recorded once however it ends.
+    fn take_measured(&self) -> Option<Measured> {
+        let mut measured = self.activity().measured.take()?;
+        measured.pause();
+        Some(measured)
     }
 
     pub(crate) fn is_active(&self) -> bool {
@@ -175,7 +238,7 @@ impl Slot {
     pub(crate) fn accept(&self, message_id: i64) -> bool {
         let mut activity = self.activity();
         if activity.state == SessionState::Done {
-            activity.state = SessionState::Working;
+            activity.enter(SessionState::Working);
             activity.begin_turn(message_id);
             return false;
         }
@@ -347,12 +410,7 @@ impl Slot {
     /// Waiting, with nothing left that pauses the agent.
     pub(crate) fn is_unblocked(&self) -> bool {
         let activity = self.activity();
-        activity.state == SessionState::Waiting
-            && activity.permissions.is_empty()
-            && !activity
-                .questions
-                .iter()
-                .any(|(request, _)| request.blocking)
+        activity.state == SessionState::Waiting && !activity.is_blocked()
     }
 
     fn next_deadline(&self) -> Option<Instant> {
@@ -433,6 +491,8 @@ pub(crate) async fn listen(
         *connection = None;
         // Released first: setting the state does not need it.
         drop(connection);
+        // Neither is there for the history. A turn cut short did not finish.
+        let _ = save_turn(&shared, &slot, TurnResult::Failed).await;
         slot.clear_activity();
         // Nobody to report a failure to; storage settles states on restart.
         let _ = shared.set_state(&slot, SessionState::Done).await;
@@ -455,6 +515,23 @@ async fn answered_by_rule(slot: &Slot, event: &AgentEvent) -> bool {
         .respond(&request.id, PermissionDecision::Allow)
         .await
         .is_ok()
+}
+
+/// Adds the turn in progress, if there is one, to the history.
+pub(crate) async fn save_turn(shared: &Shared, slot: &Slot, result: TurnResult) -> Result<()> {
+    let Some(measured) = slot.take_measured() else {
+        return Ok(());
+    };
+    // The model cannot change during a turn.
+    let record = shared.storage.session(slot.id.clone()).await?;
+    let turn = Turn {
+        provider: record.provider,
+        model: record.model,
+        usage: measured.usage,
+        duration: Some(measured.worked),
+        result: Some(result),
+    };
+    Ok(shared.storage.record_turn(record.id, turn).await?)
 }
 
 /// Records and announces what a turn used, if it used anything.
@@ -509,6 +586,7 @@ async fn apply(shared: &Shared, slot: &Slot, event: &AgentEvent) -> Result<()> {
             usage,
             context_window,
         } => {
+            slot.add_usage(*usage);
             shared
                 .storage
                 .record_usage(slot.id.clone(), *usage, *context_window, slot.context())
@@ -556,6 +634,11 @@ async fn apply(shared: &Shared, slot: &Slot, event: &AgentEvent) -> Result<()> {
         AgentEvent::TurnFollows => slot.activity().turn_follows = true,
         AgentEvent::ToolStarted { kind, .. } => slot.count_use(kind),
         AgentEvent::TurnCompleted | AgentEvent::Failed { .. } => {
+            let result = match event {
+                AgentEvent::TurnCompleted => TurnResult::Completed,
+                _ => TurnResult::Failed,
+            };
+            let recorded = save_turn(shared, slot, result).await;
             let end = slot.end_turn();
             if !end.left.is_empty() {
                 // The agent has nothing waiting, so it took them or dropped them.
@@ -567,8 +650,12 @@ async fn apply(shared: &Shared, slot: &Slot, event: &AgentEvent) -> Result<()> {
                 shared.set_state(slot, SessionState::Done).await?;
             } else if slot.activity().state != SessionState::Working {
                 shared.set_state(slot, SessionState::Working).await?;
+            } else {
+                // The next turn starts to count.
+                slot.enter(SessionState::Working);
             }
             saved?;
+            recorded?;
         }
         _ => {}
     }
