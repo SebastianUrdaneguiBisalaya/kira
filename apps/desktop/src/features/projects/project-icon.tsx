@@ -30,7 +30,7 @@ export function ProjectIcon({ project }: { project: Project }) {
       {picture && <AvatarImage src={picture} alt="" className="rounded-sm" />}
       <AvatarFallback
         style={color}
-        className="rounded-sm project-color text-[0.5rem] leading-none font-bold"
+        className="rounded-sm bg-project text-[0.5rem] leading-none font-bold text-project-foreground"
       >
         {initialsOf(project.name)}
       </AvatarFallback>
