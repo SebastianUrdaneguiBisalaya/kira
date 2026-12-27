@@ -1,7 +1,7 @@
 /** What is written in the message box and not sent yet, by session. Kept in memory only. */
 import { create } from "zustand";
 
-import type { ProviderId, SessionId } from "@kira/ipc";
+import type { SessionId } from "@kira/ipc";
 
 /** The key of the new-session page's draft, which belongs to no session yet. */
 export const NEW_SESSION = "new";
@@ -12,19 +12,18 @@ export interface Attachment {
 }
 
 export interface Draft {
+  /** Plain text. An agent is named in it as `@codex`. */
   text: string;
   attachments: Attachment[];
-  /** Another agent the message is for; `null` for the session's own. */
-  guest: ProviderId | null;
   /** It was sent, but could not be delivered. */
   failed: boolean;
 }
 
 /** Shared, so a session with nothing written always gets the same object. */
-export const EMPTY_DRAFT: Draft = { text: "", attachments: [], guest: null, failed: false };
+export const EMPTY_DRAFT: Draft = { text: "", attachments: [], failed: false };
 
 const isEmpty = (draft: Draft) =>
-  draft.text === "" && draft.attachments.length === 0 && draft.guest === null && !draft.failed;
+  draft.text === "" && draft.attachments.length === 0 && !draft.failed;
 
 interface DraftState {
   drafts: Record<SessionId, Draft | undefined>;

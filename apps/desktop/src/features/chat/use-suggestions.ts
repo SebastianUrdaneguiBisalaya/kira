@@ -10,7 +10,7 @@ const FILES = 8;
 /** One thing the user can pick while typing `@` or `/`. */
 export interface Suggestion {
   kind: "agent" | "file" | "command";
-  /** What replaces the typed word, or the id of the agent. */
+  /** What replaces the typed word, after its `@` or `/`. */
   value: string;
   /** Short help, such as what a command does. */
   hint: string;
@@ -24,13 +24,12 @@ export interface Token {
   query: string;
 }
 
-/** Finds the `@file` or `/command` the caret is in. A command only counts at the very start. */
-export function tokenAt(text: string, caret: number): Token | null {
-  const before = text.slice(0, caret);
+/** Finds the `@file` or `/command` at the end of the text before the caret. A command only counts at the very start. */
+export function tokenAt(before: string): Token | null {
   const file = /(^|\s)@([^\s@]*)$/.exec(before);
   if (file) {
     const query = file[2] ?? "";
-    return { kind: "file", start: caret - query.length - 1, query };
+    return { kind: "file", start: before.length - query.length - 1, query };
   }
   const command = /^\/([^\s/]*)$/.exec(before);
   if (command) {
