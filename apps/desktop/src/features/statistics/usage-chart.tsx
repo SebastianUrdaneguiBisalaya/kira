@@ -112,19 +112,23 @@ export const UsageChart = memo(function UsageChart({ spent }: { spent: Statistic
     [agents],
   );
   const show = measure === "tokens" ? formats.compact : formats.cost;
+  const missing = spent.total.turnsWithoutCost;
+  const note =
+    measure === "tokens"
+      ? t("statistics.tokens.note")
+      : missing > 0
+        ? t("statistics.cost.missing", { count: formats.number(missing) })
+        : t("statistics.cost.note");
   const { periodOf, tooltipRow } = useMemo(() => tooltipOf(formats, show), [formats, show]);
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>{t("statistics.chart")}</CardTitle>
-        {measure === "cost" && spent.total.turnsWithoutCost > 0 && (
-          <CardDescription className="text-xs">
-            {t("statistics.cost.missing", {
-              count: formats.number(spent.total.turnsWithoutCost),
-            })}
-          </CardDescription>
-        )}
+        {/* Always one line, so changing the measure does not change the height. */}
+        <CardDescription className="truncate text-xs" title={note}>
+          {note}
+        </CardDescription>
         <CardAction>
           <ToggleGroup
             size="sm"

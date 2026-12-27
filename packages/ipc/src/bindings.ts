@@ -543,9 +543,13 @@ weekday: number,
  */
 hour: number, 
 /**
- * Turns that ended in it.
+ * What the turns that ended in it spent.
  */
-turns: number, };
+spent: Spent, 
+/**
+ * Time they took, in milliseconds.
+ */
+workedMs: number, };
 
 export type TurnResults = { 
 /**
@@ -585,9 +589,13 @@ export type ActivityDay = {
  */
 date: string, 
 /**
- * Turns that ended in it.
+ * What the turns that ended in it spent.
  */
-turns: number, 
+spent: Spent, 
+/**
+ * Time they took, in milliseconds.
+ */
+workedMs: number, 
 /**
  * From 0, without use, to 4, close to the day with the most.
  */

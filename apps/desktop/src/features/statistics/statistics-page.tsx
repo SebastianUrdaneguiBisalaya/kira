@@ -29,6 +29,7 @@ import { useText } from "../preferences/store";
 import { useFormats } from "./format";
 import { ranges } from "./navigation";
 import { Rankings } from "./rankings";
+import { SpentDetail } from "./spent-detail";
 import { Totals } from "./totals";
 import { UsageChart } from "./usage-chart";
 import { useStatistics } from "./use-statistics";
@@ -41,13 +42,14 @@ const ActivityCard = memo(function ActivityCard({ activity }: { activity: Activi
   const t = useText();
   const formats = useFormats();
   const label = t("statistics.active", { count: formats.number(activity.total) });
-  const titleOf = useCallback(
-    (day: ActivityDay) =>
-      t("statistics.day", { count: formats.number(day.turns), date: formats.date(day.date) }),
-    [t, formats],
+  const detailOf = useCallback(
+    (day: ActivityDay) => (
+      <SpentDetail title={formats.date(day.date)} spent={day.spent} workedMs={day.workedMs} />
+    ),
+    [formats],
   );
   return (
-    <Card className="min-w-0 flex-1">
+    <Card>
       <CardHeader>
         <CardTitle>{t("statistics.activity")}</CardTitle>
         <CardDescription className="flex flex-wrap justify-between gap-x-4 text-xs">
@@ -56,7 +58,7 @@ const ActivityCard = memo(function ActivityCard({ activity }: { activity: Activi
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <YearHeatmap label={label} days={activity.days} titleOf={titleOf} />
+        <YearHeatmap label={label} days={activity.days} detailOf={detailOf} />
       </CardContent>
     </Card>
   );
@@ -70,7 +72,7 @@ function LimitsCard() {
     return null;
   }
   return (
-    <Card className="w-full shrink-0 @3xl:w-64">
+    <Card>
       <CardHeader>
         <CardTitle>{t("statistics.limits")}</CardTitle>
       </CardHeader>
@@ -131,22 +133,17 @@ export function StatisticsPage() {
     );
   } else if (read.activity.total === 0) {
     content = (
-      <>
-        <LimitsCard />
-        <Note
-          icon={<ChartColumnIcon />}
-          title={t("statistics.empty.title")}
-          description={t("statistics.empty.description")}
-        />
-      </>
+      <Note
+        icon={<ChartColumnIcon />}
+        title={t("statistics.empty.title")}
+        description={t("statistics.empty.description")}
+      />
     );
   } else {
     content = (
       <>
-        <div className="flex flex-col gap-4 @3xl:flex-row @3xl:items-start">
-          <ActivityCard activity={read.activity} />
-          <LimitsCard />
-        </div>
+        <ActivityCard activity={read.activity} />
+        <LimitsCard />
         <ToggleGroup
           size="sm"
           spacing={1}
@@ -174,7 +171,7 @@ export function StatisticsPage() {
           >
             <Totals spent={read.spent} />
             <UsageChart spent={read.spent} />
-            <div className="grid items-start gap-4 @3xl:grid-cols-2">
+            <div className="grid gap-4 @3xl:grid-cols-2">
               <Rankings spent={read.spent} />
             </div>
             <WeekHours hours={read.spent.hours} />
@@ -186,7 +183,7 @@ export function StatisticsPage() {
 
   return (
     <div className="@container h-full [scrollbar-gutter:stable] overflow-auto">
-      <div className="mx-auto flex max-w-5xl flex-col gap-4 p-4">{content}</div>
+      <div className="mx-auto flex min-h-full max-w-5xl flex-col gap-4 p-4">{content}</div>
     </div>
   );
 }

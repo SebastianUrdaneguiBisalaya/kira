@@ -32,7 +32,12 @@ function formatsOf(locale: string) {
   const minutes = unit("minute");
   const hour = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" });
   const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
+  const date = new Intl.DateTimeFormat(locale, {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "long" });
   const shortWeekday = new Intl.DateTimeFormat(locale, { weekday: "short" });
   return {

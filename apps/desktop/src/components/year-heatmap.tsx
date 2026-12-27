@@ -1,7 +1,7 @@
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
+import type { ReactNode } from "react";
 
-/** Colors by level, from none to the most: theme tokens, so both themes and the chosen palette get their own shades. */
-export const heatShades = ["bg-muted", "bg-heat/25", "bg-heat/50", "bg-heat/75", "bg-heat"];
+import { HeatGrid } from "#components/heat-grid";
 
 /** The weekday of a `YYYY-MM-DD` date, 0 for Sunday. */
 const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
@@ -13,28 +13,42 @@ const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 export function YearHeatmap<Day extends { date: string; level: number }>({
   label,
   days,
-  titleOf,
+  detailOf,
 }: {
   label: string;
   /** Every day in a row, oldest first. */
   days: Day[];
-  titleOf: (day: Day) => string;
+  /** What the tooltip says of a day. */
+  detailOf: (day: Day) => ReactNode;
 }) {
   const first = days[0];
   const padding = first ? weekday(first.date) : 0;
   const blanks = useMemo(() => Array.from({ length: padding }, (_, index) => index), [padding]);
+  const detailAt = useCallback(
+    (index: number) => {
+      const day = days[index];
+      return day && detailOf(day);
+    },
+    [days, detailOf],
+  );
   return (
-    <figure aria-label={label} className="grid auto-cols-fr grid-flow-col grid-rows-7 gap-px">
-      {blanks.map((index) => (
-        <span key={`blank-${index}`} className="aspect-square" />
-      ))}
-      {days.map((day) => (
-        <span
-          key={day.date}
-          title={titleOf(day)}
-          className={`aspect-square rounded-[2px] ${heatShades[day.level] ?? heatShades[0]}`}
-        />
-      ))}
-    </figure>
+    <HeatGrid
+      label={label}
+      className="grid auto-cols-fr grid-flow-col grid-rows-7 gap-px"
+      cellClassName="aspect-square"
+      count={days.length}
+      down={1}
+      right={7}
+      detailOf={detailAt}
+    >
+      {(cell) => (
+        <>
+          {blanks.map((index) => (
+            <span key={`blank-${index}`} className="aspect-square" />
+          ))}
+          {days.map((day, index) => cell(index, day.level))}
+        </>
+      )}
+    </HeatGrid>
   );
 }

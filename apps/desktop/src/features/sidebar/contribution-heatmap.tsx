@@ -14,14 +14,14 @@ export const ContributionHeatmap = memo(function ContributionHeatmap({
 }) {
   const t = useText();
   const label = t("profile.contributions", { count: contributions.total });
-  const titleOf = useCallback(
+  const detailOf = useCallback(
     (day: ContributionDay) => t("profile.day", { count: day.count, date: day.date }),
     [t],
   );
   return (
     <div className="flex flex-col gap-1">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <YearHeatmap label={label} days={contributions.days} titleOf={titleOf} />
+      <YearHeatmap label={label} days={contributions.days} detailOf={detailOf} />
     </div>
   );
 });

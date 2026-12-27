@@ -123,10 +123,10 @@ function AgentLimit({
   );
 }
 
-/** The limits of one agent, one under the other. */
+/** The limits of one agent, side by side where they fit. */
 function LimitList({ limits, now }: { limits: UsageLimit[]; now: number }) {
   return (
-    <ul className="flex flex-col gap-3">
+    <ul className="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-x-6 gap-y-3">
       {limits.map((limit) => (
         <LimitRow key={limit.windowMinutes} limit={limit} now={now} />
       ))}
@@ -157,7 +157,7 @@ export function useAgentLimits() {
 export function LimitDetails({ agents }: { agents: ReturnType<typeof useAgentLimits> }) {
   const now = useNow();
   return (
-    <div className="flex flex-col gap-4 text-xs">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] gap-x-10 gap-y-4 text-xs">
       {agents.map((agent) => (
         <section key={agent.provider} aria-label={agent.name} className="flex flex-col gap-2">
           <p className="flex items-center gap-1.5 font-medium">

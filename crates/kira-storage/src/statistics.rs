@@ -126,14 +126,17 @@ pub struct Period {
 }
 
 /// An hour of the week.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
 pub struct WeekHour {
     /// Day of the week, 0 for Sunday.
     pub weekday: u8,
     /// Hour, from 0 to 23.
     pub hour: u8,
-    /// Turns that ended in it.
-    pub turns: u64,
+    /// What the turns that ended in it spent.
+    pub spent: Spent,
+    /// Time they took, in milliseconds.
+    pub worked_ms: u64,
 }
 
 /// How many turns ended in each way.
@@ -174,18 +177,21 @@ pub struct Statistics {
 }
 
 /// A day of the year.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
 pub struct ActivityDay {
     /// `YYYY-MM-DD`.
     pub date: String,
-    /// Turns that ended in it.
-    pub turns: u64,
+    /// What the turns that ended in it spent.
+    pub spent: Spent,
+    /// Time they took, in milliseconds.
+    pub worked_ms: u64,
     /// From 0, without use, to 4, close to the day with the most.
     pub level: u8,
 }
 
 /// The turns of the last year.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 pub struct Activity {
     /// Turns of all the days.
     pub total: u64,
@@ -203,6 +209,9 @@ fn unsigned(row: &Row<'_>, column: &str) -> rusqlite::Result<u64> {
 const SPENT: &str = "COUNT(*) AS turns, COALESCE(SUM(input_tokens), 0) AS input,
     COALESCE(SUM(output_tokens), 0) AS output, COALESCE(SUM(cached_input_tokens), 0) AS cached,
     SUM(cost_usd) AS cost, COALESCE(SUM(cost_usd IS NULL), 0) AS without_cost";
+
+/// Time the turns took, read as `worked`.
+const WORKED: &str = "COALESCE(SUM(duration_ms), 0) AS worked";
 
 /// Most tokens first.
 const BY_TOKENS: &str = "input + output + cached DESC, turns DESC";
@@ -442,20 +451,20 @@ fn statistics(connection: &Connection, clock: Clock, range: StatisticsRange) -> 
         Ok(())
     })?;
 
-    let hours = window.read(
-        Table::Turns,
+    let query = format!(
         "SELECT CAST(strftime('%w', time / 1000, 'unixepoch', :zone) AS INTEGER) AS weekday,
                 CAST(strftime('%H', time / 1000, 'unixepoch', :zone) AS INTEGER) AS hour,
-                COUNT(*) AS turns
-         FROM recent GROUP BY 1, 2 ORDER BY 1, 2",
-        |row| {
-            Ok(WeekHour {
-                weekday: row.get("weekday")?,
-                hour: row.get("hour")?,
-                turns: unsigned(row, "turns")?,
-            })
-        },
-    )?;
+                {SPENT}, {WORKED}
+         FROM recent GROUP BY 1, 2 ORDER BY 1, 2"
+    );
+    let hours = window.read(Table::Turns, &query, |row| {
+        Ok(WeekHour {
+            weekday: row.get("weekday")?,
+            hour: row.get("hour")?,
+            spent: Spent::from_row(row)?,
+            worked_ms: unsigned(row, "worked")?,
+        })
+    })?;
 
     let summary = window.read(
         Table::Turns,
@@ -515,27 +524,27 @@ fn activity(connection: &Connection, clock: Clock) -> Result<Activity> {
         last: dates.last().map_or("", String::as_str),
         since: clock.now - (YEAR as i64 + 2) * DAY,
     };
-    let mut turns = vec![0; dates.len()];
-    window.read(
-        Table::Turns,
-        "SELECT period, COUNT(*) AS turns FROM recent GROUP BY period",
-        |row| {
-            if let Ok(index) = dates.binary_search(&row.get("period")?) {
-                turns[index] = unsigned(row, "turns")?;
-            }
-            Ok(())
-        },
-    )?;
-    let most = turns.iter().copied().max().unwrap_or(0);
-    let days = dates.into_iter().zip(&turns);
+    let mut used = vec![(Spent::default(), 0); dates.len()];
+    let query = format!("SELECT period, {SPENT}, {WORKED} FROM recent GROUP BY period");
+    window.read(Table::Turns, &query, |row| {
+        if let Ok(index) = dates.binary_search(&row.get("period")?) {
+            used[index] = (Spent::from_row(row)?, unsigned(row, "worked")?);
+        }
+        Ok(())
+    })?;
+    let turns = || used.iter().map(|(spent, _)| spent.turns);
+    let most = turns().max().unwrap_or(0);
+    let total = turns().sum();
+    let days = dates.into_iter().zip(used);
     Ok(Activity {
-        total: turns.iter().sum(),
+        total,
         streak: streak(connection, clock)?,
         days: days
-            .map(|(date, &turns)| ActivityDay {
+            .map(|(date, (spent, worked_ms))| ActivityDay {
                 date,
-                turns,
-                level: level(turns, most),
+                spent,
+                worked_ms,
+                level: level(spent.turns, most),
             })
             .collect(),
     })
@@ -600,7 +609,7 @@ impl Storage {
             .await
     }
 
-    /// The turns of each day of the last year, and the current streak.
+    /// What was spent each day of the last year, and the current streak.
     ///
     /// # Errors
     ///
@@ -709,12 +718,13 @@ mod tests {
             turns_by_period(&utc),
             [("2026-12-20", 1), ("2026-12-25", 2), ("2026-12-26", 1)]
         );
-        let friday_night = WeekHour {
-            weekday: 5,
-            hour: 21,
-            turns: 1,
-        };
-        assert!(behind.hours.contains(&friday_night));
+        let hour = |hour: &WeekHour| (hour.weekday, hour.hour, hour.spent.turns, hour.worked_ms);
+        assert!(
+            behind
+                .hours
+                .iter()
+                .any(|item| hour(item) == (5, 21, 1, 100))
+        );
     }
 
     #[tokio::test]
@@ -870,11 +880,11 @@ mod tests {
         assert_eq!(year.total, 6);
         let day = |index: usize| {
             let day = &year.days[index];
-            (day.date.as_str(), day.turns, day.level)
+            (day.date.as_str(), day.spent.turns, day.worked_ms, day.level)
         };
-        assert_eq!(day(364), ("2026-12-25", 4, 4));
-        assert_eq!(day(363), ("2026-12-24", 1, 1));
-        assert_eq!(day(362), ("2026-12-23", 0, 0));
-        assert_eq!(day(0), ("2025-12-26", 1, 1));
+        assert_eq!(day(364), ("2026-12-25", 4, 400, 4));
+        assert_eq!(day(363), ("2026-12-24", 1, 100, 1));
+        assert_eq!(day(362), ("2026-12-23", 0, 0, 0));
+        assert_eq!(day(0), ("2025-12-26", 1, 100, 1));
     }
 }
