@@ -63,7 +63,11 @@ export function SessionRow({
           <span className="truncate">{project?.name}</span>
           <span className="ml-auto shrink-0">{t(time.key, { count: time.count })}</span>
         </span>
-        <span className="w-full truncate text-sm">{session.title}</span>
+        <span
+          className={`max-w-full truncate text-sm ${session.state === "working" ? "shimmer motion-reduce:shimmer-none" : ""}`}
+        >
+          {session.title}
+        </span>
         <span className="flex w-full items-center gap-1 text-2xs text-muted-foreground">
           {place && (
             <>

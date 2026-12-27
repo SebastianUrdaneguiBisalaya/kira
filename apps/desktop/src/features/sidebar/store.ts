@@ -6,7 +6,7 @@ import type { ProjectId } from "@kira/ipc";
 interface SidebarState {
   /** Only this project, or all of them. */
   project: ProjectId | null;
-  /** Whether the sessions that are done are folded. */
+  /** Whether the sessions that are done are folded, as at first: they are many and need nothing. */
   doneFolded: boolean;
   setProject: (project: ProjectId | null) => void;
   toggleDone: () => void;
@@ -14,7 +14,7 @@ interface SidebarState {
 
 export const useSidebar = create<SidebarState>()((set) => ({
   project: null,
-  doneFolded: false,
+  doneFolded: true,
   setProject: (project) => set({ project }),
   toggleDone: () => set((state) => ({ doneFolded: !state.doneFolded })),
 }));

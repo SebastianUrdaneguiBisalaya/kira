@@ -21,7 +21,7 @@ export function TaskRow({
       className="flex h-full w-full items-center gap-1.5 rounded-md pr-2 pl-4 text-left text-xs text-muted-foreground outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       <CornerDownRightIcon className="size-3 shrink-0" />
-      <span className="truncate">{task.title}</span>
+      <span className="shimmer truncate motion-reduce:shimmer-none">{task.title}</span>
       <span className="ml-auto shrink-0">
         <ProviderIcon provider={task.agent} className="size-3.5" />
         <span className="sr-only">{agent}</span>
