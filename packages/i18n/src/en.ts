@@ -63,6 +63,8 @@ export const en = {
   "chat.question.title": "The agent has questions for you",
   "chat.question.write": "Your answer",
   "chat.queued": "Queued: the agent reads it when it finishes the current step",
+  "chat.quiet":
+    "No activity for {count} minutes. It may be running something long; if it is stuck, you can stop it.",
   "chat.reasoning.thinking": "Thinking…",
   "chat.reasoning.thought": "Thought for {seconds}s",
   "chat.restore.busy": "The agent is working. Stop it first.",
@@ -72,6 +74,7 @@ export const en = {
     "The files of this session go back to how they were before this message. The current files are saved first, so this can be undone.",
   "chat.restore.failed": "The files could not be restored.",
   "chat.restore.title": "Restore files",
+  "chat.retrying": "The provider failed. Trying again…",
   "chat.send": "Send",
   "chat.send.failed": "The message could not be sent.",
   "chat.send.queue": "Send when the agent finishes the current step",

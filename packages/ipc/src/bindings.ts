@@ -238,7 +238,11 @@ limits: Array<UsageLimit>, } | { "type": "promptsRead",
 /**
  * The [`Prompt::id`](crate::Prompt::id) of each one.
  */
-ids: Array<number>, } | { "type": "turnFollows" } | { "type": "turnCompleted" } | { "type": "failed", 
+ids: Array<number>, } | { "type": "retrying", 
+/**
+ * What went wrong, when the CLI says it.
+ */
+reason: string | null, } | { "type": "turnFollows" } | { "type": "turnCompleted" } | { "type": "failed", 
 /**
  * Explanation for the user.
  */

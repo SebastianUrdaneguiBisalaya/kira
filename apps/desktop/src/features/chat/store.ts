@@ -80,6 +80,10 @@ export interface Chat {
   older: number | null;
   loadingOlder: boolean;
   state: SessionState;
+  /** Set while the provider fails and the agent tries again, with what went wrong if it is known. */
+  retry: { reason: string | null } | null;
+  /** When the agent last gave a sign of life, in milliseconds since the Unix epoch. */
+  activeAt: number;
   permissions: PermissionRequest[];
   /** Questions of the agent the user has not answered. Some outlive the turn. */
   questions: QuestionRequest[];
@@ -437,6 +441,8 @@ function reduce(chat: Chat, event: AgentEvent, now: number): Chat {
     }
     case "promptsRead":
       return markRead(chat, event.ids, now);
+    case "retrying":
+      return { ...chat, retry: { reason: event.reason } };
     case "turnFollows":
     case "started":
       return chat;
@@ -528,6 +534,8 @@ export const useChat = create<ChatState>()((set, get) => {
         older: page.next,
         loadingOlder: false,
         state: record.state,
+        retry: null,
+        activeAt: Date.now(),
         permissions,
         questions,
         subagents: running.map((item) => item.subagent),
@@ -619,7 +627,16 @@ export const useChat = create<ChatState>()((set, get) => {
         ),
       })),
 
-    apply: (id, event) => update(id, (chat) => reduce(chat, event, Date.now())),
+    apply: (id, event) =>
+      update(id, (chat) => {
+        // They belong to the account: they say nothing of what this agent does.
+        if (event.type === "limits") {
+          return chat;
+        }
+        // Whatever it does next means that it is not trying again anymore.
+        const now = Date.now();
+        return reduce({ ...chat, retry: null, activeAt: now }, event, now);
+      }),
 
     setState: (id, state) =>
       update(id, (chat) => ({
@@ -631,6 +648,8 @@ export const useChat = create<ChatState>()((set, get) => {
             }
           : chat),
         state,
+        retry: null,
+        activeAt: Date.now(),
       })),
 
     addUser: (id, text, images) => {

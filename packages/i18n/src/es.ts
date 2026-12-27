@@ -65,6 +65,8 @@ export const es: Messages = {
   "chat.question.title": "El agente tiene preguntas para ti",
   "chat.question.write": "Tu respuesta",
   "chat.queued": "En cola: el agente lo leerá al terminar el paso actual",
+  "chat.quiet":
+    "Sin actividad desde hace {count} minutos. Puede estar ejecutando algo largo; si se quedó colgado, puedes detenerlo.",
   "chat.reasoning.thinking": "Pensando…",
   "chat.reasoning.thought": "Pensó durante {seconds} s",
   "chat.restore.busy": "El agente está trabajando. Deténlo primero.",
@@ -74,6 +76,7 @@ export const es: Messages = {
     "Los archivos de esta sesión vuelven a como estaban antes de este mensaje. Los archivos actuales se guardan antes, así que se puede deshacer.",
   "chat.restore.failed": "No se pudieron restaurar los archivos.",
   "chat.restore.title": "Restaurar archivos",
+  "chat.retrying": "El proveedor falló. Reintentando…",
   "chat.send": "Enviar",
   "chat.send.failed": "No se pudo enviar el mensaje.",
   "chat.send.queue": "Enviar cuando el agente termine el paso actual",

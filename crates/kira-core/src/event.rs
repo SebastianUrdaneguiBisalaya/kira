@@ -173,6 +173,12 @@ pub enum AgentEvent {
         /// The [`Prompt::id`](crate::Prompt::id) of each one.
         ids: Vec<i64>,
     },
+    /// The provider failed and the CLI is trying again by itself. The turn goes on: whatever the
+    /// agent does next means that it worked, and [`Failed`](Self::Failed) that it gave up.
+    Retrying {
+        /// What went wrong, when the CLI says it.
+        reason: Option<String>,
+    },
     /// Messages sent during the turn are still waiting, so another turn starts by itself when
     /// this one ends. Sent right before the turn ends.
     TurnFollows,

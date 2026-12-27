@@ -517,6 +517,8 @@ impl Parser {
                         id: SubagentId::new(id),
                     })
             }
+            // It only gives a code for what went wrong.
+            "api_retry" => Some(AgentEvent::Retrying { reason: None }),
             _ => None,
         }
     }
@@ -798,6 +800,16 @@ mod tests {
         assert_eq!(costs(&mut Parser::new(0.0)), [Some(0.5), Some(0.25)]);
         // A total below what was recorded means the count started again.
         assert_eq!(costs(&mut Parser::new(2.0)), [Some(0.5), Some(0.25)]);
+    }
+
+    #[test]
+    fn tells_that_a_request_is_tried_again() {
+        let line = r#"{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"retry_delay_ms":500,"error_status":529,"error":"overloaded","session_id":"s"}"#;
+
+        assert_eq!(
+            Parser::new(0.0).parse(line.as_bytes()),
+            [AgentEvent::Retrying { reason: None }]
+        );
     }
 
     #[test]

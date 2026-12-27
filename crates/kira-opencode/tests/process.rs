@@ -572,6 +572,33 @@ async fn keeps_the_mode_the_user_chose() {
 }
 
 #[tokio::test]
+async fn tells_that_a_request_is_tried_again() {
+    let dialogue = concat!(
+        "> prompt\n",
+        r#"< {"method":"session/update","params":{"update":{"sessionUpdate":"session_info_update","_meta":{"opencode/retry":{"attempt":1,"nextRetryAt":"2026-01-01T00:00:00.000Z","error":{"type":"unknown","message":"Too many requests"}}}}}}"#,
+        "\n",
+        r#"< {"method":"session/update","params":{"update":{"sessionUpdate":"session_info_update","_meta":{"opencode/retry":null}}}}"#,
+        "\n",
+        r#"< {"method":"session/update","params":{"update":{"sessionUpdate":"session_info_update","title":"A title"}}}"#,
+        "\n",
+        r#"< {"id":"PROMPT1","result":{"stopReason":"end_turn"}}"#,
+        "\n",
+    );
+    let cli = FakeCli::new("retry", dialogue);
+    let mut session = cli.start(PermissionMode::Ask).await;
+    session.handle.send(&"go".into()).await.expect("sends");
+    let mut events = Vec::new();
+    while events.last() != Some(&AgentEvent::TurnCompleted) {
+        events.push(next(&mut session).await);
+    }
+    let retries = events.iter().filter_map(|event| match event {
+        AgentEvent::Retrying { reason } => reason.as_deref(),
+        _ => None,
+    });
+    assert_eq!(retries.collect::<Vec<_>>(), ["Too many requests"]);
+}
+
+#[tokio::test]
 async fn a_failed_turn_leaves_nothing_open() {
     let dialogue = concat!(
         "> prompt\n",

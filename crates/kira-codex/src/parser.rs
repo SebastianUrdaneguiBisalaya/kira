@@ -102,6 +102,14 @@ struct TurnError {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct ErrorParams {
+    thread_id: String,
+    error: TurnError,
+    will_retry: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct TokenParams {
     thread_id: String,
     turn_id: String,
@@ -350,6 +358,7 @@ impl Parser {
             "item/completed" => self.item_completed(params(line)?),
             "turn/started" => self.turn_started(params(line)?),
             "turn/completed" => self.turn_completed(params(line)?),
+            "error" => self.error(params(line)?)?,
             "thread/tokenUsage/updated" => self.tokens(params(line)?),
             "account/rateLimits/updated" => self.limits(params(line)?)?,
             "serverRequest/resolved" => {
@@ -528,6 +537,13 @@ impl Parser {
             AgentEvent::TurnCompleted
         });
         events
+    }
+
+    /// An error that ends the turn comes again when it ends.
+    fn error(&self, params: ErrorParams) -> Option<Vec<AgentEvent>> {
+        let retries = params.will_retry && params.thread_id == self.thread;
+        let reason = Some(params.error.message);
+        retries.then(|| vec![AgentEvent::Retrying { reason }])
     }
 
     fn tokens(&mut self, params: TokenParams) -> Vec<AgentEvent> {
@@ -973,6 +989,23 @@ mod tests {
             finish(json!({ "id": "t", "status": "interrupted" })),
             [AgentEvent::TurnCompleted]
         );
+    }
+
+    #[test]
+    fn tells_only_of_the_errors_of_the_session_that_are_tried_again() {
+        let mut parser = parser();
+        let mut error = |thread: &str, retries: bool| {
+            let params = json!({
+                "threadId": thread, "turnId": "t", "willRetry": retries,
+                "error": { "message": "Reconnecting... 1/5" },
+            });
+            notify(&mut parser, "error", params)
+        };
+
+        let reason = Some("Reconnecting... 1/5".into());
+        assert_eq!(error("main", true), [AgentEvent::Retrying { reason }]);
+        assert_eq!(error("main", false), []);
+        assert_eq!(error("child", true), []);
     }
 
     #[test]

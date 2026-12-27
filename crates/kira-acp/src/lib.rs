@@ -18,7 +18,7 @@ mod turns;
 
 use std::path::Path;
 
-use kira_core::{PermissionMode, ProviderId, ToolKind};
+use kira_core::{AgentEvent, PermissionMode, ProviderId, ToolKind};
 use serde_json::Value;
 
 pub use session::{commands, efforts, open, settings};
@@ -113,6 +113,13 @@ pub trait Dialect: Send + Sync + 'static {
     /// sends them, a turn lasts until its subagents end: they go on when the agent stops.
     fn child(&self, method: &str, params: &Value) -> Option<Child> {
         let _ = (method, params);
+        None
+    }
+
+    /// What the CLI adds, out of the protocol, to the news of a session when it tries a failed
+    /// request again: [`AgentEvent::Retrying`], or `None` if it says something else.
+    fn retry(&self, meta: &Value) -> Option<AgentEvent> {
+        let _ = meta;
         None
     }
 
