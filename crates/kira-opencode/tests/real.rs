@@ -8,8 +8,8 @@
 use std::{fs, path::PathBuf, process::Command, time::Duration};
 
 use kira_core::{
-    AgentDriver, AgentEvent, AgentSession, Effort, ModelId, PermissionDecision, PermissionMode,
-    QuestionReply, ResumeToken, SessionConfig,
+    AgentDriver, AgentEvent, AgentSession, Effort, Image, ModelId, PermissionDecision,
+    PermissionMode, Prompt, QuestionReply, ResumeToken, SessionConfig,
 };
 use kira_opencode::OpenCodeDriver;
 
@@ -186,5 +186,22 @@ async fn an_interrupted_session_can_be_continued() {
     session.handle.send(&ask.into()).await.expect("sends");
     let said = finish(&mut session).await;
     assert!(said.to_lowercase().contains("blue"), "{said}");
+    session.handle.stop().await.expect("stops");
+}
+
+#[tokio::test]
+#[ignore = "uses the real CLI"]
+async fn the_agent_sees_images() {
+    let driver = OpenCodeDriver::new();
+    let project = Project::new("image");
+    let mut session = driver.start(project.config()).await.expect("starts");
+    let image = include_bytes!("fixtures/colors.png").to_vec();
+    let image = Image::new(image).expect("image");
+    let ask = "Without using tools: which two colors does this image have, from left to right?";
+    let prompt = Prompt::with_images(ask, vec![image]).expect("prompt");
+    session.handle.send(&prompt).await.expect("sends");
+    let said = finish(&mut session).await.to_lowercase();
+    let (red, blue) = (said.find("red"), said.find("blue"));
+    assert!(red.is_some() && red < blue, "{said}");
     session.handle.stop().await.expect("stops");
 }
