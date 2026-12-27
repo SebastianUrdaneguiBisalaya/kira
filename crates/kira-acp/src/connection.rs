@@ -60,7 +60,12 @@ pub(crate) struct Client {
     turns: Turns,
     /// The method that adds a message to a turn, if it is not the one that starts it.
     steering: Option<&'static str>,
+    /// The messages that wait until the CLI has read an answer of the user, in order.
+    held: SyncMutex<Vec<(Value, Option<i64>)>>,
 }
+
+/// How many messages are held, at most.
+const HELD: usize = 16;
 
 fn request(id: u64, method: &str, params: &Value) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })
@@ -114,6 +119,35 @@ impl Client {
             tokio::time::sleep(STEER_AGAIN).await;
         }
         Ok(false)
+    }
+
+    /// Keeps a message for [`release`](Self::release).
+    pub(crate) fn hold(&self, params: Value, prompt: Option<i64>) -> Result<()> {
+        let mut held = self.held();
+        if held.len() == HELD {
+            let full = "answer the agent before sending more messages";
+            return Err(Error::Protocol(full.to_owned()));
+        }
+        held.push((params, prompt));
+        Ok(())
+    }
+
+    /// Whether a message is held.
+    pub(crate) fn holds(&self) -> bool {
+        !self.held().is_empty()
+    }
+
+    /// Sends what was held.
+    async fn release(&self) -> Result<()> {
+        let held = std::mem::take(&mut *self.held());
+        for (params, prompt) in held {
+            self.prompt(params, prompt).await?;
+        }
+        Ok(())
+    }
+
+    fn held(&self) -> MutexGuard<'_, Vec<(Value, Option<i64>)>> {
+        self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Writes one JSON message.
@@ -181,6 +215,7 @@ impl Connection {
             waiting: SyncMutex::default(),
             turns: translator.turns(),
             steering: translator.dialect().steering(),
+            held: SyncMutex::default(),
         });
         let extensions = translator.dialect().extensions();
         let (sender, mut events) = mpsc::channel(EVENT_BUFFER);
@@ -370,6 +405,14 @@ impl Reader {
                 None => self.answered(id, &line),
             };
             if !self.deliver(outputs).await {
+                return;
+            }
+            // The CLI is silent while it waits for the user, so what it says now means that it
+            // has read the answer.
+            if self.client.holds()
+                && self.translator.nothing_asked()
+                && self.client.release().await.is_err()
+            {
                 return;
             }
         }

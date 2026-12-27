@@ -92,6 +92,12 @@ pub trait Dialect: Send + Sync + 'static {
         true
     }
 
+    /// Whether the CLI takes a message while it waits for the user to answer it. If it does not,
+    /// Kira keeps the message until then.
+    fn takes_prompts_while_asking(&self) -> bool {
+        true
+    }
+
     /// Whether the CLI itself refuses every change while planning. If it does not, Kira refuses
     /// whatever may change something.
     fn plans_without_changes(&self) -> bool {
