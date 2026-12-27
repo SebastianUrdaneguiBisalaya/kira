@@ -1,5 +1,6 @@
 import {
   BotIcon,
+  ChevronDownIcon,
   CloudUploadIcon,
   ExternalLinkIcon,
   FolderIcon,
@@ -16,7 +17,9 @@ import { Textarea } from "@kira/ui/components/textarea";
 
 import { tasks } from "./guest-chat";
 import { AgentReview, ReviewBar } from "./review";
-import { changes, session, subagents } from "./sample-data";
+import { changes, moreChanges, session, subagents } from "./sample-data";
+import type { Task } from "./task-card";
+import { teamTasks } from "./team-chat";
 import type { Scene } from "./window-frame";
 
 function Section({ part, title, children }: { part: string; title: string; children: ReactNode }) {
@@ -28,10 +31,17 @@ function Section({ part, title, children }: { part: string; title: string; child
   );
 }
 
-/** What runs now: the subagents of the agent, or the agents it gave tasks to. */
+const own = subagents.map(({ name, elapsed }) => ({ name, elapsed, Icon: BotIcon }));
+const given = (list: Task[]) =>
+  list
+    .filter((task) => !task.done)
+    .map(({ title, elapsed, Icon }) => ({ name: title, elapsed, Icon }));
+
+/** What runs now: the subagents of the agent, the agents it gave tasks to, or both. */
 const running = {
-  working: subagents.map(({ name, elapsed }) => ({ name, elapsed, Icon: BotIcon })),
-  guest: tasks.map(({ title, elapsed, Icon }) => ({ name: title, elapsed, Icon })),
+  working: own,
+  guest: given(tasks),
+  team: [...given(teamTasks), ...own],
 };
 
 /** The floating panel: where the session works, its subagents, what it changed and its review. */
@@ -56,7 +66,7 @@ export function Panel({ scene }: { scene: Scene }) {
           Open in editor
         </Button>
       </Section>
-      {(scene === "working" || scene === "guest") && (
+      {(scene === "working" || scene === "guest" || scene === "team") && (
         <Section part="subagents" title="Subagents">
           <ul className="flex flex-col gap-1.5">
             {running[scene].map(({ name, elapsed, Icon }) => (
@@ -75,7 +85,7 @@ export function Panel({ scene }: { scene: Scene }) {
       <div data-part="git">
         <Section part="changes" title="Changes">
           <ul className="flex flex-col gap-1">
-            {changes.map((change) => (
+            {(scene === "team" ? [...changes, ...moreChanges] : changes).map((change) => (
               <li key={change.path} className="flex items-center gap-2 px-1.5 py-0.5 text-xs">
                 <Checkbox checked aria-label={`Include ${change.path} in the commit`} />
                 <span className="w-3 text-center font-mono text-muted-foreground">
@@ -106,11 +116,14 @@ export function Panel({ scene }: { scene: Scene }) {
           </Button>
         </Section>
         <Section part="branch" title="Branch">
-          <Button variant="outline" size="sm" className="self-start">
-            <GitBranchIcon />
-            {session.branch}
+          <Button variant="outline" size="sm" className="justify-between gap-1 text-xs">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <GitBranchIcon />
+              <span className="truncate">{session.branch}</span>
+            </span>
+            <ChevronDownIcon />
           </Button>
-          <Button variant="outline" size="sm" className="self-start">
+          <Button variant="outline" size="sm">
             <CloudUploadIcon />
             Push 2 commits
           </Button>

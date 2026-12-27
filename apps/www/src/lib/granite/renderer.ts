@@ -6,7 +6,7 @@ const MARK = [
   695, 243, 867,
 ];
 
-const UNIFORMS = ["R", "F", "U", "L", "S", "Z", "C", "E", "G"] as const;
+const UNIFORMS = ["R", "F", "L", "S", "E", "G"] as const;
 
 /** Where the mark sits on a canvas of a given CSS size. */
 export type GraniteLayout = (
@@ -22,18 +22,11 @@ export type GraniteLayout = (
   maxRatio?: number;
 };
 
-/**
- * Where the light starts, from 0 to 1 on each axis, until `setLight` moves it; or `"mark"` to keep
- * it fixed on the centre of the mark.
- */
-export type GraniteLight = { x: number; y: number } | "mark";
-
-/** What scrolling changes: how close the view is, how open the mark is and how centred. */
-export type GraniteView = { zoom: number; cut: number; pan: number };
+/** Where the light starts, from 0 to 1 on each axis, until `setLight` moves it. */
+export type GraniteLight = { x: number; y: number };
 
 export type Granite = {
-  setView(view: GraniteView): void;
-  /** Moves the light towards a point of the viewport, unless it is fixed on the mark. */
+  /** Moves the light towards a point of the viewport. */
   setLight(clientX: number, clientY: number): void;
   destroy(): void;
 };
@@ -55,8 +48,7 @@ export function createGranite(
   if (!gl) return null;
 
   let uniforms: Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null> | null = null;
-  const view: GraniteView = { zoom: 1, cut: 0, pan: 0 };
-  const light = start === "mark" ? null : { ...start, targetX: start.x, targetY: start.y };
+  const light = { ...start, targetX: start.x, targetY: start.y };
   let width = 0;
   let height = 0;
   let ratio = 1;
@@ -93,29 +85,19 @@ export function createGranite(
     frame = 0;
     if (!uniforms || !width || !height) return;
     const mark = layout(width, height);
-    const towards = (from: number, to: number) => from + (to - from) * view.pan;
-    const focusX = towards(mark.x, width / 2);
-    const focusY = towards(mark.y, height / 2);
-    if (light) {
-      light.x += (light.targetX - light.x) * 0.11;
-      light.y += (light.targetY - light.y) * 0.11;
-    }
-    const lightX = light ? light.x * width : focusX;
-    const lightY = light ? light.y * height : focusY;
+    light.x += (light.targetX - light.x) * 0.11;
+    light.y += (light.targetY - light.y) * 0.11;
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(uniforms.R, width * ratio, height * ratio);
-    gl.uniform2f(uniforms.F, focusX * ratio, focusY * ratio);
-    gl.uniform2f(uniforms.U, towards(512, 388), towards(520, 452));
-    gl.uniform2f(uniforms.L, lightX * ratio, lightY * ratio);
+    gl.uniform2f(uniforms.F, mark.x * ratio, mark.y * ratio);
+    gl.uniform2f(uniforms.L, light.x * width * ratio, light.y * height * ratio);
     gl.uniform1f(uniforms.S, mark.scale * ratio);
-    gl.uniform1f(uniforms.Z, view.zoom);
-    gl.uniform1f(uniforms.C, view.cut);
     gl.uniform1f(uniforms.E, mark.bevel * ratio);
     gl.uniform1f(uniforms.G, mark.brightness);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     // Lets the page show the canvas only once there is something on it.
     canvas.dataset.painted = "";
-    if (light && Math.abs(light.targetX - light.x) + Math.abs(light.targetY - light.y) > 0.002) {
+    if (Math.abs(light.targetX - light.x) + Math.abs(light.targetY - light.y) > 0.002) {
       request();
     }
   };
@@ -155,12 +137,7 @@ export function createGranite(
   canvas.addEventListener("webglcontextrestored", onRestored);
 
   return {
-    setView(next) {
-      Object.assign(view, next);
-      request();
-    },
     setLight(clientX, clientY) {
-      if (!light) return;
       const box = canvas.getBoundingClientRect();
       const x = (clientX - box.left) / box.width;
       const y = (clientY - box.top) / box.height;

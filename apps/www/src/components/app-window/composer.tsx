@@ -1,4 +1,4 @@
-import { ClaudeAI } from "@ridemountainpig/svgl-react";
+import { ClaudeAI, OpenAIDark } from "@ridemountainpig/svgl-react";
 import {
   ArrowUpIcon,
   BotIcon,
@@ -17,14 +17,41 @@ import {
 } from "@kira/ui/components/input-group";
 import { Progress } from "@kira/ui/components/progress";
 
+import { Mention } from "./mention";
 import { subagents } from "./sample-data";
+import type { AgentIcon } from "./task-card";
 import type { Scene } from "./window-frame";
+
+/** The model of an agent, as the message box shows it. */
+function ModelButton({ name, Icon }: { name: string; Icon: AgentIcon }) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="gap-1.5 px-2 text-xs font-normal text-muted-foreground"
+    >
+      <Icon aria-hidden="true" className="size-3.5" />
+      {name}
+      <ChevronDownIcon className="size-3" />
+    </Button>
+  );
+}
+
+/** A message being written, which gives tasks to two agents and names a file. */
+function Draft() {
+  return (
+    <p className="min-h-12 w-full px-2.5 py-2 text-sm">
+      <Mention name="Codex" Icon={OpenAIDark} /> check the migration in @src/db/schema.ts and{" "}
+      <Mention name="Claude Code" Icon={ClaudeAI} /> write the changelog
+    </p>
+  );
+}
 
 /** The running subagents of the agent, the usage of the session and the message box. */
 export function Composer({ scene, working }: { scene: Scene; working: boolean }) {
   return (
     <div data-part="composer" className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
-      {scene === "working" && (
+      {(scene === "working" || scene === "team") && (
         <ul data-part="subagent-bar" className="flex flex-col gap-1">
           {subagents.map((subagent) => (
             <li key={subagent.name} className="flex items-center gap-2 text-muted-foreground">
@@ -53,12 +80,16 @@ export function Composer({ scene, working }: { scene: Scene; working: boolean })
         </div>
       </div>
       <InputGroup className="rounded-xl">
-        <InputGroupTextarea
-          readOnly
-          aria-label="Message"
-          placeholder="Ask anything. @ for files, / for commands."
-          className="max-h-48 min-h-12 text-sm md:text-sm"
-        />
+        {scene === "team" ? (
+          <Draft />
+        ) : (
+          <InputGroupTextarea
+            readOnly
+            aria-label="Message"
+            placeholder="Ask anything. @ for files and agents, / for commands."
+            className="max-h-48 min-h-12 text-sm md:text-sm"
+          />
+        )}
         <InputGroupAddon align="block-end">
           <InputGroupButton size="icon-xs" aria-label="Attach">
             <PaperclipIcon />
@@ -66,16 +97,15 @@ export function Composer({ scene, working }: { scene: Scene; working: boolean })
           <InputGroupButton size="icon-xs" aria-label="Dictate">
             <MicIcon />
           </InputGroupButton>
-          <span className="ml-auto flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="gap-1.5 px-2 text-xs font-normal text-muted-foreground"
-            >
-              <ClaudeAI aria-hidden="true" className="size-3.5" />
-              Opus · Ask
-              <ChevronDownIcon className="size-3" />
-            </Button>
+          <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
+            {scene === "team" && (
+              // The agents mentioned come before the one of the session.
+              <>
+                <ModelButton name="Sonnet" Icon={ClaudeAI} />
+                <ModelButton name="GPT-6 Luna" Icon={OpenAIDark} />
+              </>
+            )}
+            <ModelButton name="Opus" Icon={ClaudeAI} />
             {working && (
               <InputGroupButton
                 size="icon-sm"

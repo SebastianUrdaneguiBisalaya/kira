@@ -11,7 +11,7 @@ import { slabLayout, slabLight } from "./slab-layout";
 /** The whole screen of an unknown address: the message, centred on the granite slab. */
 export function NotFound() {
   return (
-    <main className="relative flex min-h-svh w-full items-center justify-center overflow-hidden bg-background px-5">
+    <main className="granite relative flex min-h-svh w-full items-center justify-center overflow-hidden bg-background px-5">
       <GraniteCanvas layout={slabLayout} light={slabLight} className="absolute inset-0 size-full" />
       <div className="relative flex flex-col items-center text-center">
         <p className="font-mono text-sm text-primary">404</p>

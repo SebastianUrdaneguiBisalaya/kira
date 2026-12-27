@@ -4,7 +4,7 @@ import { ActivityIcon, FolderIcon, GitBranchIcon } from "lucide-react";
 import { limits, session } from "./sample-data";
 
 /** Where the open session works on the left; the weekly limit of each agent and the running sessions on the right. */
-export function StatusBar({ narrow }: { narrow: boolean }) {
+export function StatusBar({ narrow, running }: { narrow: boolean; running: number }) {
   return (
     <footer
       data-part="status-bar"
@@ -36,7 +36,8 @@ export function StatusBar({ narrow }: { narrow: boolean }) {
           </span>
         </span>
         <span className="flex items-center gap-1.5 text-success">
-          <ActivityIcon />2 sessions running
+          <ActivityIcon />
+          {running} sessions running
         </span>
       </div>
     </footer>

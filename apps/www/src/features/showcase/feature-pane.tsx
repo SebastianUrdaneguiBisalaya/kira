@@ -24,8 +24,8 @@ export function FeaturePane({ pane, reversed }: { pane: Pane; reversed: boolean 
     <article
       ref={article}
       className={cn(
-        "flex min-h-svh flex-col gap-5 px-[max(5vw,1.25rem)] pt-8 pb-[96px]",
-        "min-[900px]:grid min-[900px]:h-svh min-[900px]:min-h-[36rem] min-[900px]:gap-[6vw] min-[900px]:pt-14 min-[900px]:pb-[104px]",
+        "mx-auto flex min-h-svh max-w-[calc(1240px+10vw)] flex-col gap-5 px-[max(5vw,1.25rem)] pt-20 pb-10",
+        "min-[900px]:grid min-[900px]:h-svh min-[900px]:min-h-[36rem] min-[900px]:gap-[6vw] min-[900px]:pt-24 min-[900px]:pb-10",
         reversed ? "min-[900px]:grid-cols-[7fr_5fr]" : "min-[900px]:grid-cols-[5fr_7fr]",
       )}
     >
@@ -33,7 +33,7 @@ export function FeaturePane({ pane, reversed }: { pane: Pane; reversed: boolean 
         <h2 className="font-heading text-[clamp(1.875rem,min(3.6vw,7vh),3.5rem)] leading-[1.08] font-medium tracking-[-0.035em] text-balance">
           {pane.title}
         </h2>
-        <p className="mt-4 max-w-[29em] text-base text-pretty text-[#e2deda] min-[900px]:mt-5 min-[900px]:text-[1.0625rem]">
+        <p className="mt-4 max-w-[29em] text-base text-pretty text-muted-foreground min-[900px]:mt-5 min-[900px]:text-[1.0625rem]">
           {pane.text}
         </p>
       </div>
