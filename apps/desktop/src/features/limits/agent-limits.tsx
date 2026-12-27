@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { ProviderIcon } from "#components/provider-icon";
 import { useOnMount } from "#hooks/use-on-mount";
@@ -117,13 +117,57 @@ function AgentLimit({
           <ProviderIcon provider={provider} className="size-3.5 shrink-0" />
           {title}
         </p>
-        <ul className="flex flex-col gap-3">
-          {limits.map((limit) => (
-            <LimitRow key={limit.windowMinutes} limit={limit} now={now} />
-          ))}
-        </ul>
+        <LimitList limits={limits} now={now} />
       </HoverCardContent>
     </HoverCard>
+  );
+}
+
+/** The limits of one agent, one under the other. */
+function LimitList({ limits, now }: { limits: UsageLimit[]; now: number }) {
+  return (
+    <ul className="flex flex-col gap-3">
+      {limits.map((limit) => (
+        <LimitRow key={limit.windowMinutes} limit={limit} now={now} />
+      ))}
+    </ul>
+  );
+}
+
+/** The agents that report limits and are not turned off, with their names. */
+export function useAgentLimits() {
+  const providers = useLimits((state) => state.providers);
+  const names = useProviders()?.names;
+  const disabled = usePreferences((state) => state.saved?.disabledAgents);
+  useOnMount(loadLimits);
+  return useMemo(
+    () =>
+      providers
+        .filter((item) => item.limits.length > 0 && !disabled?.includes(item.provider))
+        .map(({ provider, limits }) => ({
+          provider,
+          limits,
+          name: names?.[provider] ?? provider,
+        })),
+    [providers, names, disabled],
+  );
+}
+
+/** Every limit of the given agents in full, for a page with room for them. */
+export function LimitDetails({ agents }: { agents: ReturnType<typeof useAgentLimits> }) {
+  const now = useNow();
+  return (
+    <div className="flex flex-col gap-4 text-xs">
+      {agents.map((agent) => (
+        <section key={agent.provider} aria-label={agent.name} className="flex flex-col gap-2">
+          <p className="flex items-center gap-1.5 font-medium">
+            <ProviderIcon provider={agent.provider} className="size-3.5 shrink-0" />
+            {agent.name}
+          </p>
+          <LimitList limits={agent.limits} now={now} />
+        </section>
+      ))}
+    </div>
   );
 }
 
@@ -132,20 +176,15 @@ function AgentLimit({
  * same whatever session is open. Nothing for an agent that reports none.
  */
 export function AgentLimits() {
-  const providers = useLimits((state) => state.providers);
-  const names = useProviders()?.names;
-  const disabled = usePreferences((state) => state.saved?.disabledAgents);
+  const agents = useAgentLimits();
   const now = useNow();
-  useOnMount(loadLimits);
-  return providers
-    .filter((item) => item.limits.length > 0 && !disabled?.includes(item.provider))
-    .map((item) => (
-      <AgentLimit
-        key={item.provider}
-        provider={item.provider}
-        limits={item.limits}
-        name={names?.[item.provider] ?? item.provider}
-        now={now}
-      />
-    ));
+  return agents.map((agent) => (
+    <AgentLimit
+      key={agent.provider}
+      provider={agent.provider}
+      limits={agent.limits}
+      name={agent.name}
+      now={now}
+    />
+  ));
 }

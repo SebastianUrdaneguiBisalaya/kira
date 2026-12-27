@@ -1,5 +1,6 @@
 import { useHotkeyAction } from "@usehotkeys/react";
 import {
+  ChartColumnIcon,
   CircleQuestionMarkIcon,
   PanelBottomIcon,
   PanelLeftIcon,
@@ -15,6 +16,7 @@ import logo from "../../../../public/kira.png";
 import { useText } from "../features/preferences/store";
 import { useLive } from "../features/sessions/live";
 import { ShortcutsDialog } from "../features/shortcuts/shortcuts-dialog";
+import { useOnStatistics, useOpenStatistics } from "../features/statistics/navigation";
 import { useTerminals } from "../features/terminal/store";
 import { useToggleTerminal } from "../features/terminal/use-toggle-terminal";
 import { useLayout } from "./store";
@@ -36,6 +38,8 @@ export function MenuBar({ title }: { title: ReactNode }) {
   const setSettingsOpen = useLayout((state) => state.setSettingsOpen);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const onShowShortcuts = useCallback(() => setShortcutsOpen(true), []);
+  const onStatistics = useOnStatistics();
+  const openStatistics = useOpenStatistics();
   const terminalOpen = useTerminals((state) => state.open);
   const onToggleTerminal = useToggleTerminal();
 
@@ -61,6 +65,9 @@ export function MenuBar({ title }: { title: ReactNode }) {
       </div>
       <h1 className="flex min-w-0 justify-center truncate text-sm font-medium">{title}</h1>
       <div className="flex items-center justify-end gap-1">
+        <IconButton label={t("statistics.title")} pressed={onStatistics} onClick={openStatistics}>
+          <ChartColumnIcon />
+        </IconButton>
         <IconButton
           label={t("menuBar.settings")}
           action="openSettings"

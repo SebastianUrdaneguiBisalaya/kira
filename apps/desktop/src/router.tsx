@@ -4,11 +4,13 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  lazyRouteComponent,
 } from "@tanstack/react-router";
 
 import { App } from "./app";
 import { ChatPage } from "./features/chat/chat-page";
 import { GitHubPage } from "./features/github/github-page";
+import { rangeOf } from "./features/statistics/navigation";
 import { HomePage } from "./pages/home-page";
 
 const root = createRootRoute({ component: App });
@@ -52,8 +54,19 @@ const githubRoute = createRoute({
   }),
 });
 
+/** What was spent and when; the time it covers is in the search. Its charts are read when it opens. */
+const statisticsRoute = createRoute({
+  getParentRoute: () => home,
+  path: "/statistics",
+  component: lazyRouteComponent(
+    () => import("./features/statistics/statistics-page"),
+    "StatisticsPage",
+  ),
+  validateSearch: (search: Record<string, unknown>) => ({ range: rangeOf(search.range) }),
+});
+
 export const router = createRouter({
-  routeTree: root.addChildren([home.addChildren([index, session, githubRoute])]),
+  routeTree: root.addChildren([home.addChildren([index, session, githubRoute, statisticsRoute])]),
   // The app is served from files: a hash keeps every route on `index.html`.
   history: createHashHistory(),
   defaultPreload: false,
