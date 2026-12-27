@@ -10,23 +10,20 @@ description: Files, commands, images, subagents and restoring files.
 - Type `@` to mention a file of the project. In a repository, files ignored by git are left out.
 - Type `/` at the start of a message to run a command or skill of your agent.
 
-## Ask another agent
+## Share work between agents
 
-Type `@` in an open session and choose another agent you have installed, such as `@codex` in a Claude Code session. It appears as a pill inside the text, and answers that message in the same chat, next to the agent of the session, which keeps its model and its work.
+Type `@` and choose the agents you want, such as `@claude do this and @codex do that`. The agent of the session gets the whole message, gives each of them its task and answers you with the results together. You can mention any agent you have installed and not turned off, also in the first message of a new session, and also the same agent as the session: another one like it does the task.
 
-- Its model and effort appear next to those of the session while you write. Changing them there applies to this session only; the default of each agent is in [preferences](./preferences.mdx).
-- It only reads: it cannot change your files.
-- Agents share no memory, so it is given your message and the latest ones of the chat.
-- **Send to Claude Code**, under its answer, gives the answer to the agent of the session. Nothing is sent on its own.
-- What it spends is not added to the usage of the session.
+- Each task appears in the chat with its agent and its state. Open it to read what the agent wrote, also while it works, or stop only that one.
+- The model and effort of each agent you mention appear next to those of the session while you write. Changing them there applies to this session only; the default of each agent is in [preferences](./preferences.mdx).
+- If the agent of the session finishes and one of the agents you mentioned got no task, Kira tells you.
+- Agents are offered only if the agent of the session can use the tools of Kira.
 
-## Tasks between agents
-
-While you work in a session, its agent can give tasks to other agents you have installed and not turned off. You approve each task before it starts, except in **Plan**, where the agent does not ask. Up to 4 work at once in each session.
+The agent of the session can also give tasks to others on its own. You approve each task before it starts, except in **Plan**, where the agent does not ask. Up to 4 work at once in each session.
 
 - Each agent knows only its task, not your conversation. When it ends, Kira sends its result to the agent of the session, which goes on with it.
-- The session counts as working until all of them end. You see them with the subagents and can stop each one. Stopping the session or quitting Kira stops them all.
-- They never have more permissions than the session. What they need approved and their questions appear in the session, and **Always allow** counts only for the agent that asked.
+- The session counts as working until all of them end. Stopping the session or quitting Kira stops them all.
+- They never have more permissions than the session. What they need approved and their questions appear in the session with the name of the agent, and **Always allow** counts only for the agent that asked.
 - A task only reads, unless it has to change files. Then its agent works in its own git worktree, which starts at the last commit, without your uncommitted changes. The agent of the session brings the changes to your folder.
 - A worktree without changes is removed when the task ends. One with changes stays until you delete the session, and Kira asks before deleting it.
 - In a folder without git, only one task at a time can change files, and it does so in the folder itself.

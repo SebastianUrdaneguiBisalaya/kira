@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Error, Result, SessionManager,
-    guest::{Task, briefing_for, run},
+    guest::{briefing_for, run},
 };
 
 /// Bytes of diff given to the reviewer. Files that do not fit are only named.
@@ -72,9 +72,12 @@ impl SessionManager {
     ///
     /// # Errors
     ///
-    /// As [`ask_guest`](Self::ask_guest), and [`Error::NothingToReview`]
-    /// without changes in text files or [`Error::UnreadableReview`] if the
-    /// answer has no findings in the expected form.
+    /// Fails if the session does not exist, the provider is unknown, is the
+    /// session's own, cannot run without changing files or lacks the effort, or
+    /// the app is quitting. [`Error::Busy`] if a review is already running,
+    /// [`Error::NothingToReview`] without changes in text files and
+    /// [`Error::UnreadableReview`] if the answer has no findings in the
+    /// expected form.
     pub async fn review(
         &self,
         id: &SessionId,
@@ -82,8 +85,8 @@ impl SessionManager {
         chosen: AgentModel,
     ) -> Result<Option<Review>> {
         let record = self.shared.storage.session(id.clone()).await?;
-        let driver = self.guest_driver(&record, agent, chosen.effort, false)?;
-        let entered = self.enter(id, Task::Review, agent)?;
+        let driver = self.guest_driver(&record, agent, chosen.effort)?;
+        let entered = self.enter(id, agent)?;
         let prepared = async {
             let (diff, partial) = changes(&record.working_dir).await?;
             let request = format!("{REQUEST}\n\n{diff}");
@@ -93,7 +96,7 @@ impl SessionManager {
         let (prompt, partial) = match prepared.await {
             Ok(prepared) => prepared,
             Err(error) => {
-                self.shared.registry().guests.remove(&entered.key);
+                self.shared.registry().guests.remove(&entered.session);
                 return Err(error);
             }
         };
@@ -103,7 +106,7 @@ impl SessionManager {
         let answered = tokio::spawn(async move {
             let outcome = run(&shared, &entered, driver.as_ref(), &record, chosen, &prompt).await;
             let text = entered.guest.take_answer();
-            shared.registry().guests.remove(&entered.key);
+            shared.registry().guests.remove(&entered.session);
             outcome.map(|completed| completed.then_some(text))
         });
         let Some(text) = answered.await.map_err(|_| Error::Interrupted)?? else {
@@ -115,7 +118,7 @@ impl SessionManager {
 
     /// Stops the review of a session, if one is running.
     pub async fn stop_review(&self, id: &SessionId) {
-        self.stop_task(id, Task::Review).await;
+        self.stop_guest(id).await;
     }
 }
 

@@ -1,4 +1,4 @@
-/** What guest agents use in a single session, chosen over the defaults of the settings. */
+/** What agents use for the tasks of a single session, chosen over the defaults of the settings. */
 import { useEffect } from "react";
 import { create } from "zustand";
 
@@ -13,6 +13,9 @@ interface GuestModels {
   chosen: Record<SessionId, Models | undefined>;
 }
 
+/** Stands for the session that the first message being written will create. */
+const NEW = "new";
+
 const useStore = create<GuestModels>()(() => ({ chosen: {} }));
 
 async function read(session: SessionId) {
@@ -23,9 +26,9 @@ async function read(session: SessionId) {
   }));
 }
 
-/** What was chosen in this session; `undefined` until they are read. */
+/** What was chosen in this session, or for a new one if `null`; `undefined` until they are read. */
 export function useGuestModels(session: SessionId | null) {
-  const models = useStore((state) => (session ? state.chosen[session] : undefined));
+  const models = useStore((state) => state.chosen[session ?? NEW]);
   const missing = models === undefined;
   useEffect(() => {
     if (session && missing) {
@@ -35,11 +38,40 @@ export function useGuestModels(session: SessionId | null) {
   return models;
 }
 
-/** Uses this model and effort for their agent in this session only. */
-export function chooseGuestModel(session: SessionId, { provider, model, effort }: GuestChoice) {
+/** Uses this model and effort for their agent in this session only, or in the next new one. */
+export function chooseGuestModel(
+  session: SessionId | null,
+  { provider, model, effort }: GuestChoice,
+) {
   const next: AgentModel = { model, effort };
+  const key = session ?? NEW;
   useStore.setState(({ chosen }) => ({
-    chosen: { ...chosen, [session]: { ...chosen[session], [provider]: next } },
+    chosen: { ...chosen, [key]: { ...chosen[key], [provider]: next } },
   }));
+  if (!session) {
+    return;
+  }
   sessions.setGuestModel(session, provider, next).catch((error: unknown) => console.error(error));
+}
+
+/**
+ * Gives a session just created what was chosen while its first message was written.
+ *
+ * # Errors
+ *
+ * Rejects if it cannot be saved.
+ */
+export async function adoptGuestModels(session: SessionId) {
+  const models = useStore.getState().chosen[NEW];
+  if (!models) {
+    return;
+  }
+  await Promise.all(
+    Object.entries(models).map(([provider, model]) =>
+      model ? sessions.setGuestModel(session, provider, model) : undefined,
+    ),
+  );
+  useStore.setState(({ chosen }) => ({
+    chosen: { ...chosen, [session]: models, [NEW]: undefined },
+  }));
 }

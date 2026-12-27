@@ -15,7 +15,7 @@ use crate::{
     child::{MAX_WORKING, Stop, shorten},
 };
 
-const START: &str = "start_task";
+pub(crate) const START: &str = "start_task";
 const READ: &str = "read_task";
 const CANCEL: &str = "cancel_task";
 
@@ -205,7 +205,7 @@ impl SessionManager {
     }
 
     /// Agents that can do a task: installed, not turned off by the user, and able to only read.
-    async fn task_agents(&self) -> Result<Vec<&Arc<dyn AgentDriver>>> {
+    pub(crate) async fn task_agents(&self) -> Result<Vec<&Arc<dyn AgentDriver>>> {
         let disabled = self.shared.storage.settings().await?.disabled_agents;
         let mut agents: Vec<_> = self
             .shared
@@ -255,7 +255,8 @@ impl SessionManager {
     }
 
     /// The model of a task: what the user chose for that agent in this session or in the
-    /// settings, or else its first one.
+    /// settings, the one of new sessions if it is of that agent, or else its first one. The message
+    /// box shows the same.
     async fn task_model(
         &self,
         record: &SessionRecord,
@@ -276,8 +277,17 @@ impl SessionManager {
                 effort: record.effort,
             });
         }
-        if let Some(chosen) = storage.settings().await?.agent_models.remove(&agent) {
+        let mut settings = storage.settings().await?;
+        if let Some(chosen) = settings.agent_models.remove(&agent) {
             return Ok(chosen);
+        }
+        if let Some(model) = settings.session_model
+            && settings.session_provider == Some(agent)
+        {
+            return Ok(AgentModel {
+                model,
+                effort: None,
+            });
         }
         let first = driver.models().await?.into_iter().next();
         let model = first.ok_or(Error::NoModel)?.id;
@@ -314,6 +324,21 @@ impl SessionManager {
             }
         }
         Ok(told)
+    }
+
+    /// What the agent of a task wrote: so far while it works, and all of it once it ended. `None`
+    /// if it wrote nothing.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the session has no such task or the history cannot be read.
+    pub async fn task_text(&self, session: &SessionId, id: i64) -> Result<Option<String>> {
+        let children = self.shared.children(session);
+        if let Some(child) = children.into_iter().find(|child| child.id() == id) {
+            let text = child.answer().text().to_owned();
+            return Ok((!text.is_empty()).then_some(text));
+        }
+        Ok(self.shared.storage.task(session.clone(), id).await?.result)
     }
 
     async fn cancel_task(&self, session: &SessionId, id: i64) -> Result<Value> {

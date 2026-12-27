@@ -22,7 +22,7 @@ use tokio::{sync::mpsc, time::sleep_until};
 use crate::{
     Change, Result, RunningSubagent, Shared, branch,
     child::{self, Stop},
-    deny_expired, tasks,
+    deny_expired, mentions, tasks,
 };
 
 pub(crate) struct Slot {
@@ -70,6 +70,8 @@ pub(crate) struct Activity {
     queued: Vec<i64>,
     /// The agent said it starts another turn by itself when this one ends.
     turn_follows: bool,
+    /// Agents mentioned in messages that were given no task yet, by message.
+    mentions: Vec<(i64, Vec<ProviderId>)>,
 }
 
 /// What a turn has taken so far.
@@ -185,6 +187,7 @@ impl Slot {
                 turn: None,
                 queued: Vec::new(),
                 turn_follows: false,
+                mentions: Vec::new(),
             }),
             always_allowed: Mutex::new(HashSet::new()),
             generation: AtomicU64::new(0),
@@ -255,6 +258,7 @@ impl Slot {
         activity.clear_blocking();
         activity.turn = None;
         activity.turn_follows = false;
+        activity.mentions.clear();
         std::mem::take(&mut activity.queued)
     }
 
@@ -275,6 +279,30 @@ impl Slot {
     /// Forgets a waiting message that could not be sent.
     pub(crate) fn unqueue(&self, message_id: i64) {
         self.activity().queued.retain(|id| *id != message_id);
+    }
+
+    /// Waits for these agents, mentioned in a message, to be given a task.
+    pub(crate) fn mention(&self, message_id: i64, agents: Vec<ProviderId>) {
+        self.activity().mentions.push((message_id, agents));
+    }
+
+    /// Forgets the mentions of a message that could not be sent.
+    pub(crate) fn forget_mentions(&self, message_id: i64) {
+        self.activity().mentions.retain(|(id, _)| *id != message_id);
+    }
+
+    /// This agent was given a task.
+    pub(crate) fn was_started(&self, agent: &ProviderId) {
+        let mut activity = self.activity();
+        for (_, agents) in &mut activity.mentions {
+            agents.retain(|mentioned| mentioned != agent);
+        }
+        activity.mentions.retain(|(_, agents)| !agents.is_empty());
+    }
+
+    /// The mentioned agents that were given no task, by message. They are not waited for anymore.
+    pub(crate) fn take_mentions(&self) -> Vec<(i64, Vec<ProviderId>)> {
+        std::mem::take(&mut self.activity().mentions)
     }
 
     /// Messages the agent has not read yet, oldest first.
@@ -676,7 +704,9 @@ async fn apply(shared: &Shared, slot: &Slot, event: &AgentEvent) -> Result<()> {
                 shared.publish(&slot.id, Change::Event { event });
             }
             let saved = save_uses(shared, slot, end.uses).await;
+            let mut told = Ok(());
             if !end.follows {
+                told = mentions::report_not_started(shared, slot).await;
                 shared.set_state(slot, SessionState::Done).await?;
             } else if slot.activity().state != SessionState::Working {
                 shared.set_state(slot, SessionState::Working).await?;
@@ -685,6 +715,7 @@ async fn apply(shared: &Shared, slot: &Slot, event: &AgentEvent) -> Result<()> {
                 slot.enter(SessionState::Working);
             }
             saved?;
+            told?;
             recorded?;
         }
         _ => {}

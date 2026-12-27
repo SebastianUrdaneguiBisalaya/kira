@@ -11,11 +11,11 @@ use kira_core::{
     QuestionRequest, SessionId, SessionState, SlashCommand, SubagentId, Usage,
 };
 use kira_git::{Removal, Repository};
-use kira_sessions::{Answered, Overlap, Review, RunningGuest, RunningSubagent, Workspace};
+use kira_sessions::{Answered, Overlap, Review, RunningSubagent, Workspace};
 use kira_storage::{
     AgentModel, ContextUse, MessageMatch, NewSession, ProjectId, ProjectSessions, ProviderLimits,
     RestorePoint, SessionChoice, SessionCursor, SessionFilter, SessionRecord, StoredMessage,
-    TurnExtensions,
+    TaskSummary, TurnExtensions,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -603,44 +603,59 @@ fn prompt(state: &AppState, text: String, images: &[u32]) -> CommandResult<Promp
     Ok(Prompt::with_images(text, attached)?)
 }
 
-/// Sends a message and returns the id the history stored it with.
+/// Sends a message and returns the id the history stored it with. The agent of the session gives
+/// each agent in `mentions` its task.
 #[tauri::command]
 pub(super) async fn send_message(
     state: State<'_, AppState>,
     id: SessionId,
     text: String,
     images: Vec<u32>,
+    mentions: Vec<ProviderId>,
 ) -> CommandResult<i64> {
     let prompt = prompt(&state, text, &images)?;
+    let sent = state.sessions.send_mentioning(&id, prompt, &mentions);
     // Saving the files runs git.
-    let message = state.cancellable(state.sessions.send(&id, prompt)).await?;
+    let message = state.cancellable(sent).await?;
     // Kept until now so a failed message can be retried.
     lock(&state.images).retain(|(image_id, _)| !images.contains(image_id));
     Ok(message)
 }
 
-/// Asks another agent to answer one message, only reading. Returns the id the history stored the
-/// message with.
+/// The tasks that started in a page of history: after message `from` and before `before`, or until
+/// now.
 #[tauri::command]
-pub(super) async fn ask_guest(
+pub(super) async fn session_tasks(
     state: State<'_, AppState>,
     id: SessionId,
-    agent: ProviderId,
-    chosen: AgentModel,
-    text: String,
-    images: Vec<u32>,
-) -> CommandResult<i64> {
-    let prompt = prompt(&state, text, &images)?;
-    let message = state
-        .sessions
-        .ask_guest(&id, &agent, chosen, prompt)
-        .await?;
-    // Kept until now so a failed message can be retried.
-    lock(&state.images).retain(|(image_id, _)| !images.contains(image_id));
-    Ok(message)
+    from: i64,
+    before: Option<i64>,
+) -> CommandResult<Vec<TaskSummary>> {
+    Ok(state.storage.task_summaries(id, from, before).await?)
 }
 
-/// What was chosen for other agents in this session only.
+/// What the agent of a task wrote, also while it works.
+#[tauri::command]
+pub(super) async fn task_text(
+    state: State<'_, AppState>,
+    id: SessionId,
+    task: i64,
+) -> CommandResult<Option<String>> {
+    Ok(state.sessions.task_text(&id, task).await?)
+}
+
+/// Stops the agent of a task, if it is still working.
+#[tauri::command]
+pub(super) async fn stop_task(
+    state: State<'_, AppState>,
+    id: SessionId,
+    task: i64,
+) -> CommandResult<()> {
+    state.sessions.stop_task(&id, task).await;
+    Ok(())
+}
+
+/// What was chosen for the agents that do tasks in this session only.
 #[tauri::command]
 pub(super) async fn guest_models(
     state: State<'_, AppState>,
@@ -649,7 +664,7 @@ pub(super) async fn guest_models(
     Ok(state.storage.guest_models(id).await?)
 }
 
-/// Chooses what another agent uses in this session only.
+/// Chooses what an agent uses for the tasks of this session only.
 #[tauri::command]
 pub(super) async fn set_guest_model(
     state: State<'_, AppState>,
@@ -658,22 +673,6 @@ pub(super) async fn set_guest_model(
     chosen: AgentModel,
 ) -> CommandResult<()> {
     Ok(state.storage.set_guest_model(id, agent, chosen).await?)
-}
-
-/// Stops the guest agent of a session, keeping what it wrote.
-#[tauri::command]
-pub(super) async fn stop_guest(state: State<'_, AppState>, id: SessionId) -> CommandResult<()> {
-    state.sessions.stop_guest(&id).await;
-    Ok(())
-}
-
-/// The guest agent answering in a session, if any.
-#[tauri::command]
-pub(super) async fn running_guest(
-    state: State<'_, AppState>,
-    id: SessionId,
-) -> CommandResult<Option<RunningGuest>> {
-    Ok(state.sessions.guest(&id))
 }
 
 /// Asks another agent to review the uncommitted changes, only reading. Resolves with what it found,

@@ -14,13 +14,14 @@ import {
 import { useText } from "../preferences/store";
 import { ApprovalCard } from "./approval-card";
 import { ExtensionChips } from "./extension-chips";
-import { GuestAnswer, LiveGuest } from "./guest-answer";
+import { GuestAnswer } from "./guest-answer";
 import { ItemRow, PendingRow } from "./item-row";
 import { QuestionForm } from "./question-form";
 import { RestoreButton } from "./restore-button";
 import { RevealMessage } from "./reveal-message";
 import { useChat } from "./store";
 import type { Chat, Item } from "./store";
+import { TaskCard } from "./task-card";
 
 /** How close to the top of the history, in pixels, the next older page starts loading. */
 const NEAR_TOP = 300;
@@ -51,7 +52,7 @@ function RestoreAction({
   );
 }
 
-/** What was said to a guest agent or by one, which is no part of the turns of the session's own. */
+/** What was said to a guest agent or by one in older versions, which is no part of the turns of the session's own. */
 const isAside = (item: Item | undefined) =>
   (item?.kind === "user" || item?.kind === "assistant") && item.guest !== null;
 
@@ -68,7 +69,8 @@ export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
   const showsActivity =
     (last?.kind === "assistant" && last.streaming) ||
     (last?.kind === "reasoning" && last.seconds === null) ||
-    (last?.kind === "tool" && last.status === "running");
+    (last?.kind === "tool" && last.status === "running") ||
+    (last?.kind === "task" && last.task.state === "working");
   const pending = working && chat.permissions.length === 0 && !showsActivity;
 
   // Chips go after the last item of each turn: where the next message of the user begins.
@@ -141,7 +143,9 @@ export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
               <Fragment key={item.key}>
                 <MessageScrollerItem messageId={item.key} className={REAL_HEIGHT}>
                   {item.kind === "assistant" && item.guest !== null ? (
-                    <GuestAnswer session={id} agent={item.guest} text={item.text} />
+                    <GuestAnswer agent={item.guest} text={item.text} />
+                  ) : item.kind === "task" ? (
+                    <TaskCard session={id} task={item.task} />
                   ) : (
                     <ItemRow item={item} />
                   )}
@@ -164,11 +168,6 @@ export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
             {pending && (
               <MessageScrollerItem messageId="pending">
                 <PendingRow />
-              </MessageScrollerItem>
-            )}
-            {chat.guest && (
-              <MessageScrollerItem messageId="guest" className={REAL_HEIGHT}>
-                <LiveGuest session={id} guest={chat.guest} />
               </MessageScrollerItem>
             )}
             {chat.permissions.map((request) => (

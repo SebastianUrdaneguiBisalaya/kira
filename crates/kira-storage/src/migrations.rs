@@ -211,6 +211,15 @@ const MIGRATIONS: &[&str] = &[
         ended_at      INTEGER
     );
     CREATE INDEX tasks_by_session ON tasks(session_id, id);",
+    // The message a task comes after in the chat, and the agents a message mentions that were
+    // given no task.
+    "ALTER TABLE tasks ADD COLUMN message_id INTEGER NOT NULL DEFAULT 0;
+    UPDATE tasks SET message_id = ifnull((
+        SELECT MAX(id) FROM messages
+        WHERE messages.session_id = tasks.session_id AND messages.created_at <= tasks.created_at
+    ), 0);
+    CREATE INDEX tasks_by_message ON tasks(session_id, message_id);
+    ALTER TABLE messages ADD COLUMN not_started TEXT NOT NULL DEFAULT '';",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.
@@ -367,6 +376,45 @@ mod tests {
         assert_eq!(uses, ["code fake skill github 3 5"]);
         let kept = read("SELECT CAST(count(*) AS TEXT) FROM usage");
         assert_eq!(kept, ["2"]);
+    }
+
+    #[test]
+    fn places_the_tasks_of_older_versions_after_the_message_before_them() {
+        let mut connection = Connection::open_in_memory().expect("opens");
+        let before = MIGRATIONS
+            .iter()
+            .position(|sql| sql.contains("not_started"))
+            .expect("exists");
+        for sql in &MIGRATIONS[..before] {
+            connection.execute_batch(sql).expect("applies");
+        }
+        connection
+            .pragma_update(None, "user_version", i64::try_from(before).expect("fits"))
+            .expect("sets version");
+        connection
+            .execute_batch(
+                "INSERT INTO projects (id, name, path) VALUES ('p', 'code', '/code');
+                 INSERT INTO sessions
+                    (id, project_id, title, provider, model, permission_mode, state, working_dir)
+                 VALUES ('s', 'p', 't', 'fake', 'm', 'ask', 'done', '/code');
+                 INSERT INTO messages (id, session_id, role, text, created_at)
+                 VALUES (1, 's', 'user', 'one', 10), (2, 's', 'user', 'two', 20);
+                 INSERT INTO tasks
+                    (session_id, title, prompt, provider, model, changes_files, state, created_at)
+                 VALUES ('s', 't', 'p', 'a', 'm', 0, 'done', 5),
+                        ('s', 't', 'p', 'a', 'm', 0, 'done', 15),
+                        ('s', 't', 'p', 'a', 'm', 0, 'done', 25);",
+            )
+            .expect("fills");
+
+        run(&mut connection).expect("migrates");
+
+        let mut statement = connection
+            .prepare("SELECT message_id FROM tasks ORDER BY id")
+            .expect("prepares");
+        let places = statement.query_map([], |row| row.get(0)).expect("reads");
+        let places: Vec<i64> = places.collect::<rusqlite::Result<_>>().expect("reads");
+        assert_eq!(places, [0, 1, 2]);
     }
 
     #[test]

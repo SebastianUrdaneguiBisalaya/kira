@@ -22,3 +22,10 @@ export function findMentions(text: string, agents: ReadonlySet<ProviderId>): Men
     return agents.has(agent) ? [{ agent, start, end: start + 1 + agent.length }] : [];
   });
 }
+
+/** What a text says besides naming agents. */
+export const withoutMentions = (text: string, mentions: Mention[]) =>
+  [...mentions, { start: text.length }]
+    .map(({ start }, index) => text.slice(mentions[index - 1]?.end ?? 0, start))
+    .join("")
+    .trim();

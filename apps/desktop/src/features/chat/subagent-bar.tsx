@@ -6,7 +6,10 @@ import { Button } from "@kira/ui/components/button";
 
 import { useText } from "../preferences/store";
 
-/** The subagents running now, each with a button that stops only it. */
+/**
+ * The subagents that the agent runs itself, each with a button that stops only it. The agents it gave
+ * tasks to are in the chat.
+ */
 export function SubagentBar({
   session,
   subagents,
@@ -18,12 +21,13 @@ export function SubagentBar({
   canStop: boolean;
 }) {
   const t = useText();
-  if (subagents.length === 0) {
+  const own = subagents.filter((subagent) => subagent.agent === null);
+  if (own.length === 0) {
     return null;
   }
   return (
     <ul aria-label={t("chat.subagents")} className="flex flex-col gap-1">
-      {subagents.map((subagent) => (
+      {own.map((subagent) => (
         <li key={subagent.id} className="flex items-center gap-2 text-muted-foreground">
           <BotIcon className="size-3.5 shrink-0" />
           <span className="min-w-0 shimmer truncate motion-reduce:shimmer-none">

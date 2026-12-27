@@ -20,19 +20,22 @@ export function firstChoice(providers: ProviderInfo[]): ModelChoice | null {
   return provider && model ? { provider: provider.id, model: model.id } : null;
 }
 
-/** What an agent uses in another agent's session. */
+/** What an agent uses for a task or a review. */
 export type GuestChoice = ModelChoice & AgentModel;
 
 /**
- * The first of these the agent still offers: what was chosen for that session, what the settings
- * say, the default model of new sessions if it is of this agent, and the first of its list.
+ * The first of these the agent still offers: what was chosen for that session, what the session
+ * itself uses if it is of this agent, what the settings say, the default model of new sessions if
+ * it is of this agent, and the first of its list. The backend follows the same order.
  */
 export function guestChoice(
   saved: Settings | null,
   provider: ProviderInfo,
   chosen: AgentModel | undefined,
+  own: GuestChoice | null = null,
 ): GuestChoice | null {
-  for (const option of [chosen, saved?.agentModels[provider.id]]) {
+  const ownModel = own?.provider === provider.id ? own : undefined;
+  for (const option of [chosen, ownModel, saved?.agentModels[provider.id]]) {
     if (option && provider.models.some((item) => item.id === option.model)) {
       return { provider: provider.id, model: option.model, effort: option.effort };
     }

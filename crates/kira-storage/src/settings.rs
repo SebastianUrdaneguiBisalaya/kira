@@ -464,12 +464,12 @@ pub(crate) fn model_from_row(row: &Row<'_>) -> rusqlite::Result<(ProviderId, Age
 }
 
 /// Provider ids are Kira's own short words, so a comma separates them.
-fn agents_text(agents: &[ProviderId]) -> String {
+pub(crate) fn agents_text(agents: &[ProviderId]) -> String {
     let ids: Vec<_> = agents.iter().map(ProviderId::as_str).collect();
     ids.join(",")
 }
 
-fn agents_from_text(text: &str) -> Vec<ProviderId> {
+pub(crate) fn agents_from_text(text: &str) -> Vec<ProviderId> {
     text.split(',')
         .filter(|id| !id.is_empty())
         .map(ProviderId::new)
