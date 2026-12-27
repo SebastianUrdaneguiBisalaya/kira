@@ -19,6 +19,8 @@ const reactScan: Plugin = {
 export default defineConfig({
   plugins: [reactScan, react(), tailwindcss()],
   clearScreen: false,
+  // The app carries the copyright notices of the code it includes.
+  build: { rolldownOptions: { output: { comments: { legal: true } } } },
   // Tauri expects a fixed port.
   server: { port: 1420, strictPort: true },
 });

@@ -1,5 +1,5 @@
 import { BrainIcon, CheckIcon, LoaderCircleIcon, XIcon } from "lucide-react";
-import { memo } from "react";
+import { Fragment, memo } from "react";
 
 import { Markdown } from "#components/markdown";
 import { Badge } from "@kira/ui/components/badge";
@@ -18,7 +18,10 @@ import {
 
 import { useText } from "../preferences/store";
 import { AgentName } from "./agent-name";
-import type { Item } from "./store";
+import { AgentPill } from "./agent-pill";
+import { findMentions } from "./mentions";
+import type { Mention } from "./mentions";
+import type { Item, UserItem } from "./store";
 
 type Tool = Extract<Item, { kind: "tool" }>;
 type Reasoning = Extract<Item, { kind: "reasoning" }>;
@@ -116,24 +119,49 @@ function ToolLine({ item }: { item: Tool }) {
   return <Trace>{line}</Trace>;
 }
 
+/** What the user wrote, with the guest agent it was for as a pill where it was named. */
+function UserText({ text, mentions }: { text: string; mentions: Mention[] }) {
+  return (
+    <>
+      {mentions.map((mention, index) => (
+        <Fragment key={mention.start}>
+          {text.slice(mentions[index - 1]?.end ?? 0, mention.start)}
+          <AgentPill agent={mention.agent} />
+        </Fragment>
+      ))}
+      {text.slice(mentions.at(-1)?.end ?? 0)}
+    </>
+  );
+}
+
+/** A message of the user. */
+function UserRow({ item }: { item: UserItem }) {
+  const { guest, text } = item;
+  const mentions = guest === null ? [] : findMentions(text, new Set([guest]));
+  return (
+    <Message align="end">
+      <MessageContent>
+        {/* Messages of older versions do not name in their text the agent they were for. */}
+        {guest !== null && mentions.length === 0 && (
+          <Badge variant="outline" className="self-end">
+            <AgentName agent={guest} />
+          </Badge>
+        )}
+        <Bubble align="end" variant="secondary">
+          <BubbleContent className="whitespace-pre-wrap">
+            <UserText text={text} mentions={mentions} />
+          </BubbleContent>
+        </Bubble>
+      </MessageContent>
+    </Message>
+  );
+}
+
 /** One row of the timeline. Memoized: only the row whose item changed renders again. */
 export const ItemRow = memo(function ItemRow({ item }: { item: Item }) {
   switch (item.kind) {
     case "user":
-      return (
-        <Message align="end">
-          <MessageContent>
-            {item.guest !== null && (
-              <Badge variant="outline" className="self-end">
-                <AgentName agent={item.guest} />
-              </Badge>
-            )}
-            <Bubble align="end" variant="secondary">
-              <BubbleContent className="whitespace-pre-wrap">{item.text}</BubbleContent>
-            </Bubble>
-          </MessageContent>
-        </Message>
-      );
+      return <UserRow item={item} />;
     case "assistant":
       return (
         <Message>

@@ -10,7 +10,6 @@ import {
   XIcon,
 } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
-import type { ClipboardEvent, KeyboardEvent } from "react";
 
 import { changeGuest, defaultChoice, findModel } from "#lib/models";
 import type { ModelChoice } from "#lib/models";
@@ -24,7 +23,6 @@ import type {
   Workspace,
 } from "@kira/ipc";
 import { Alert, AlertAction, AlertDescription } from "@kira/ui/components/alert";
-import { Badge } from "@kira/ui/components/badge";
 import { Button } from "@kira/ui/components/button";
 import {
   DropdownMenu,
@@ -32,12 +30,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@kira/ui/components/dropdown-menu";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupTextarea,
-} from "@kira/ui/components/input-group";
+import { InputGroup, InputGroupAddon, InputGroupButton } from "@kira/ui/components/input-group";
 
 import { useLayout } from "../../layouts/store";
 import { chooseGuestModel } from "../agents/guest-models";
@@ -48,9 +41,11 @@ import { usePreferences, useText } from "../preferences/store";
 import { useProjects } from "../projects/store";
 import { useNewSessionProject, useOpenSession, useStartNew } from "../sessions/navigation";
 import { useSidebar } from "../sidebar/store";
-import { AgentName } from "./agent-name";
 import { EMPTY_DRAFT, NEW_SESSION, useDrafts } from "./draft-store";
 import type { Attachment, Draft } from "./draft-store";
+import { findMentions } from "./mentions";
+import { MessageEditor } from "./message-editor";
+import type { MessageEditorHandle } from "./message-editor";
 import { ModelMenu } from "./model-menu";
 import { askGuest, sendMessage, stopSession } from "./send";
 import { SessionUsage } from "./session-usage";
@@ -96,27 +91,21 @@ export function Composer({ session }: { session: SessionId | null }) {
 
   // Kept outside the page, so leaving it loses nothing and sessions do not share it.
   const draftKey = session ?? NEW_SESSION;
-  const {
-    text,
-    attachments,
-    guest: guestPick,
-    failed,
-  } = useDrafts((state) => state.drafts[draftKey] ?? EMPTY_DRAFT);
+  const { text, attachments, failed } = useDrafts((state) => state.drafts[draftKey] ?? EMPTY_DRAFT);
   const updateDraft = useDrafts((state) => state.update);
   const write = useCallback(
     (change: Partial<Draft>) => updateDraft(draftKey, () => change),
     [draftKey, updateDraft],
   );
   const setSettingsOpen = useLayout((state) => state.setSettingsOpen);
-  const [caret, setCaret] = useState(0);
+  const [beforeCaret, setBeforeCaret] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [active, setActive] = useState(0);
   const [closedAt, setClosedAt] = useState<number | null>(null);
-  // The caret and the suggestions were those of another draft.
+  // The suggestions were those of another draft.
   const [shownKey, setShownKey] = useState(draftKey);
   if (shownKey !== draftKey) {
     setShownKey(draftKey);
-    setCaret(0);
     setActive(0);
     setClosedAt(null);
   }
@@ -130,7 +119,7 @@ export function Composer({ session }: { session: SessionId | null }) {
   const [choicePick, setChoicePick] = useState<ModelChoice | null>(null);
   const [modePick, setModePick] = useState<PermissionMode | null>(null);
   const [effortPick, setEffortPick] = useState<Effort | null>(null);
-  const box = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<MessageEditorHandle>(null);
   const files = useRef<HTMLInputElement>(null);
   // Phrases are added to the end of the text, spaced from what is already there.
   const appendPhrase = useCallback(
@@ -178,12 +167,16 @@ export function Composer({ session }: { session: SessionId | null }) {
   const own = record?.provider ?? null;
   const answering = chat?.guest ?? null;
   const available = useGuests(session, own);
-  const guests = useMemo(() => (answering === null ? available : []), [answering, available]);
-  const guest = guests.find((item) => item.id === guestPick) ?? null;
+  const free = answering === null;
+  const guests = useMemo(() => (free ? available : []), [free, available]);
+  const guestIds = useMemo(() => new Set(guests.map((item) => item.id)), [guests]);
+  // The first one named in the text answers.
+  const named = findMentions(text, guestIds)[0]?.agent;
+  const guest = guests.find((item) => item.id === named) ?? null;
   const acceptsImages = (guest ?? capabilities)?.images ?? false;
 
   // Suggestions for the word at the caret.
-  const token = tokenAt(text, caret);
+  const token = beforeCaret === null ? null : tokenAt(beforeCaret);
   const { items: suggestions, ready } = useSuggestions(
     token,
     dir,
@@ -202,25 +195,18 @@ export function Composer({ session }: { session: SessionId | null }) {
         : null;
   const highlighted = Math.min(active, Math.max(0, suggestions.length - 1));
 
-  const canSend =
-    !sending && (text.trim() !== "" || attachments.length > 0) && (session || project);
+  // Naming an agent asks it nothing yet.
+  const written = text.trim() !== "" && text.trim() !== `@${guest?.id}`;
+  const canSend = !sending && (written || attachments.length > 0) && (session || project);
 
   const pick = (item: Suggestion) => {
     if (!token) {
       return;
     }
-    if (item.kind === "agent") {
-      write({ guest: item.value, text: text.slice(0, token.start) + text.slice(caret) });
-      setCaret(token.start);
-      setActive(0);
-      box.current?.focus();
-      return;
-    }
-    const inserted = `${item.kind === "command" ? "/" : "@"}${item.value} `;
-    const next = text.slice(0, token.start) + inserted + text.slice(caret);
-    write({ text: next });
-    setCaret(token.start + inserted.length);
-    setActive(0);
+    box.current?.replaceBeforeCaret(
+      token.query.length + 1,
+      `${item.kind === "command" ? "/" : "@"}${item.value} `,
+    );
     box.current?.focus();
   };
 
@@ -250,7 +236,6 @@ export function Composer({ session }: { session: SessionId | null }) {
     setSending(true);
     // Emptied right away, so what is typed or dictated while it goes is the next message.
     write(EMPTY_DRAFT);
-    setCaret(0);
     // Where the message goes back if it is not delivered: the new session, once there is one.
     let origin = draftKey;
     const openCreated = (id: SessionId) => {
@@ -268,7 +253,6 @@ export function Composer({ session }: { session: SessionId | null }) {
         updateDraft(origin, (draft) => ({
           text: rejoin(message, draft.text),
           attachments: [...attachments, ...draft.attachments],
-          guest: guest?.id ?? null,
           failed: true,
         }));
         setSending(false);
@@ -338,7 +322,6 @@ export function Composer({ session }: { session: SessionId | null }) {
           const separator = text === "" || text.endsWith(" ") ? "" : " ";
           const joined = `${text}${separator}${mentions}`;
           write({ text: joined });
-          setCaret(joined.length);
           box.current?.focus();
         }
         return undefined;
@@ -359,48 +342,47 @@ export function Composer({ session }: { session: SessionId | null }) {
     }
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+  /** The keys the box uses itself, before the text gets them. */
+  const onKeyDown = (event: KeyboardEvent) => {
     if (open && suggestions.length > 0) {
       const last = suggestions.length - 1;
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        event.preventDefault();
         const step = event.key === "ArrowDown" ? 1 : -1;
         setActive(
           highlighted + step < 0 ? last : highlighted + step > last ? 0 : highlighted + step,
         );
-        return;
+        return true;
       }
       const chosen = suggestions[highlighted];
       if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey && chosen) {
-        event.preventDefault();
         pick(chosen);
-        return;
+        return true;
       }
       if (event.key === "Escape" && token) {
-        event.preventDefault();
         setClosedAt(token.start);
-        return;
+        return true;
       }
     }
-    const { selectionStart, selectionEnd } = event.currentTarget;
-    if (event.key === "Backspace" && guest && selectionStart === 0 && selectionEnd === 0) {
-      event.preventDefault();
-      write({ guest: null });
-      return;
-    }
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
+    if (event.key === "Enter" && !event.shiftKey) {
       submit();
+      return true;
     }
+    return false;
   };
 
-  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    const images = [...event.clipboardData.files].filter((file) => file.type.startsWith("image/"));
-    if (images.length > 0 && acceptsImages) {
-      event.preventDefault();
-      attach(images);
+  const onPasteFiles = (pasted: File[]) => {
+    const images = pasted.filter((file) => file.type.startsWith("image/"));
+    if (images.length === 0 || !acceptsImages) {
+      return false;
     }
+    attach(images);
+    return true;
   };
+
+  const onWrite = useCallback(() => {
+    setActive(0);
+    setClosedAt(null);
+  }, []);
 
   useHotkeyAction("focusComposer", () => box.current?.focus(), {
     label: t("keymap.focusComposer"),
@@ -444,25 +426,6 @@ export function Composer({ session }: { session: SessionId | null }) {
           </div>
         )}
         <InputGroup className={`rounded-xl ${NEVER_DIMMED}`}>
-          {guest && (
-            <InputGroupAddon align="block-start">
-              <Badge variant="secondary" className="h-6 pr-0.5">
-                <AgentName agent={guest.id} />
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={t("chat.guest.remove", { name: guest.name })}
-                  className="size-4 rounded-full"
-                  onClick={() => {
-                    write({ guest: null });
-                    box.current?.focus();
-                  }}
-                >
-                  <XIcon className="size-3" />
-                </Button>
-              </Badge>
-            </InputGroupAddon>
-          )}
           {attachments.length > 0 && (
             <InputGroupAddon align="block-start" className="flex-wrap">
               {attachments.map((item) => (
@@ -483,23 +446,19 @@ export function Composer({ session }: { session: SessionId | null }) {
               ))}
             </InputGroupAddon>
           )}
-          <InputGroupTextarea
+          <MessageEditor
             ref={box}
-            value={text}
+            draftKey={draftKey}
+            agents={guestIds}
+            empty={text === ""}
             placeholder={
               project || session ? t("chat.composer.placeholder") : t("chat.composer.noProject")
             }
-            className="max-h-48 min-h-12 text-sm md:text-sm"
-            aria-invalid={failed || undefined}
-            onChange={(event) => {
-              write({ text: event.target.value, failed: false });
-              setCaret(event.target.selectionStart);
-              setActive(0);
-              setClosedAt(null);
-            }}
-            onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+            invalid={failed}
+            onWrite={onWrite}
+            onCaret={setBeforeCaret}
             onKeyDown={onKeyDown}
-            onPaste={onPaste}
+            onPasteFiles={onPasteFiles}
           />
           <InputGroupAddon align="block-end">
             <input
