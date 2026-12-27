@@ -14,6 +14,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build.workspace = true
 
 [dependencies]
+kira-antigravity.workspace = true
 kira-claude.workspace = true
 kira-codex.workspace = true
 kira-core.workspace = true

@@ -8,6 +8,7 @@ use std::{
     time::Duration,
 };
 
+use kira_antigravity::AntigravityDriver;
 use kira_claude::ClaudeDriver;
 use kira_codex::CodexDriver;
 use kira_core::{AgentDriver, Image, ProviderId};
@@ -87,8 +88,11 @@ impl AppState {
     pub(crate) async fn open(data_dir: PathBuf) -> CommandResult<Self> {
         std::fs::create_dir_all(&data_dir).map_err(CommandError::other)?;
         let storage = Storage::open(data_dir.join("kira.db")).await?;
-        let drivers: Vec<Arc<dyn AgentDriver>> =
-            vec![Arc::new(ClaudeDriver::new()), Arc::new(CodexDriver::new())];
+        let drivers: Vec<Arc<dyn AgentDriver>> = vec![
+            Arc::new(ClaudeDriver::new()),
+            Arc::new(CodexDriver::new()),
+            Arc::new(AntigravityDriver::new()),
+        ];
         Ok(Self {
             sessions: SessionManager::new(
                 storage.clone(),

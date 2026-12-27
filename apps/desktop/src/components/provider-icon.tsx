@@ -1,4 +1,4 @@
-import { ClaudeAI, OpenAIDark, OpenAILight } from "@ridemountainpig/svgl-react";
+import { ClaudeAI, GoogleAntigravity, OpenAIDark, OpenAILight } from "@ridemountainpig/svgl-react";
 import type { ComponentType, SVGProps } from "react";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -7,13 +7,21 @@ type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 const icons: Record<string, { light: Icon; dark: Icon }> = {
   claude: { light: ClaudeAI, dark: ClaudeAI },
   codex: { light: OpenAILight, dark: OpenAIDark },
+  antigravity: { light: GoogleAntigravity, dark: GoogleAntigravity },
 };
 
-/** The mark of the company behind a provider's models. Nothing for a provider without one. */
+/**
+ * The mark of the company behind a provider's models. Nothing for a provider without one. One that
+ * suits both themes is drawn once: its masks are found by id, and a hidden copy with the same ids
+ * would leave the visible one blank.
+ */
 export function ProviderIcon({ provider, className }: { provider: string; className?: string }) {
   const found = icons[provider];
   if (!found) {
     return null;
+  }
+  if (found.light === found.dark) {
+    return <found.light aria-hidden="true" className={className} />;
   }
   return (
     <>

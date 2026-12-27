@@ -9,6 +9,7 @@
 mod base64;
 mod command;
 mod console;
+mod date;
 mod dictation;
 mod driver;
 mod error;
@@ -29,6 +30,7 @@ mod usage;
 
 pub use command::SlashCommand;
 pub use console::hide_console;
+pub use date::epoch_millis;
 pub use dictation::{DictationLanguage, DictationModel};
 pub use driver::{AgentDriver, AgentSession, DriverFuture, EVENT_BUFFER, SessionHandle};
 pub use error::{Error, Result};

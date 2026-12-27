@@ -23,10 +23,7 @@ pub struct AgentCli {
 }
 
 /// CLIs Kira has no driver for yet: id, name and executable.
-const UNSUPPORTED: [(&str, &str, &str); 2] = [
-    ("opencode", "OpenCode", "opencode"),
-    ("antigravity", "Antigravity CLI", "agy"),
-];
+const UNSUPPORTED: [(&str, &str, &str); 1] = [("opencode", "OpenCode", "opencode")];
 
 /// Every known agent CLI: the `supported` ones, as their drivers report
 /// them, then the others, with whether each is installed.
@@ -62,10 +59,6 @@ fn search_folders() -> Vec<PathBuf> {
             ".opencode/bin",
         ];
         folders.extend(usual.map(|dir| home.join(dir)));
-    }
-    // Where Antigravity CLI installs itself on Windows; the variable exists only there.
-    if let Some(data) = env::var_os("LOCALAPPDATA") {
-        folders.push(PathBuf::from(data).join("agy/bin"));
     }
     folders.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
     folders
@@ -105,14 +98,17 @@ mod tests {
             "opencode"
         };
         fs::write(bin.join(program), "").expect("file");
-        // A folder with the name is not a program.
-        fs::create_dir_all(bin.join("agy")).expect("folder");
         let claude = AgentCli {
             id: "claude".into(),
             name: "Claude Code".into(),
             installed: false,
             supported: true,
         };
+
+        // A folder with the name is not a program.
+        let other = root.join("other");
+        fs::create_dir_all(other.join(program)).expect("folder");
+        assert!(!is_in(&[other], "opencode"));
 
         let found = with_others(vec![claude], &[bin]);
         let _ = fs::remove_dir_all(&root);
@@ -123,11 +119,7 @@ mod tests {
             .collect();
         assert_eq!(
             found,
-            [
-                cli("claude", false, true),
-                cli("opencode", true, false),
-                cli("antigravity", false, false),
-            ]
+            [cli("claude", false, true), cli("opencode", true, false)]
         );
     }
 }

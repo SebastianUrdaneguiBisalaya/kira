@@ -14,6 +14,8 @@ getrandom = "=0.4.4"
 http-body-util = "=0.1.5"
 hyper = { version = "=1.13.1", default-features = false }
 hyper-util = { version = "=0.1.22", default-features = false }
+kira-acp = { path = "crates/kira-acp" }
+kira-antigravity = { path = "crates/kira-antigravity" }
 kira-claude = { path = "crates/kira-claude" }
 kira-codex = { path = "crates/kira-codex" }
 kira-core = { path = "crates/kira-core" }
