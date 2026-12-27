@@ -37,7 +37,7 @@ export const panes: Pane[] = [
   {
     id: "permissions",
     title: "You decide how much it asks",
-    text: "Every session has its own model, from Claude or Codex, and its own permission mode. Ask waits for your approval, Auto-accept edits lets file changes through, and Plan only proposes.",
+    text: "Every session has its own model, from Claude, Codex, Antigravity or OpenCode, and its own permission mode. Ask waits for your approval, Auto-accept edits lets file changes through, and Plan only proposes.",
     parts: ["approval"],
     label: "A request to run the tests, with Allow, Always allow and Deny",
   },
