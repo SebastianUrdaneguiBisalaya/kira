@@ -68,6 +68,7 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         sessions::refresh_branches,
         sessions::list_sessions,
         sessions::session_counts,
+        sessions::working_tasks,
         sessions::get_session,
         sessions::create_session,
         sessions::start_issue_session,

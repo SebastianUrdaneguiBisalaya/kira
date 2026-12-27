@@ -34,7 +34,7 @@ pub use limits::ProviderLimits;
 pub use messages::{Fragment, MessageMatch, StoredMessage};
 pub use projects::{Project, ProjectId};
 pub use restore_points::{MAX_RESTORE_POINTS, RestorePoint};
-pub use sessions::{NewSession, ProjectSessions, SessionCursor, SessionFilter, SessionRecord};
+pub use sessions::{NewSession, SessionCounts, SessionCursor, SessionFilter, SessionRecord};
 pub use settings::{
     AgentModel, CodeFont, FontSize, HeadingFont, HeatmapPalette, InterfaceFont, Locale,
     SessionChoice, Settings, Theme, Tint,
@@ -43,7 +43,7 @@ pub use statistics::{
     Activity, ActivityDay, ModelSpent, PastProject, Period, ProjectSpent, Spent, Statistics,
     StatisticsRange, TurnResults, WeekHour,
 };
-pub use tasks::{NewTask, TaskRecord, TaskState, TaskSummary};
+pub use tasks::{NewTask, TaskRecord, TaskState, TaskSummary, WorkingTask};
 pub use usage::ContextUse;
 
 /// SQLite's number for `auto_vacuum = INCREMENTAL`.

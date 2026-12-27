@@ -67,9 +67,8 @@ export function useLiveSession() {
 
   useEffect(() => {
     const read = () =>
-      sessions.counts(["working"]).then(
-        (counts) =>
-          useLive.setState({ running: counts.reduce((total, item) => total + item.count, 0) }),
+      sessions.counts(null).then(
+        ({ working }) => useLive.setState({ running: working }),
         (error: unknown) => console.error(error),
       );
     void read();

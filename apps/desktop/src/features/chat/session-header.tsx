@@ -1,10 +1,10 @@
 import { FolderIcon, GitBranchIcon } from "lucide-react";
 
+import { StateDot } from "#components/state-dot";
 import { Badge } from "@kira/ui/components/badge";
 
 import { useText } from "../preferences/store";
 import { useLive } from "../sessions/live";
-import { StateDot } from "../sidebar/state-dot";
 
 /** Where the open session works: its project, its branch with a worktree badge, and its state. */
 export function SessionHeader() {

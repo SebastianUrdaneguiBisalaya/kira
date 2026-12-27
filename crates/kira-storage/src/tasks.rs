@@ -116,6 +116,20 @@ pub struct TaskSummary {
     pub branch: Option<String>,
 }
 
+/// A task that an agent is doing now, as the list of sessions shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkingTask {
+    /// Which one.
+    pub id: i64,
+    /// The session whose agent gave it.
+    pub session_id: SessionId,
+    /// What it is, in a few words.
+    pub title: String,
+    /// The agent that does it.
+    pub agent: ProviderId,
+}
+
 fn state_from_row(row: &Row<'_>) -> rusqlite::Result<TaskState> {
     let state: String = row.get("state")?;
     TaskState::parse(&state).ok_or_else(|| {
@@ -306,6 +320,37 @@ impl Storage {
         .await
     }
 
+    /// The tasks being done now in every session, oldest first. Few: a session has a limit of
+    /// them.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be read.
+    pub async fn working_tasks(&self) -> Result<Vec<WorkingTask>> {
+        self.run(|connection| {
+            // A session with a working task is not done, so only the tasks of the active ones are
+            // looked at. `CROSS JOIN` keeps that order.
+            let mut statement = connection.prepare_cached(
+                "SELECT tasks.id, tasks.session_id, tasks.title, tasks.provider
+                 FROM sessions CROSS JOIN tasks ON tasks.session_id = sessions.id
+                 WHERE sessions.state <> 'done' AND tasks.state = 'working'
+                 ORDER BY tasks.id",
+            )?;
+            let tasks = statement
+                .query_map([], |row| {
+                    Ok(WorkingTask {
+                        id: row.get(0)?,
+                        session_id: SessionId::new(row.get::<_, String>(1)?),
+                        title: row.get(2)?,
+                        agent: ProviderId::new(row.get::<_, String>(3)?),
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(tasks)
+        })
+        .await
+    }
+
     /// The worktrees that hold the work of a session's tasks.
     ///
     /// # Errors
@@ -346,7 +391,7 @@ impl Storage {
 
 #[cfg(test)]
 mod tests {
-    use kira_core::{Message, PermissionMode, Role};
+    use kira_core::{Message, PermissionMode, Role, SessionState};
 
     use super::*;
     use crate::NewSession;
@@ -381,6 +426,33 @@ mod tests {
             effort: Some(Effort::High),
             changes_files: true,
         }
+    }
+
+    #[tokio::test]
+    async fn lists_the_tasks_being_done() {
+        let storage = Storage::open_in_memory().await.expect("opens");
+        let session = session(&storage).await;
+        let add = async || {
+            let added = storage.add_task(session.clone(), task()).await;
+            added.expect("adds").id
+        };
+        let (working, ended) = (add().await, add().await);
+        storage
+            .set_session_state(session.clone(), SessionState::Working)
+            .await
+            .expect("sets");
+        storage
+            .finish_task(ended, TaskState::Done, None, None)
+            .await
+            .expect("ends");
+
+        let expected = WorkingTask {
+            id: working,
+            session_id: session.clone(),
+            title: "Look".into(),
+            agent: ProviderId::new("other"),
+        };
+        assert_eq!(storage.working_tasks().await.expect("reads"), [expected]);
     }
 
     #[tokio::test]
