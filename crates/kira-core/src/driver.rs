@@ -132,6 +132,16 @@ pub trait AgentDriver: Send + Sync {
         Box::pin(async { Ok(Vec::new()) })
     }
 
+    /// A short title for the conversation that starts with `message`, written by a small model
+    /// apart from any session. `None` for a provider that cannot write one.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the provider is not installed or does not answer.
+    fn title<'a>(&'a self, _message: &'a str) -> DriverFuture<'a, Option<String>> {
+        Box::pin(async { Ok(None) })
+    }
+
     /// Opens a new session.
     ///
     /// # Errors

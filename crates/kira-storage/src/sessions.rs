@@ -361,6 +361,28 @@ impl Storage {
             .await
     }
 
+    /// Changes the title only if it is still `current`, so that a title the user chose meanwhile
+    /// stays. Returns whether it changed; a session that is gone does not.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be written.
+    pub async fn replace_session_title(
+        &self,
+        id: SessionId,
+        current: String,
+        title: String,
+    ) -> Result<bool> {
+        self.run(move |connection| {
+            let changed = connection.execute(
+                "UPDATE sessions SET title = ?3 WHERE id = ?1 AND title = ?2",
+                params![id.as_str(), current, title],
+            )?;
+            Ok(changed > 0)
+        })
+        .await
+    }
+
     /// Records where the session is in its lifecycle.
     ///
     /// # Errors

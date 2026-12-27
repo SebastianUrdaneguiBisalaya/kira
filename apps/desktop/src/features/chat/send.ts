@@ -28,7 +28,7 @@ const slug = (text: string) =>
     .replace(/^-+|-+$/g, "")
     .slice(0, 30);
 
-/** The title of a session: the start of its first message. */
+/** The title of a session until its agent writes one: the start of its first message. */
 const titleOf = (text: string) => text.trim().split("\n")[0]?.slice(0, 60) || "…";
 
 /**
@@ -65,6 +65,8 @@ export async function sendMessage(
         target.workspace === "newWorktree" ? `kira/${base}-${Date.now().toString(36)}` : null,
     });
     id = record.id;
+    // The session does not wait for it, and keeps its title if this fails.
+    sessions.generateTitle(id, text).catch((error: unknown) => console.error(error));
     await useChat.getState().open(id);
     open(id);
     await adoptGuestModels(id);

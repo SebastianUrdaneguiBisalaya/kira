@@ -503,3 +503,26 @@ async fn fails_at_once_if_the_cli_cannot_say_the_limits() {
     let limits = cli.driver().limits().await;
     assert!(matches!(limits, Err(Error::Protocol(why)) if why == "Unsupported request"));
 }
+
+#[tokio::test]
+async fn writes_a_title_that_the_cli_does_not_save() {
+    let cli = answering(
+        "title",
+        r#""subtype":"success","response":{"title":"Fix the login"}"#,
+    );
+    let title = cli.driver().title("fix \"it\"").await.expect("title");
+    assert_eq!(title.as_deref(), Some("Fix the login"));
+    let request = fs::read_to_string(cli.dir.join("request.json")).expect("request");
+    assert!(request.contains("generate_session_title"), "{request}");
+    assert!(request.contains(r#""persist":false"#), "{request}");
+    assert_dies(cli.grandchild()).await;
+}
+
+#[tokio::test]
+async fn a_model_can_give_no_title() {
+    let cli = answering(
+        "no-title",
+        r#""subtype":"success","response":{"title":null}"#,
+    );
+    assert_eq!(cli.driver().title("hi").await.expect("answers"), None);
+}

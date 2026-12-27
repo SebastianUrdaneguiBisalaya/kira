@@ -98,7 +98,9 @@ async function handle(message: Feed, open: Open) {
     useSessions.getState().touch();
   } else if (
     message.type === "update" &&
-    (message.update.change.kind === "created" || message.update.change.kind === "branch")
+    (message.update.change.kind === "created" ||
+      message.update.change.kind === "title" ||
+      message.update.change.kind === "branch")
   ) {
     useSessions.getState().touch();
     // Another session or a terminal may have switched the folder the open one works in.

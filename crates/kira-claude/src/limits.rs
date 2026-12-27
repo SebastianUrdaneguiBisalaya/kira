@@ -8,13 +8,6 @@ use serde_json::json;
 
 use crate::commands;
 
-/// Asking happens often, so the user's hooks and MCP servers, which it does not need, stay off.
-const ARGUMENTS: [&str; 3] = [
-    "--strict-mcp-config",
-    "--settings",
-    r#"{"disableAllHooks":true}"#,
-];
-
 /// The answer also describes the account; only the windows are read.
 #[derive(Deserialize)]
 struct Usage {
@@ -41,7 +34,7 @@ struct Window {
 /// The windows of the account, or none if it has no subscription.
 pub(crate) async fn read(program: &Path, working_dir: &Path) -> Result<Vec<UsageLimit>> {
     let request = json!({ "subtype": "get_usage" });
-    limits(commands::ask(program, working_dir, &ARGUMENTS, &request).await?)
+    limits(commands::ask(program, working_dir, &commands::ALONE, &request).await?)
 }
 
 fn limits(usage: Usage) -> Result<Vec<UsageLimit>> {

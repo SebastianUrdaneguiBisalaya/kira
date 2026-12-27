@@ -556,6 +556,9 @@ export const es: Messages = {
   "settings.sessions.model.hint": "El modelo con el que empiezan las sesiones nuevas.",
   "settings.sessions.permissionMode.hint":
     "Cómo se aprueban las herramientas en las sesiones nuevas.",
+  "settings.sessions.titles": "Títulos automáticos",
+  "settings.sessions.titles.hint":
+    "El agente escribe el título a partir de tu primer mensaje. Usa un poco de tu plan.",
   "settings.storage": "Almacenamiento",
   "settings.storage.empty": "No hay worktrees sin usar.",
   "settings.storage.remove.clean":

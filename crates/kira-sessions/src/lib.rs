@@ -19,6 +19,7 @@ mod restore;
 mod review;
 mod slot;
 mod tasks;
+mod title;
 mod update;
 
 use std::{

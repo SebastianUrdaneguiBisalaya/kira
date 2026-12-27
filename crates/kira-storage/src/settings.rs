@@ -227,6 +227,8 @@ pub struct Settings {
     pub notifications: bool,
     /// Look for new issues and pull requests every minute.
     pub github_check: bool,
+    /// Let the agent of a new session write its title.
+    pub generate_titles: bool,
     /// Editor to open projects in, if one was chosen.
     pub editor: Option<String>,
     /// Colors of the interface.
@@ -275,6 +277,7 @@ impl Default for Settings {
         Self {
             notifications: true,
             github_check: true,
+            generate_titles: true,
             editor: None,
             theme: Theme::default(),
             tint: Tint::default(),
@@ -350,7 +353,7 @@ impl Storage {
                             session_effort, dictation_language,
                             interface_font, code_font, font_size, heatmap_palette,
                             heading_font, tint, tint_strength, disabled_agents,
-                            dictation_model
+                            dictation_model, generate_titles
                      FROM settings",
                     [],
                     |row| {
@@ -378,6 +381,7 @@ impl Storage {
                             tint_strength: row.get(17)?,
                             disabled_agents: agents_from_text(&row.get::<_, String>(18)?),
                             dictation_model: dictation_model_from_text(&row.get::<_, String>(19)?)?,
+                            generate_titles: row.get(20)?,
                             agent_models: BTreeMap::new(),
                         })
                     },
@@ -407,9 +411,10 @@ impl Storage {
                       session_provider, session_model, session_permission_mode, onboarded,
                       session_effort, dictation_language,
                       interface_font, code_font, font_size, heatmap_palette,
-                      heading_font, tint, tint_strength, disabled_agents, dictation_model)
+                      heading_font, tint, tint_strength, disabled_agents, dictation_model,
+                      generate_titles)
                  VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                         ?17, ?18, ?19, ?20)",
+                         ?17, ?18, ?19, ?20, ?21)",
                 params![
                     settings.notifications,
                     settings.github_check,
@@ -430,7 +435,8 @@ impl Storage {
                     settings.tint,
                     settings.tint_strength,
                     agents_text(&settings.disabled_agents),
-                    dictation_model_text(settings.dictation_model)
+                    dictation_model_text(settings.dictation_model),
+                    settings.generate_titles
                 ],
             )?;
             transaction.execute("DELETE FROM agent_models", [])?;
@@ -632,6 +638,7 @@ mod tests {
             let chosen = Settings {
                 notifications: false,
                 github_check: false,
+                generate_titles: false,
                 editor: Some(editor.into()),
                 theme,
                 locale,

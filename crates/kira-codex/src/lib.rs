@@ -12,6 +12,7 @@ mod connection;
 mod item;
 mod parser;
 mod session;
+mod title;
 
 use std::{
     env, io,
@@ -133,6 +134,13 @@ impl AgentDriver for CodexDriver {
 
     fn limits(&self) -> DriverFuture<'_, Vec<UsageLimit>> {
         Box::pin(async { catalog::limits(&self.program()?, &env::temp_dir()).await })
+    }
+
+    fn title<'a>(&'a self, message: &'a str) -> DriverFuture<'a, Option<String>> {
+        Box::pin(async move {
+            let models = self.models().await?;
+            title::write(&self.program()?, &env::temp_dir(), &models, message).await
+        })
     }
 
     fn start(&self, config: SessionConfig) -> DriverFuture<'_, AgentSession> {

@@ -81,6 +81,12 @@ export const sessions = {
   /** Recent sessions of the project that changed the same files in another folder. */
   overlaps: (id: SessionId) => invoke<Overlap[]>("session_overlaps", { id }),
   rename: (id: SessionId, title: string) => invoke<void>("rename_session", { id, title }),
+  /**
+   * Asks the agent for a title from the first message of a new session. It takes a while; a new
+   * title reaches the watcher. One the user chose stays.
+   */
+  generateTitle: (id: SessionId, message: string) =>
+    invoke<void>("generate_session_title", { id, message }),
   setSettings: (
     id: SessionId,
     model: ModelId,

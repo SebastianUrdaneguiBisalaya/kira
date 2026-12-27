@@ -329,3 +329,60 @@ async fn adds_the_tools_of_kira_through_the_input_only() {
         assert!(!seen.contains("secret-token"), "in the {file}");
     }
 }
+
+/// A server whose turns say `events`, with a small model among the others.
+fn titling(name: &str, events: &str) -> FakeCli {
+    let start = SERVER.find("      answer '{}'\n      echo").expect("turn");
+    let end = start + SERVER[start..].find(";;").expect("end of the turn");
+    let script = format!(
+        "{}      answer '{{}}'\n{events}\n{}",
+        &SERVER[..start],
+        &SERVER[end..]
+    )
+    .replacen(
+        "sleep 60 &\n",
+        "THREAD='{\"thread\":{\"id\":\"th\"}}'\nsleep 60 &\n",
+        1,
+    )
+    .replace(r#""model":"m3""#, r#""model":"m3-luna""#);
+    FakeCli::running(name, &script)
+}
+
+#[tokio::test]
+async fn writes_a_title_in_a_conversation_that_is_not_saved() {
+    let cli = titling(
+        "title",
+        r#"      notify item/completed '{"threadId":"th","turnId":"t","item":{"type":"agentMessage","id":"a","text":"Thinking"}}'
+      notify item/completed '{"threadId":"th","turnId":"t","item":{"type":"agentMessage","id":"b","text":"{\"title\":\"Fix the login\"}"}}'"#,
+    );
+    let title = cli.driver().title("fix it").await.expect("title");
+    assert_eq!(title.as_deref(), Some("Fix the login"));
+    let received = cli.received();
+    let start = received
+        .lines()
+        .find(|line| line.contains("thread/start"))
+        .expect("a conversation");
+    for part in [
+        r#""ephemeral":true"#,
+        r#""approvalPolicy":"never""#,
+        r#""sandbox":"read-only""#,
+        r#""model":"m3-luna""#,
+    ] {
+        assert!(start.contains(part), "{start}");
+    }
+    assert_dies(cli.grandchild()).await;
+}
+
+#[tokio::test]
+async fn a_turn_can_end_without_a_title() {
+    let end = |status: &str| {
+        format!(
+            r#"      notify turn/completed '{{"threadId":"th","turn":{{"id":"t","status":"{status}","error":{{"message":"No usage left"}}}}}}'"#
+        )
+    };
+    let cli = titling("no-title", &end("completed"));
+    assert_eq!(cli.driver().title("hi").await.expect("answers"), None);
+    let cli = titling("failed-title", &end("failed"));
+    let failed = cli.driver().title("hi").await;
+    assert!(matches!(failed, Err(Error::Protocol(why)) if why == "No usage left"));
+}
