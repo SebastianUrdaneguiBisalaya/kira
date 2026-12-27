@@ -548,6 +548,12 @@ pub(crate) async fn listen(
         drop(connection);
         // What it gave to others ends with it.
         child::stop_all(children, Stop::Interrupted).await;
+        // An agent that reported why it ended has no turn in progress anymore.
+        if slot.is_active() {
+            let message = "The agent exited before it finished".to_owned();
+            let event = AgentEvent::Failed { message };
+            shared.publish(&slot.id, Change::Event { event });
+        }
         // Neither is there for the history. A turn cut short did not finish.
         let _ = save_turn(&shared, &slot, TurnResult::Failed).await;
         slot.clear_activity();

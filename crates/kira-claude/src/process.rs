@@ -3,7 +3,7 @@
 //! A supervisor task owns the process. It ends it when the session is stopped,
 //! when the handle is dropped, or when the process exits by itself.
 
-use std::{path::Path, time::Duration};
+use std::{path::Path, pin::pin, time::Duration};
 
 use kira_core::{
     AgentEvent, AgentSession, DriverFuture, EVENT_BUFFER, EXIT_GRACE, Error, PermissionDecision,
@@ -28,6 +28,8 @@ use crate::{
 const MAX_LINE_BYTES: u64 = 32 * 1024 * 1024;
 /// Capacity kept between lines; a larger buffer is released after use.
 const KEPT_LINE_BYTES: usize = 1024 * 1024;
+/// How long to go on reading once the process is gone.
+const LAST_OUTPUT: Duration = Duration::from_millis(500);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long the CLI gets to connect to Kira's tools.
 const TOOLS_TIMEOUT: Duration = Duration::from_secs(10);
@@ -255,9 +257,18 @@ async fn supervise(
     stopped: oneshot::Receiver<()>,
 ) {
     let errors = tokio::spawn(tail(stderr));
-    let ended_by_itself = tokio::select! {
-        _ = stopped => false,
-        () = forward(stdout, &mut parser, &events) => true,
+    let ended_by_itself = {
+        let mut reading = pin!(forward(stdout, &mut parser, &events));
+        tokio::select! {
+            _ = stopped => false,
+            () = &mut reading => true,
+            // Something it started may keep the output open for long after it is gone, so this
+            // only waits for what it had already written.
+            _ = tree.child.wait() => {
+                let _ = timeout(LAST_OUTPUT, reading).await;
+                true
+            }
+        }
     };
     let status = if ended_by_itself {
         timeout(EXIT_GRACE, tree.child.wait()).await.ok()

@@ -124,6 +124,12 @@ const lasting = (questions: QuestionRequest[], tasks: Subagent[]) =>
 /** The agents that work on tasks of the session's agent: its turn can end before they do. */
 const tasksOf = (subagents: Subagent[]) => subagents.filter((item) => item.agent !== null);
 
+/** When each of these subagents started. */
+const sinceOf = (chat: Chat, subagents: Subagent[]) =>
+  Object.fromEntries(
+    Object.entries(chat.subagentSince).filter(([id]) => subagents.some((item) => item.id === id)),
+  );
+
 const asksFor = (tasks: Subagent[], request: { subagent: string | null }) =>
   tasks.some((item) => item.id === request.subagent);
 
@@ -410,9 +416,7 @@ function reduce(chat: Chat, event: AgentEvent, now: number): Chat {
         permissions: chat.permissions.filter((item) => asksFor(tasks, item)),
         questions: lasting(chat.questions, tasks),
         subagents: tasks,
-        subagentSince: Object.fromEntries(
-          Object.entries(chat.subagentSince).filter(([id]) => tasks.some((item) => item.id === id)),
-        ),
+        subagentSince: sinceOf(chat, tasks),
       };
     }
     case "failed": {
@@ -420,11 +424,15 @@ function reduce(chat: Chat, event: AgentEvent, now: number): Chat {
       return {
         ...chat,
         items: [
-          ...closeReasoning(chat.items, now),
+          ...closeReasoning(chat.items, now).map((item) =>
+            item.kind === "tool" && item.status === "running" ? withStatus(item, "failed") : item,
+          ),
           { kind: "failure", key: nextKey(), message: event.message },
         ],
         permissions: chat.permissions.filter((item) => asksFor(tasks, item)),
         questions: lasting(chat.questions, tasks),
+        subagents: tasks,
+        subagentSince: sinceOf(chat, tasks),
       };
     }
     case "promptsRead":

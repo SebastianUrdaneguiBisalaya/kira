@@ -143,6 +143,27 @@ async fn reports_a_crash_with_its_error_output() {
     assert_eq!(session.events.recv().await, None);
 }
 
+#[tokio::test]
+async fn ends_with_the_cli_even_if_a_child_keeps_its_output_open() {
+    let cli = FakeCli::new(
+        "open-output",
+        0,
+        "sleep 60 &\necho 'it broke' >&2\nexit 3\n",
+    );
+    let mut session = cli.driver().start(cli.config()).await.expect("starts");
+
+    let ended = async {
+        assert!(matches!(
+            session.events.recv().await,
+            Some(AgentEvent::Failed { .. })
+        ));
+        assert_eq!(session.events.recv().await, None);
+    };
+    tokio::time::timeout(Duration::from_secs(20), ended)
+        .await
+        .expect("does not wait for the child");
+}
+
 /// Asks for approval and saves whatever answer it gets.
 const ASKS: &str = r#"
 read -r message
