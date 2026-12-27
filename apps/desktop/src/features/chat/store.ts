@@ -272,6 +272,15 @@ function closeReasoning(items: Item[], now: number): Item[] {
 }
 
 /** The timeline after one event of the agent. Pure, so the order of events is all that matters. */
+/** A chat whose agent is done: a turn that was stopped reports no end for what it was doing. */
+const settle = (chat: Chat): Chat => ({
+  ...chat,
+  items: chat.items.map((item) =>
+    item.kind === "tool" && item.status === "running" ? withStatus(item, "failed") : item,
+  ),
+  questions: lasting(chat.questions, []),
+});
+
 function reduce(chat: Chat, event: AgentEvent, now: number): Chat {
   switch (event.type) {
     case "reasoningDelta": {
@@ -641,12 +650,7 @@ export const useChat = create<ChatState>()((set, get) => {
     setState: (id, state) =>
       update(id, (chat) => ({
         // Once the agent is done nothing waits for it.
-        ...(state === "done"
-          ? {
-              ...markRead(chat, waitingIds(chat), Date.now()),
-              questions: lasting(chat.questions, []),
-            }
-          : chat),
+        ...(state === "done" ? settle(markRead(chat, waitingIds(chat), Date.now())) : chat),
         state,
         retry: null,
         activeAt: Date.now(),
