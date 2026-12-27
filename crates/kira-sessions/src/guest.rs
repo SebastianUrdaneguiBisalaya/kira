@@ -18,7 +18,7 @@ use kira_storage::{AgentModel, SessionRecord, StoredMessage, Turn, TurnResult};
 use tokio::sync::watch;
 
 use crate::{
-    Change, Error, GuestUpdate, Result, RunningGuest, SessionManager, Shared, history_text, tasks,
+    Change, Error, GuestUpdate, Result, RunningGuest, SessionManager, Shared, history_text,
 };
 
 /// Messages of the chat given to a guest.
@@ -35,8 +35,6 @@ pub(crate) enum Task {
     Answer,
     /// Review the changes.
     Review,
-    /// Do a task given by the session's own agent, with its number.
-    Given(u64),
 }
 
 /// A guest that was given its place in the registry.
@@ -69,14 +67,9 @@ impl Guest {
         std::mem::take(&mut self.answer().text)
     }
 
-    /// Asks it to stop, without waiting.
-    pub(crate) fn ask_to_stop(&self) {
-        self.stop.send_replace(true);
-    }
-
     /// Stops it and waits until nothing of it is left running.
     pub(crate) async fn stop(&self) {
-        self.ask_to_stop();
+        self.stop.send_replace(true);
         let mut ended = self.ended.clone();
         // Nothing is ever sent: it fails when the guest drops its end.
         while ended.changed().await.is_ok() {}
@@ -85,15 +78,19 @@ impl Guest {
 
 /// What a guest wrote so far: its messages, one paragraph after another.
 #[derive(Default)]
-struct Answer {
+pub(crate) struct Answer {
     text: String,
     /// Where the message being written starts; `None` between messages.
     open: Option<usize>,
 }
 
 impl Answer {
+    pub(crate) fn into_text(self) -> String {
+        self.text
+    }
+
     /// Adds a piece of a message. Returns what was added.
-    fn push(&mut self, piece: &str) -> String {
+    pub(crate) fn push(&mut self, piece: &str) -> String {
         if self.text.len() + piece.len() > MAX_ANSWER {
             return String::new();
         }
@@ -110,7 +107,7 @@ impl Answer {
 
     /// Ends the message being written with its whole text. Returns what was
     /// added if none of it had been written.
-    fn complete(&mut self, message: &str) -> Option<String> {
+    pub(crate) fn complete(&mut self, message: &str) -> Option<String> {
         let added = match self.open {
             Some(start) if start + message.len() <= MAX_ANSWER => {
                 self.text.truncate(start);
@@ -210,19 +207,6 @@ impl SessionManager {
         if registry.guests.contains_key(&key) {
             return Err(Error::Busy);
         }
-        if let Task::Given(_) = task {
-            // Its agent stopped while it was asking.
-            if !registry.giving.contains(id) {
-                return Err(kira_core::Error::SessionClosed.into());
-            }
-            let given = |(session, task): &&(SessionId, Task)| {
-                session == id && matches!(task, Task::Given(_))
-            };
-            if registry.guests.keys().filter(given).count() >= tasks::MAX_WORKING {
-                return Err(Error::TooManyTasks);
-            }
-        }
-        tasks::note(&mut registry.tasks, id, task, agent);
         registry.guests.insert(key.clone(), Arc::clone(&guest));
         Ok(Entered {
             guest,
@@ -250,7 +234,6 @@ impl SessionManager {
     pub(crate) async fn stop_guests(&self, id: &SessionId) {
         self.stop_task(id, Task::Answer).await;
         self.stop_task(id, Task::Review).await;
-        tasks::stop_all(self.shared.detach_tasks(id)).await;
     }
 
     /// The guest answering in a session, if any.

@@ -73,6 +73,18 @@ impl Repository {
         Ok(())
     }
 
+    /// Deletes a branch whose commits are all in the current one, so nothing is lost.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it has commits of its own, is checked out somewhere or does not exist.
+    pub async fn delete_merged_branch(&self, name: &str) -> Result<()> {
+        Run::git(&self.root, ["branch", "--delete", "--", name])
+            .run()
+            .await?;
+        Ok(())
+    }
+
     pub(crate) async fn check_branch_name(&self, name: &str) -> Result<()> {
         let invalid = || Error::InvalidBranchName(name.to_owned());
         // A leading dash would be read as an option.

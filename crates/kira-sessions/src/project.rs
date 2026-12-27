@@ -31,16 +31,22 @@ impl SessionManager {
             .ok_or(Error::Storage(kira_storage::Error::NotFound))?;
         let sessions = self.project_sessions(id).await?;
 
+        let folders = |sessions: &[(SessionId, Vec<PathBuf>)]| -> Vec<PathBuf> {
+            let folders = sessions.iter().flat_map(|(_, folders)| folders);
+            folders.cloned().collect()
+        };
+
         // Before stopping anything, so a refusal does not interrupt the agents.
-        self.worktrees_to_remove(&project.path, &sessions, removal)
+        self.worktrees_to_remove(&project.path, &folders(&sessions), removal)
             .await?;
         for (session, _) in &sessions {
             self.stop_guests(session).await;
             self.stop(session).await?;
         }
-        // Again, now that no agent can write.
+        // Again, now that no agent can write nor get another worktree.
+        let sessions = self.project_sessions(id).await?;
         let worktrees = self
-            .worktrees_to_remove(&project.path, &sessions, removal)
+            .worktrees_to_remove(&project.path, &folders(&sessions), removal)
             .await?;
         for (repository, path) in &worktrees {
             repository.remove_worktree(path, removal).await?;
@@ -56,22 +62,25 @@ impl SessionManager {
         let mut registry = self.shared.registry();
         for (session, _) in &sessions {
             registry.slots.remove(session);
-            registry.tasks.forget(session);
         }
         Ok(())
     }
 
-    /// Every session of a project and the folder it works in.
-    async fn project_sessions(&self, id: &ProjectId) -> Result<Vec<(SessionId, PathBuf)>> {
+    /// Every session of a project and the folders it and its tasks work in.
+    async fn project_sessions(&self, id: &ProjectId) -> Result<Vec<(SessionId, Vec<PathBuf>)>> {
+        let storage = &self.shared.storage;
         let mut filter = SessionFilter {
             project_id: Some(id.clone()),
             ..SessionFilter::default()
         };
         let mut sessions = Vec::new();
         loop {
-            let page = self.shared.storage.sessions(filter.clone()).await?;
-            let found = page.items.into_iter();
-            sessions.extend(found.map(|session| (session.id, session.working_dir)));
+            let page = storage.sessions(filter.clone()).await?;
+            for session in page.items {
+                let mut folders = storage.task_worktrees(session.id.clone()).await?;
+                folders.push(session.working_dir);
+                sessions.push((session.id, folders));
+            }
             let Some(next) = page.next else {
                 return Ok(sessions);
             };
@@ -79,15 +88,15 @@ impl SessionManager {
         }
     }
 
-    /// The worktrees of these sessions, once each. With [`Removal::Safe`] it fails if one of
+    /// The worktrees of the project among these folders, once each. With [`Removal::Safe`] it fails if one of
     /// them holds work that would be lost.
-    async fn worktrees_to_remove(
+    pub(crate) async fn worktrees_to_remove(
         &self,
         project: &Path,
-        sessions: &[(SessionId, PathBuf)],
+        folders: &[PathBuf],
         removal: Removal,
     ) -> Result<Vec<(Repository, PathBuf)>> {
-        let mut folders: Vec<&Path> = sessions.iter().map(|(_, dir)| dir.as_path()).collect();
+        let mut folders: Vec<&Path> = folders.iter().map(PathBuf::as_path).collect();
         folders.sort_unstable();
         folders.dedup();
         let mut worktrees = Vec::new();

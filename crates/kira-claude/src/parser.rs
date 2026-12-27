@@ -505,6 +505,7 @@ impl Parser {
                     subagent: Subagent {
                         id: SubagentId::new(id),
                         name: system.description.unwrap_or_default(),
+                        agent: None,
                     },
                 })
             }
@@ -738,6 +739,7 @@ mod tests {
                     subagent: Subagent {
                         id: SubagentId::new("task-1"),
                         name: "Write tests".to_owned(),
+                        agent: None,
                     },
                 },
                 AgentEvent::SubagentFinished {

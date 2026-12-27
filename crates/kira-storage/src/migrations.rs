@@ -192,6 +192,25 @@ const MIGRATIONS: &[&str] = &[
     JOIN sessions ON sessions.id = used.session_id
     JOIN projects ON projects.id = sessions.project_id
     ORDER BY used.id;",
+    // Ids are never used again: they also name branches and folders.
+    "CREATE TABLE tasks (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id    TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        title         TEXT NOT NULL,
+        prompt        TEXT NOT NULL,
+        provider      TEXT NOT NULL,
+        model         TEXT NOT NULL,
+        effort        TEXT,
+        changes_files INTEGER NOT NULL,
+        state         TEXT NOT NULL,
+        result        TEXT,
+        error         TEXT,
+        worktree      TEXT,
+        branch        TEXT,
+        created_at    INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
+        ended_at      INTEGER
+    );
+    CREATE INDEX tasks_by_session ON tasks(session_id, id);",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.

@@ -19,7 +19,11 @@ use kira_mcp::Access;
 use kira_storage::{MAX_EXTENSIONS, ProjectId, SessionRecord, Turn, TurnExtensions, TurnResult};
 use tokio::{sync::mpsc, time::sleep_until};
 
-use crate::{Change, Result, RunningSubagent, Shared, branch, deny_expired, tasks};
+use crate::{
+    Change, Result, RunningSubagent, Shared, branch,
+    child::{self, Stop},
+    deny_expired, tasks,
+};
 
 pub(crate) struct Slot {
     pub(crate) id: SessionId,
@@ -35,6 +39,9 @@ pub(crate) struct Slot {
     always_allowed: Mutex<HashSet<String>>,
     /// Tells apart the current connection from earlier ones.
     generation: AtomicU64,
+    /// The state the user sees, held while it changes. It is not only the agent's own: a session
+    /// works while its children do.
+    pub(crate) shown: tokio::sync::Mutex<SessionState>,
     /// Tokens in the context at the agent's latest request; 0 until it makes one.
     context: AtomicU64,
 }
@@ -67,7 +74,7 @@ pub(crate) struct Activity {
 
 /// What a turn has taken so far.
 #[derive(Default)]
-struct Measured {
+pub(crate) struct Measured {
     usage: Usage,
     /// Time worked before `since`.
     worked: Duration,
@@ -76,11 +83,21 @@ struct Measured {
 }
 
 impl Measured {
-    fn go_on(&mut self) {
+    pub(crate) fn go_on(&mut self) {
         self.since.get_or_insert_with(Instant::now);
     }
 
-    fn pause(&mut self) {
+    pub(crate) fn add(&mut self, usage: Usage) {
+        self.usage.add(usage);
+    }
+
+    /// What it spent and how long it worked.
+    pub(crate) fn finish(mut self) -> (Usage, Duration) {
+        self.pause();
+        (self.usage, self.worked)
+    }
+
+    pub(crate) fn pause(&mut self) {
         if let Some(since) = self.since.take() {
             self.worked += since.elapsed();
         }
@@ -171,6 +188,7 @@ impl Slot {
             }),
             always_allowed: Mutex::new(HashSet::new()),
             generation: AtomicU64::new(0),
+            shown: tokio::sync::Mutex::new(SessionState::Done),
             context: AtomicU64::new(0),
         }
     }
@@ -203,6 +221,11 @@ impl Slot {
         let mut measured = self.activity().measured.take()?;
         measured.pause();
         Some(measured)
+    }
+
+    /// The state of the session's own agent.
+    pub(crate) fn state(&self) -> SessionState {
+        self.activity().state
     }
 
     pub(crate) fn is_active(&self) -> bool {
@@ -492,11 +515,11 @@ pub(crate) async fn listen(
         .is_some_and(|open| open.generation == generation)
     {
         *connection = None;
-        let tasks = shared.detach_tasks(&slot.id);
+        let children = shared.detach_children(&slot.id);
         // Released first: setting the state does not need it.
         drop(connection);
         // What it gave to others ends with it.
-        tasks::stop_all(tasks).await;
+        child::stop_all(children, Stop::Interrupted).await;
         // Neither is there for the history. A turn cut short did not finish.
         let _ = save_turn(&shared, &slot, TurnResult::Failed).await;
         slot.clear_activity();
@@ -556,7 +579,7 @@ async fn save_uses(shared: &Shared, slot: &Slot, turn: Option<TurnExtensions>) -
 }
 
 /// Whether the agent does this only while it works on a turn.
-fn is_work(event: &AgentEvent) -> bool {
+pub(crate) fn is_work(event: &AgentEvent) -> bool {
     matches!(
         event,
         AgentEvent::PromptsRead { .. }

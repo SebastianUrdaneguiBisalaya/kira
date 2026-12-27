@@ -414,13 +414,13 @@ export const en = {
   "session.cancel": "Cancel",
   "session.delete.confirm": "Delete",
   "session.delete.description":
-    "“{title}” and its history will be deleted. If it works in its own worktree, the worktree is removed too; the branch and its commits are kept.",
+    "“{title}” and its history will be deleted. If it or its tasks work in worktrees of their own, those are removed too; the branches and their commits are kept.",
   "session.delete.discard": "Delete and discard changes",
   "session.delete.failed": "The session could not be deleted.",
   "session.delete.title": "Delete session",
   "session.delete.type": "Type {name} to confirm",
   "session.delete.unsaved.description":
-    "The worktree {name} has uncommitted changes or commits that are on no branch. Deleting it loses them for good.",
+    "The worktree of the session, or of one of its tasks, has uncommitted changes or commits that are on no branch. Deleting the session loses them for good.",
   "session.delete.unsaved.title": "Unsaved work in the worktree",
   "session.menu.delete": "Delete",
   "session.menu.options": "Session options",

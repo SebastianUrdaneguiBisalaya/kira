@@ -462,6 +462,7 @@ impl Parser {
                 subagent: Subagent {
                     id,
                     name: agent.name.clone(),
+                    agent: None,
                 },
             }
         } else {
@@ -877,6 +878,7 @@ mod tests {
             subagent: Subagent {
                 id: id.clone(),
                 name: "fix tests".into(),
+                agent: None,
             },
         }];
         assert_eq!(

@@ -9,6 +9,7 @@ Priorities, in order: data safety (never lose or damage the user's code), perfor
 - Several independent agent sessions run in parallel, across projects and within one project.
 - Each session runs in the project folder or in its own git worktree (chosen at creation; worktree by default if another session is active).
 - The agent orchestrates its own subagents; Kira shows them live and can stop them.
+- The agent can also give tasks to other agents through Kira's tools. Kira runs them as children of the session: they never have more permissions than it, cannot start others and end with it. Those that change files work in their own git worktree.
 - Per-session model and permission mode: ask (default), auto-accept edits, plan.
 - Git and GitHub through the user's `git` and `gh`: issues and pull requests can be created, edited and merged from the app. A merge happens only when the user confirms it in the UI; Kira never merges on its own and never bypasses branch protections.
 - Also: session search and states (working, waiting, done), integrated terminal, `@` files, `/` commands, image attachments, token and cost usage, notifications, open in external editor.

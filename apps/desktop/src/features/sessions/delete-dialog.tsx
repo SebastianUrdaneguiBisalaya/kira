@@ -80,7 +80,7 @@ function DeleteBody({ session }: { session: SessionRecord }) {
         </AlertDialogTitle>
         <AlertDialogDescription>
           {unsaved
-            ? t("session.delete.unsaved.description", { name })
+            ? t("session.delete.unsaved.description")
             : t("session.delete.description", { title: session.title })}
         </AlertDialogDescription>
       </AlertDialogHeader>

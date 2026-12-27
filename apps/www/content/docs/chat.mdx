@@ -22,11 +22,15 @@ Type `@` in an open session and choose another agent you have installed, such as
 
 ## Tasks between agents
 
-While you work in a session, its agent can give tasks to other agents you have installed and not turned off, follow them and cancel them. You approve each task before it starts, except in **Plan**, where the agent does not ask.
+While you work in a session, its agent can give tasks to other agents you have installed and not turned off. You approve each task before it starts, except in **Plan**, where the agent does not ask. Up to 4 work at once in each session.
 
-- A task only reads: it cannot change your files.
-- Up to 4 work at once in each session, and they end when the session stops or Kira quits.
-- What they spend is not added to the usage of the session.
+- Each agent knows only its task, not your conversation. When it ends, Kira sends its result to the agent of the session, which goes on with it.
+- The session counts as working until all of them end. You see them with the subagents and can stop each one. Stopping the session or quitting Kira stops them all.
+- They never have more permissions than the session. What they need approved and their questions appear in the session, and **Always allow** counts only for the agent that asked.
+- A task only reads, unless it has to change files. Then its agent works in its own git worktree, which starts at the last commit, without your uncommitted changes. The agent of the session brings the changes to your folder.
+- A worktree without changes is removed when the task ends. One with changes stays until you delete the session, and Kira asks before deleting it.
+- In a folder without git, only one task at a time can change files, and it does so in the folder itself.
+- What they spend is in the statistics, but is not added to the usage of the session.
 
 ## Images
 
