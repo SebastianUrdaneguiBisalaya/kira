@@ -210,6 +210,35 @@ esac
     assert_eq!(bytes, b"PNGDATA");
 }
 
+/// The picture found for an owner of this kind whose PNG picture is as wide as `width`, in octal.
+async fn organization_picture(name: &str, kind: &str, width: &str) -> (Option<Vec<u8>>, usize) {
+    let script = format!(
+        r#"
+case "$*" in
+  "api graphql"*) echo '{{"data":{{"repositoryOwner":{{"__typename":"{kind}","avatarUrl":"https://avatars.githubusercontent.com/u/1?s=64"}}}}}}' ;;
+  "api https://avatars.githubusercontent.com/u/1?s=64") printf '\211PNG\r\n\032\n\000\000\000\rIHDR\000\000{width}' ;;
+esac
+"#
+    );
+    let fake = Fake::new(name, &script);
+    let picture = fake.account().organization_picture("acme").await;
+    (picture.expect("reads"), fake.args().lines().count())
+}
+
+#[tokio::test]
+async fn only_an_organization_with_its_own_picture_has_one() {
+    let (uploaded, _) = organization_picture("org-picture", "Organization", r"\000\100").await;
+    assert_eq!(uploaded.expect("has one").len(), 20);
+
+    // 420 pixels, although 64 were asked for.
+    let (generated, _) = organization_picture("org-drawn", "Organization", r"\001\244").await;
+    assert_eq!(generated, None);
+
+    // Not even downloaded.
+    let personal = organization_picture("org-personal", "User", r"\000\100").await;
+    assert_eq!(personal, (None, 1));
+}
+
 #[tokio::test]
 async fn refuses_a_picture_from_anywhere_else() {
     let script = r#"echo '{"data":{"viewer":{"avatarUrl":"https://example.com/me.png"}}}'"#;

@@ -659,7 +659,11 @@ path: string,
 /**
  * Milliseconds since the Unix epoch.
  */
-createdAt: number, };
+createdAt: number, 
+/**
+ * Which color identifies it: a number no other project has, and which never changes.
+ */
+color: number, };
 
 export type SessionRecord = { 
 /**

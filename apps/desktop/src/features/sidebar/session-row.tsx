@@ -10,6 +10,7 @@ import {
 } from "@kira/ui/components/context-menu";
 
 import { useText } from "../preferences/store";
+import { ProjectIcon } from "../projects/project-icon";
 import { useSessionActions } from "../sessions/actions";
 import { ago } from "./ago";
 
@@ -59,7 +60,8 @@ export function SessionRow({
           />
         }
       >
-        <span className="flex w-full items-center gap-2 text-2xs text-muted-foreground">
+        <span className="flex w-full items-center gap-1.5 text-2xs text-muted-foreground">
+          {project && <ProjectIcon project={project} />}
           <span className="truncate">{project?.name}</span>
           <span className="ml-auto shrink-0">{t(time.key, { count: time.count })}</span>
         </span>

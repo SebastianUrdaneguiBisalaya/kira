@@ -84,6 +84,20 @@ pub(super) async fn github_avatar(state: State<'_, AppState>) -> CommandResult<R
     Ok(Response::new(bytes))
 }
 
+/// The picture of an organization, as raw image bytes. Empty for a personal account or one
+/// without a picture of its own.
+#[tauri::command]
+pub(super) async fn github_organization_picture(
+    state: State<'_, AppState>,
+    owner: String,
+) -> CommandResult<Response> {
+    let account = GitHubAccount::new();
+    let picture = state
+        .cancellable(account.organization_picture(&owner))
+        .await?;
+    Ok(Response::new(picture.unwrap_or_default()))
+}
+
 /// The signed-in user's contributions of the last year.
 #[tauri::command]
 pub(super) async fn github_contributions(

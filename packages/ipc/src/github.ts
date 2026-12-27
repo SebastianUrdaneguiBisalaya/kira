@@ -53,6 +53,14 @@ export const github = {
   profile: () => invoke<Profile>("github_profile"),
   /** The signed-in user's profile picture, ready for an `img` source. */
   avatar: async () => dataUrl(await invoke<ArrayBuffer>("github_avatar")),
+  /**
+   * The picture of an organization, ready for an `img` source; `null` for a personal account or
+   * one without a picture of its own.
+   */
+  organizationPicture: async (owner: string) => {
+    const picture = await invoke<ArrayBuffer>("github_organization_picture", { owner });
+    return picture.byteLength > 0 ? dataUrl(picture) : null;
+  },
   /** The signed-in user's contributions of the last year, per day. */
   contributions: () => invoke<Contributions>("github_contributions"),
   /**
