@@ -2,7 +2,7 @@ import {
   ClaudeCode,
   CodexDark,
   CodexLight,
-  Gemini,
+  GoogleAntigravity,
   OpenCodeDark,
   OpenCodeLight,
 } from "@ridemountainpig/svgl-react";
@@ -21,8 +21,24 @@ const agentIcons: Record<string, { light: Icon; dark: Icon }> = {
   claude: { light: ClaudeCode, dark: ClaudeCode },
   codex: { light: CodexLight, dark: CodexDark },
   opencode: { light: OpenCodeLight, dark: OpenCodeDark },
-  gemini: { light: Gemini, dark: Gemini },
+  antigravity: { light: GoogleAntigravity, dark: GoogleAntigravity },
 };
+
+/**
+ * The icon that suits the theme. One that suits both is drawn once: its masks are found by id, and
+ * a hidden copy with the same ids would leave the visible one blank.
+ */
+function AgentIcon({ light: Light, dark: Dark }: { light: Icon; dark: Icon }) {
+  if (Light === Dark) {
+    return <Light aria-hidden="true" className="size-4" />;
+  }
+  return (
+    <>
+      <Light aria-hidden="true" className="size-4 dark:hidden" />
+      <Dark aria-hidden="true" className="hidden size-4 dark:block" />
+    </>
+  );
+}
 
 /** An agent CLI, dimmed when it cannot be used yet, and any control for it. */
 export function AgentChip({ agent, children }: { agent: AgentCli; children?: ReactNode }) {
@@ -39,12 +55,7 @@ export function AgentChip({ agent, children }: { agent: AgentCli; children?: Rea
         agent.supported && agent.installed ? "" : "opacity-50"
       }`}
     >
-      {icons && (
-        <>
-          <icons.light aria-hidden="true" className="size-4 dark:hidden" />
-          <icons.dark aria-hidden="true" className="hidden size-4 dark:block" />
-        </>
-      )}
+      {icons && <AgentIcon light={icons.light} dark={icons.dark} />}
       <span>{agent.name}</span>
       <Badge variant={agent.supported && agent.installed ? "secondary" : "outline"}>
         {t(status)}
