@@ -53,7 +53,8 @@ pub struct ToolCall {
     pub title: Option<String>,
     /// What it does, in the protocol's terms: `read`, `edit`, `execute`...
     pub kind: Option<String>,
-    pub(crate) status: Option<String>,
+    /// How far it is: `pending`, `in_progress`, `completed` or `failed`.
+    pub status: Option<String>,
     /// What the tool receives.
     pub raw_input: Option<Value>,
     raw_output: Option<Value>,

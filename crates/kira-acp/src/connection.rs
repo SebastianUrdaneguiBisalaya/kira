@@ -46,6 +46,8 @@ const LAST_OUTPUT: Duration = Duration::from_millis(500);
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long an agent that works without a message has to be silent to count as done.
 const QUIET: Duration = Duration::from_secs(15);
+/// How often a message is offered to a turn that is only starting.
+const STEER_AGAIN: Duration = Duration::from_millis(200);
 /// The protocol's error for a CLI without an account.
 const AUTH_REQUIRED: i64 = -32000;
 
@@ -56,6 +58,8 @@ pub(crate) struct Client {
     next_id: AtomicU64,
     waiting: SyncMutex<HashMap<u64, oneshot::Sender<Result<Value>>>>,
     turns: Turns,
+    /// The method that adds a message to a turn, if it is not the one that starts it.
+    steering: Option<&'static str>,
 }
 
 fn request(id: u64, method: &str, params: &Value) -> Value {
@@ -83,6 +87,13 @@ impl Client {
 
     /// Sends a message for the agent. Its answer comes when the turn ends, as an event.
     pub(crate) async fn prompt(&self, params: Value, prompt: Option<i64>) -> Result<()> {
+        if let Some(method) = self.steering {
+            let joined = timeout(ANSWER_TIMEOUT, self.steer(method, &params));
+            if joined.await.map_err(|_| Error::Timeout)?? {
+                self.turns.joined(prompt);
+                return Ok(());
+            }
+        }
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         self.turns.sent(id, prompt);
         let written = self.write(&request(id, "session/prompt", &params)).await;
@@ -90,6 +101,19 @@ impl Client {
             self.turns.remove(id);
         }
         written
+    }
+
+    /// Adds a message to the turn in progress. `false` if there is none any more.
+    async fn steer(&self, method: &str, params: &Value) -> Result<bool> {
+        while !self.turns.is_idle() {
+            let answer = self.request(method, params.clone()).await?;
+            if answer.get("outcome").and_then(Value::as_str) == Some("injected") {
+                return Ok(true);
+            }
+            // The CLI has the message that starts the turn but has not started it.
+            tokio::time::sleep(STEER_AGAIN).await;
+        }
+        Ok(false)
     }
 
     /// Writes one JSON message.
@@ -124,6 +148,8 @@ impl Client {
 /// A process that has been greeted and can be asked things.
 pub(crate) struct Connection {
     pub(crate) client: Arc<Client>,
+    /// Whether the CLI can delete a conversation.
+    pub(crate) deletes: bool,
     /// Dropping the sender also ends the process.
     supervisor: Mutex<Option<(oneshot::Sender<()>, JoinHandle<()>)>>,
 }
@@ -136,7 +162,7 @@ impl Connection {
         translator: Translator,
     ) -> Result<(Self, mpsc::Receiver<AgentEvent>)> {
         let mut command = agent_command(launch.program, working_dir);
-        command.args(launch.args);
+        command.args(launch.args).envs(launch.env.iter().copied());
         let child = command
             .spawn()
             .map_err(|error| spawn_error(launch.program, error))?;
@@ -154,7 +180,9 @@ impl Connection {
             next_id: AtomicU64::new(1),
             waiting: SyncMutex::default(),
             turns: translator.turns(),
+            steering: translator.dialect().steering(),
         });
+        let extensions = translator.dialect().extensions();
         let (sender, mut events) = mpsc::channel(EVENT_BUFFER);
         let (stop, stopped) = oneshot::channel();
         let reader = Reader {
@@ -163,12 +191,16 @@ impl Connection {
             events: sender,
         };
         let task = tokio::spawn(supervise(tree, stdout, stderr, reader, stopped));
-        let connection = Self {
+        let mut connection = Self {
             client,
+            deletes: false,
             supervisor: Mutex::new(Some((stop, task))),
         };
-        match connection.greet().await {
-            Ok(()) => Ok((connection, events)),
+        match connection.greet(extensions).await {
+            Ok(deletes) => {
+                connection.deletes = deletes;
+                Ok((connection, events))
+            }
             // It exited, such as a version that does not speak the protocol: its last words say
             // why.
             Err(Error::SessionClosed) => match timeout(EXIT_GRACE * 3, events.recv()).await {
@@ -179,8 +211,9 @@ impl Connection {
         }
     }
 
-    async fn greet(&self) -> Result<()> {
-        let hello = json!({
+    /// Returns whether the CLI can delete a conversation.
+    async fn greet(&self, extensions: Value) -> Result<bool> {
+        let mut hello = json!({
             "protocolVersion": PROTOCOL,
             "clientInfo": { "name": "kira", "title": "Kira", "version": env!("CARGO_PKG_VERSION") },
             // The agent works with files and commands by itself. Questions come as forms.
@@ -190,9 +223,15 @@ impl Connection {
                 "elicitation": { "form": {} },
             },
         });
+        if !extensions.is_null() {
+            hello["clientCapabilities"]["_meta"] = extensions;
+        }
         let answer = self.client.request("initialize", hello).await?;
         match answer.get("protocolVersion").and_then(Value::as_u64) {
-            Some(PROTOCOL) => Ok(()),
+            Some(PROTOCOL) => {
+                let delete = answer.pointer("/agentCapabilities/sessionCapabilities/delete");
+                Ok(delete.is_some_and(|delete| !delete.is_null()))
+            }
             other => Err(Error::Protocol(format!(
                 "unsupported protocol version {other:?}"
             ))),

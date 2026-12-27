@@ -11,7 +11,9 @@ use serde_json::{Value, json};
 use tokio::time::timeout;
 
 use crate::{
-    Dialect, Folder, Launch, Settings, approval::Pending, connection::Connection,
+    Choice, Dialect, Folder, Launch, Settings,
+    approval::Pending,
+    connection::{Client, Connection},
     translate::Translator,
 };
 
@@ -56,6 +58,7 @@ pub async fn open(
     let mode = config.permission_mode;
     let mode_id = dialect.mode(mode);
     let mut translator = Translator::new(dialect, mode, folder(&config.working_dir)?);
+    translator.set_spent(config.spent_usd);
     if let Some(token) = resume {
         // The protocol does not make the CLI repeat it.
         translator.set_session(token.as_str());
@@ -139,15 +142,25 @@ async fn ask<T>(
     launch: Launch<'_>,
     dialect: Arc<dyn Dialect>,
     dir: &Path,
-    read: impl AsyncFnOnce(Value, &mut Commands) -> Result<T>,
+    read: impl AsyncFnOnce(Value, &Client, &mut Commands) -> Result<T>,
 ) -> Result<T> {
     let translator = Translator::new(dialect, PermissionMode::Plan, folder(dir)?);
     let mut commands = translator.commands();
     // Kept until the end: without a listener the connection closes.
     let (connection, _events) = Connection::open(launch, dir, translator).await?;
     let params = json!({ "cwd": dir, "mcpServers": [] });
-    let asked = match connection.client.request("session/new", params).await {
-        Ok(opened) => read(opened, &mut commands).await,
+    let client = &connection.client;
+    let asked = match client.request("session/new", params).await {
+        Ok(opened) => {
+            let session = opened.get("sessionId").cloned();
+            let asked = read(opened, client, &mut commands).await;
+            if connection.deletes {
+                // Best effort: it would only be an empty conversation in the user's history.
+                let params = json!({ "sessionId": session });
+                let _ = client.request("session/delete", params).await;
+            }
+            asked
+        }
         Err(error) => Err(error),
     };
     connection.stop().await?;
@@ -166,8 +179,34 @@ pub async fn settings(
     dialect: Arc<dyn Dialect>,
     dir: &Path,
 ) -> Result<Settings> {
-    ask(launch, dialect, dir, async |opened, _| {
+    ask(launch, dialect, dir, async |opened, _, _| {
         Ok(Settings::read(opened))
+    })
+    .await
+}
+
+/// The models the user can choose and the efforts each one accepts, for a CLI that only says those
+/// of the current model. Asked without sending a message to a model.
+///
+/// # Errors
+///
+/// As [`settings`].
+pub async fn efforts(
+    launch: Launch<'_>,
+    dialect: Arc<dyn Dialect>,
+    dir: &Path,
+) -> Result<Vec<(Choice, Vec<Choice>)>> {
+    ask(launch, dialect, dir, async |opened, client, _| {
+        let session = opened.get("sessionId").cloned();
+        let settings = Settings::read(opened);
+        let mut found = Vec::with_capacity(settings.models.len());
+        for model in &settings.models {
+            let option = settings.model_option(&model.id);
+            let params = json!({ "sessionId": session, "configId": option, "value": model.id });
+            let changed = client.request("session/set_config_option", params).await?;
+            found.push((model.clone(), Settings::read(changed).efforts));
+        }
+        Ok(found)
     })
     .await
 }
@@ -182,7 +221,7 @@ pub async fn commands(
     dialect: Arc<dyn Dialect>,
     dir: &Path,
 ) -> Result<Vec<SlashCommand>> {
-    ask(launch, dialect, dir, async |_, commands| {
+    ask(launch, dialect, dir, async |_, _, commands| {
         let said = timeout(COMMANDS_TIMEOUT, commands.wait_for(Option::is_some)).await;
         let said = said
             .map_err(|_| Error::Timeout)?

@@ -12,6 +12,7 @@ use kira_antigravity::AntigravityDriver;
 use kira_claude::ClaudeDriver;
 use kira_codex::CodexDriver;
 use kira_core::{AgentDriver, Image, ProviderId};
+use kira_opencode::OpenCodeDriver;
 use kira_sessions::SessionManager;
 use kira_storage::{Project, ProjectId, Storage};
 use kira_terminal::Terminal;
@@ -92,6 +93,7 @@ impl AppState {
             Arc::new(ClaudeDriver::new()),
             Arc::new(CodexDriver::new()),
             Arc::new(AntigravityDriver::new()),
+            Arc::new(OpenCodeDriver::new()),
         ];
         Ok(Self {
             sessions: SessionManager::new(

@@ -187,7 +187,6 @@ export const en = {
   "notifications.pull": "New pull request",
   "notifications.view": "View",
   "onboarding.agents": "Agents",
-  "onboarding.agents.comingSoon": "Coming soon",
   "onboarding.agents.hint": "The agent CLIs found on this computer.",
   "onboarding.agents.installed": "Installed",
   "onboarding.agents.missing": "Not installed",

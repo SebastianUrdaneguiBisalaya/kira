@@ -41,7 +41,7 @@ export function AgentsSection() {
           const last = enabled?.length === 1 && enabled[0]?.id === agent.id;
           return (
             <AgentChip key={agent.id} agent={agent}>
-              {agent.supported && agent.installed && (
+              {agent.installed && (
                 <Switch
                   size="sm"
                   aria-label={t("settings.agents.use", { agent: agent.name })}

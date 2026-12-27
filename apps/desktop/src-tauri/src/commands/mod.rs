@@ -14,6 +14,8 @@ mod voice;
 use tauri::{AppHandle, ipc::Invoke};
 
 #[cfg(any(test, target_os = "macos"))]
+#[cfg(test)]
+pub(crate) use desktop::AgentCli;
 pub(crate) use desktop::MenuLabels;
 // Named by the type export.
 #[cfg(test)]

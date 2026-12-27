@@ -89,7 +89,7 @@ export function OnboardingPage() {
     }
   };
 
-  const hasAgent = agents?.some((agent) => agent.supported && agent.installed) ?? false;
+  const hasAgent = agents?.some((agent) => agent.installed) ?? false;
   const hasTools = tools !== null && tools.git && tools.gh !== "missing";
   const canContinue = saved !== null && hasAgent && hasTools;
 

@@ -190,7 +190,6 @@ export const es: Messages = {
   "notifications.pull": "Nuevo pull request",
   "notifications.view": "Ver",
   "onboarding.agents": "Agentes",
-  "onboarding.agents.comingSoon": "Próximamente",
   "onboarding.agents.hint": "Las CLIs de agentes encontradas en esta computadora.",
   "onboarding.agents.installed": "Instalado",
   "onboarding.agents.missing": "No instalado",

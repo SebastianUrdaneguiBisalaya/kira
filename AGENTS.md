@@ -18,7 +18,7 @@ Priorities, in order: data safety (never lose or damage the user's code), perfor
 
 ## Providers
 
-- Business logic is provider-agnostic. A provider is a driver behind the trait in `kira-core`; there is one for Claude (`kira-claude`), one for Codex (`kira-codex`) and one for Antigravity (`kira-antigravity`). What drivers of CLIs that speak the Agent Client Protocol share is in `kira-acp`.
+- Business logic is provider-agnostic. A provider is a driver behind the trait in `kira-core`; there is one for Claude (`kira-claude`), one for Codex (`kira-codex`), one for Antigravity (`kira-antigravity`) and one for OpenCode (`kira-opencode`). What drivers of CLIs that speak the Agent Client Protocol share is in `kira-acp`.
 - No provider-specific type or assumption outside its driver crate. Drivers declare capabilities; the UI hides what is unsupported.
 - Run the user's installed, unmodified CLI. Never offer a provider login, never read, store or forward provider credentials, never disable a CLI auth method.
 - Never use a provider's name or logo as part of Kira's brand. Showing them to identify a model is fine.
@@ -51,6 +51,7 @@ crates/             # Rust business logic, no Tauri dependency
   kira-codex/       # Codex driver
   kira-acp/         # Agent Client Protocol client, shared by drivers
   kira-antigravity/ # Antigravity driver
+  kira-opencode/    # OpenCode driver
   kira-storage/     # SQLite: projects, sessions, history, usage
   kira-sessions/    # concurrent session manager
   kira-mcp/         # local MCP server that offers Kira's tools to the agents

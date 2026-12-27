@@ -1,4 +1,11 @@
-import { ClaudeAI, GoogleAntigravity, OpenAIDark, OpenAILight } from "@ridemountainpig/svgl-react";
+import {
+  ClaudeAI,
+  GoogleAntigravity,
+  OpenAIDark,
+  OpenAILight,
+  OpenCodeDark,
+  OpenCodeLight,
+} from "@ridemountainpig/svgl-react";
 import type { ComponentType, SVGProps } from "react";
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -8,6 +15,7 @@ const icons: Record<string, { light: Icon; dark: Icon }> = {
   claude: { light: ClaudeAI, dark: ClaudeAI },
   codex: { light: OpenAILight, dark: OpenAIDark },
   antigravity: { light: GoogleAntigravity, dark: GoogleAntigravity },
+  opencode: { light: OpenCodeLight, dark: OpenCodeDark },
 };
 
 /**

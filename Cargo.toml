@@ -21,6 +21,7 @@ kira-codex = { path = "crates/kira-codex" }
 kira-core = { path = "crates/kira-core" }
 kira-git = { path = "crates/kira-git" }
 kira-mcp = { path = "crates/kira-mcp" }
+kira-opencode = { path = "crates/kira-opencode" }
 kira-sessions = { path = "crates/kira-sessions" }
 kira-storage = { path = "crates/kira-storage" }
 kira-system = { path = "crates/kira-system" }

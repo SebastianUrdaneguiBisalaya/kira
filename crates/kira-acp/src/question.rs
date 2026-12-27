@@ -4,8 +4,9 @@ use kira_core::{Question, QuestionOption, QuestionReply};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-/// Ends the name of the field where the user writes an answer that is not in the options.
-const OTHER: &str = "_other";
+/// End of the name of the field where the user writes an answer that is not in the options. Each
+/// CLI has its own.
+const OTHER: [&str; 2] = ["_other", "_custom"];
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -60,7 +61,8 @@ struct Field {
     name: String,
     options: Vec<Entry>,
     multiple: bool,
-    has_other: bool,
+    /// The field for an answer that is not in the options.
+    other: Option<String>,
 }
 
 /// A form that Kira can show as questions.
@@ -97,17 +99,25 @@ pub(crate) fn read(params: &Value) -> Option<(Form, Vec<Question>)> {
             label: option.label().to_owned(),
             description: option.description.clone(),
         });
+        // With both, the title only says what the question is about.
+        let (header, text) = match (property.title, property.description) {
+            (Some(title), Some(description)) => (Some(title), description),
+            (title, description) => {
+                let text = title.or(description);
+                (None, text.unwrap_or_else(|| request.message.clone()))
+            }
+        };
         questions.push(Question {
-            header: None,
-            text: property
-                .title
-                .or(property.description)
-                .unwrap_or_else(|| request.message.clone()),
+            header,
+            text,
             options: shown.collect(),
             multiple,
         });
         fields.push(Field {
-            has_other: properties.contains_key(&format!("{name}{OTHER}")),
+            other: OTHER
+                .map(|other| format!("{name}{other}"))
+                .into_iter()
+                .find(|other| properties.contains_key(other)),
             name: name.clone(),
             options,
             multiple,
@@ -118,8 +128,10 @@ pub(crate) fn read(params: &Value) -> Option<(Form, Vec<Question>)> {
 
 /// Whether the field takes the answer written for another one.
 fn is_other(name: &str, properties: &Map<String, Value>) -> bool {
-    name.strip_suffix(OTHER)
-        .is_some_and(|question| properties.contains_key(question))
+    OTHER.iter().any(|other| {
+        name.strip_suffix(other)
+            .is_some_and(|question| properties.contains_key(question))
+    })
 }
 
 /// The answer for the CLI when the user does not want to answer.
@@ -145,8 +157,8 @@ impl Form {
             }
             if !written.is_empty() {
                 let written = written.join(", ");
-                if field.has_other {
-                    content.insert(format!("{}{OTHER}", field.name), written.into());
+                if let Some(other) = &field.other {
+                    content.insert(other.clone(), written.into());
                 } else if field.options.is_empty() {
                     content.insert(field.name.clone(), written.into());
                 }
