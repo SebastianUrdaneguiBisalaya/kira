@@ -56,6 +56,7 @@ impl SessionManager {
         let mut registry = self.shared.registry();
         for (session, _) in &sessions {
             registry.slots.remove(session);
+            registry.tasks.forget(session);
         }
         Ok(())
     }

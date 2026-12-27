@@ -15,10 +15,11 @@ use kira_core::{
     QuestionId, QuestionRequest, SessionHandle, SessionId, SessionState, Subagent, SubagentId,
     ToolKind, Usage,
 };
+use kira_mcp::Access;
 use kira_storage::{MAX_EXTENSIONS, ProjectId, SessionRecord, Turn, TurnExtensions, TurnResult};
 use tokio::{sync::mpsc, time::sleep_until};
 
-use crate::{Change, Result, RunningSubagent, Shared, branch, deny_expired};
+use crate::{Change, Result, RunningSubagent, Shared, branch, deny_expired, tasks};
 
 pub(crate) struct Slot {
     pub(crate) id: SessionId,
@@ -41,6 +42,8 @@ pub(crate) struct Slot {
 pub(crate) struct Connection {
     pub(crate) handle: Arc<dyn SessionHandle>,
     pub(crate) generation: u64,
+    /// The agent's token for Kira's tools, which stops working with the connection.
+    pub(crate) _tools: Option<Access>,
 }
 
 pub(crate) struct Activity {
@@ -489,8 +492,11 @@ pub(crate) async fn listen(
         .is_some_and(|open| open.generation == generation)
     {
         *connection = None;
+        let tasks = shared.detach_tasks(&slot.id);
         // Released first: setting the state does not need it.
         drop(connection);
+        // What it gave to others ends with it.
+        tasks::stop_all(tasks).await;
         // Neither is there for the history. A turn cut short did not finish.
         let _ = save_turn(&shared, &slot, TurnResult::Failed).await;
         slot.clear_activity();
@@ -499,12 +505,13 @@ pub(crate) async fn listen(
     }
 }
 
-/// Allows a request for a tool the user allowed for the session. `true` if it did.
+/// Allows a request for a tool that needs no approval or that the user allowed for the session.
+/// `true` if it did.
 async fn answered_by_rule(slot: &Slot, event: &AgentEvent) -> bool {
     let AgentEvent::PermissionRequested { request } = event else {
         return false;
     };
-    if !slot.is_always_allowed(&request.tool) {
+    if !tasks::needs_no_approval(&request.tool) && !slot.is_always_allowed(&request.tool) {
         return false;
     }
     let Some(handle) = slot.handle().await else {

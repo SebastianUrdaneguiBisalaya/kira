@@ -18,7 +18,7 @@ use kira_storage::{AgentModel, SessionRecord, StoredMessage, Turn, TurnResult};
 use tokio::sync::watch;
 
 use crate::{
-    Change, Error, GuestUpdate, Result, RunningGuest, SessionManager, Shared, history_text,
+    Change, Error, GuestUpdate, Result, RunningGuest, SessionManager, Shared, history_text, tasks,
 };
 
 /// Messages of the chat given to a guest.
@@ -35,6 +35,8 @@ pub(crate) enum Task {
     Answer,
     /// Review the changes.
     Review,
+    /// Do a task given by the session's own agent, with its number.
+    Given(u64),
 }
 
 /// A guest that was given its place in the registry.
@@ -67,9 +69,14 @@ impl Guest {
         std::mem::take(&mut self.answer().text)
     }
 
+    /// Asks it to stop, without waiting.
+    pub(crate) fn ask_to_stop(&self) {
+        self.stop.send_replace(true);
+    }
+
     /// Stops it and waits until nothing of it is left running.
     pub(crate) async fn stop(&self) {
-        self.stop.send_replace(true);
+        self.ask_to_stop();
         let mut ended = self.ended.clone();
         // Nothing is ever sent: it fails when the guest drops its end.
         while ended.changed().await.is_ok() {}
@@ -203,6 +210,19 @@ impl SessionManager {
         if registry.guests.contains_key(&key) {
             return Err(Error::Busy);
         }
+        if let Task::Given(_) = task {
+            // Its agent stopped while it was asking.
+            if !registry.giving.contains(id) {
+                return Err(kira_core::Error::SessionClosed.into());
+            }
+            let given = |(session, task): &&(SessionId, Task)| {
+                session == id && matches!(task, Task::Given(_))
+            };
+            if registry.guests.keys().filter(given).count() >= tasks::MAX_WORKING {
+                return Err(Error::TooManyTasks);
+            }
+        }
+        tasks::note(&mut registry.tasks, id, task, agent);
         registry.guests.insert(key.clone(), Arc::clone(&guest));
         Ok(Entered {
             guest,
@@ -230,6 +250,7 @@ impl SessionManager {
     pub(crate) async fn stop_guests(&self, id: &SessionId) {
         self.stop_task(id, Task::Answer).await;
         self.stop_task(id, Task::Review).await;
+        tasks::stop_all(self.shared.detach_tasks(id)).await;
     }
 
     /// The guest answering in a session, if any.
@@ -339,6 +360,7 @@ pub(crate) async fn run(
         permission_mode: PermissionMode::Plan,
         effort: chosen.effort,
         spent_usd: 0.0,
+        tools: None,
     };
     let mut stopped = entered.stopped.clone();
     let mut handle = None;

@@ -144,6 +144,7 @@ mod tests {
             permission_mode,
             effort: None,
             spent_usd: 0.0,
+            tools: None,
         }
     }
 

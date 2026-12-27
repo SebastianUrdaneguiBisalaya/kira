@@ -97,6 +97,7 @@ impl AgentDriver for CodexDriver {
             stop_subagents: true,
             images: true,
             commands: true,
+            tools: true,
             // The CLI reports tokens but not what they cost.
             cost: false,
             permission_modes: vec![

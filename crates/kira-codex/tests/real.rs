@@ -54,6 +54,7 @@ impl Project {
             permission_mode,
             effort: Some(Effort::Low),
             spent_usd: 0.0,
+            tools: None,
         }
     }
 

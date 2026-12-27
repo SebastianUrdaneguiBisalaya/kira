@@ -14,6 +14,7 @@ use kira_core::{
 };
 use serde::Deserialize;
 use serde_json::Value;
+use tokio::sync::oneshot;
 
 const SUMMARY_CHARS: usize = 200;
 /// The most of a tool's output that is kept, to show when the user opens the call.
@@ -29,6 +30,9 @@ pub(crate) enum Pending {
     Permission(Value),
     Questions(Value),
 }
+
+/// Id of the request that adds Kira's tools.
+pub(crate) const TOOLS_REQUEST: &str = "kira-tools";
 
 /// The tool the agent asks the user with.
 const ASK_TOOL: &str = "AskUserQuestion";
@@ -102,11 +106,20 @@ enum Line {
     ControlCancelRequest {
         request_id: String,
     },
+    ControlResponse {
+        response: ControlAnswer,
+    },
     RateLimitEvent {
         rate_limit_info: RateLimitInfo,
     },
     #[serde(other)]
     Other,
+}
+
+/// The CLI's answer to a request of Kira.
+#[derive(Deserialize)]
+struct ControlAnswer {
+    request_id: String,
 }
 
 /// Only a subscription reports windows; without them there is nothing to show.
@@ -325,6 +338,8 @@ pub(crate) struct Parser {
     /// The skill the agent loaded last. Its instructions arrive afterwards as
     /// text of the user's role, and belong to that call.
     skill_call: Option<ToolCallId>,
+    /// Told when the CLI answers about Kira's tools.
+    tools_added: Option<oneshot::Sender<()>>,
 }
 
 impl Parser {
@@ -335,7 +350,15 @@ impl Parser {
             subagents: HashSet::new(),
             pending: PendingInputs::default(),
             skill_call: None,
+            tools_added: None,
         }
+    }
+
+    /// Completes when the CLI answers [`TOOLS_REQUEST`].
+    pub(crate) fn expect_tools(&mut self) -> oneshot::Receiver<()> {
+        let (sender, answered) = oneshot::channel();
+        self.tools_added = Some(sender);
+        answered
     }
 
     pub(crate) fn pending_inputs(&self) -> PendingInputs {
@@ -407,6 +430,13 @@ impl Parser {
                         agent_id,
                     },
             } => vec![self.permission(request_id, tool_name, input, agent_id)],
+            Line::ControlResponse { response } if response.request_id == TOOLS_REQUEST => {
+                if let Some(added) = self.tools_added.take() {
+                    // Fails if nobody waits anymore.
+                    let _ = added.send(());
+                }
+                Vec::new()
+            }
             Line::ControlCancelRequest { request_id } => {
                 let withdrawn = lock(&self.pending).remove(&request_id);
                 withdrawn

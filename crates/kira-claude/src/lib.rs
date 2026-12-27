@@ -154,7 +154,9 @@ impl ClaudeDriver {
             &arguments(&config, resume.as_ref()),
             &config.working_dir,
             Parser::new(config.spent_usd),
+            config.tools.as_ref(),
         )
+        .await
     }
 }
 
@@ -178,6 +180,7 @@ impl AgentDriver for ClaudeDriver {
             stop_subagents: true,
             images: true,
             commands: true,
+            tools: true,
             cost: true,
             permission_modes: vec![
                 PermissionMode::Ask,
@@ -306,6 +309,7 @@ mod tests {
             permission_mode,
             effort: None,
             spent_usd: 0.0,
+            tools: None,
         }
     }
 
