@@ -10,13 +10,13 @@ use kira_core::{
     Image, Message, Model, ModelId, PermissionDecision, PermissionId, PermissionMode,
     PermissionRequest, Prompt, ProviderId, Question, QuestionId, QuestionReply, QuestionRequest,
     ResumeToken, Role, SessionConfig, SessionHandle, SessionId, SessionState, Subagent, SubagentId,
-    Usage,
+    Usage, UsageLimit,
 };
 use kira_git::{Removal, Repository};
 use kira_sessions::{
     Change, Error, GuestUpdate, LeftoverState, Review, SessionManager, SessionUpdate, Workspace,
 };
-use kira_storage::{AgentModel, NewSession, ProjectId, Storage};
+use kira_storage::{AgentModel, NewSession, ProjectId, ProviderLimits, Storage};
 use tokio::sync::{broadcast, mpsc};
 
 type Events = Arc<Mutex<Option<mpsc::Sender<AgentEvent>>>>;
@@ -358,6 +358,22 @@ fn reply(text: &str) -> AgentEvent {
     }
 }
 
+fn limits(used_percent: f64) -> Vec<UsageLimit> {
+    vec![UsageLimit {
+        window_minutes: 300,
+        used_percent,
+        resets_at: None,
+    }]
+}
+
+/// What is stored when the session's provider and the guests' used that much.
+fn stored_limits(own: f64, guest: f64) -> [ProviderLimits; 2] {
+    [("other", guest), ("test", own)].map(|(provider, used)| ProviderLimits {
+        provider: ProviderId::new(provider),
+        limits: limits(used),
+    })
+}
+
 fn event(event: AgentEvent) -> Change {
     Change::Event { event }
 }
@@ -597,6 +613,31 @@ async fn a_guest_gets_the_chosen_effort_if_its_provider_has_it() {
 
     let guest = app.ask(&id, "Why?").await;
     assert_eq!(guest.effort, Some(Effort::High));
+}
+
+#[tokio::test]
+async fn the_limits_of_a_guest_are_saved_under_its_own_provider() {
+    let mut app = App::new().await;
+    let id = app.session().await;
+    app.manager.send(&id, "hi".into()).await.expect("sends");
+    let own = AgentEvent::Limits {
+        limits: limits(10.0),
+    };
+    app.driver.agent(0).emit(own.clone()).await;
+    app.wait_for(&id, event(own)).await;
+
+    let guest = app.ask(&id, "Why?").await;
+    let reported = AgentEvent::Limits {
+        limits: limits(50.0),
+    };
+    guest.emit(reported.clone()).await;
+    // Announced once saved, while the guest still works.
+    app.wait_for(&id, event(reported)).await;
+
+    assert_eq!(
+        app.storage.usage_limits().await.expect("reads"),
+        stored_limits(10.0, 50.0)
+    );
 }
 
 #[tokio::test]
@@ -1484,11 +1525,23 @@ async fn a_guest_reviews_the_changes_without_writing_in_the_chat() {
     assert!(app.history(&id).await.is_empty());
 
     // Something else than findings is an error, not a clean review.
+    let own = ProviderId::new("test");
+    let saved = app.storage.save_usage_limits(own, limits(10.0)).await;
+    saved.expect("saves");
     let (guest, review) = start_review(&app, &id).await;
+    let reported = AgentEvent::Limits {
+        limits: limits(50.0),
+    };
+    guest.emit(reported).await;
     guest.emit(reply("Looks good")).await;
     guest.emit(AgentEvent::TurnCompleted).await;
     let unread = review.await.expect("joins");
     assert!(matches!(unread, Err(Error::UnreadableReview)));
+    // The limits of a reviewer are its own too.
+    assert_eq!(
+        app.storage.usage_limits().await.expect("reads"),
+        stored_limits(10.0, 50.0)
+    );
 }
 
 #[tokio::test]

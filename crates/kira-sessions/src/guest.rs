@@ -409,7 +409,7 @@ async fn converse(
             AgentEvent::Limits { limits } => {
                 shared
                     .storage
-                    .save_usage_limits(id.clone(), limits.clone())
+                    .save_usage_limits(guest.agent.clone(), limits.clone())
                     .await?;
                 let event = AgentEvent::Limits { limits };
                 shared.publish(id, Change::Event { event });

@@ -11,8 +11,9 @@ use std::{
 };
 
 use kira_core::{
-    AgentEvent, ExtensionUse, PermissionDecision, PermissionId, PermissionRequest, QuestionId,
-    QuestionRequest, SessionHandle, SessionId, SessionState, Subagent, SubagentId, ToolKind,
+    AgentEvent, ExtensionUse, PermissionDecision, PermissionId, PermissionRequest, ProviderId,
+    QuestionId, QuestionRequest, SessionHandle, SessionId, SessionState, Subagent, SubagentId,
+    ToolKind,
 };
 use kira_storage::{MAX_EXTENSIONS, ProjectId, SessionRecord, TurnExtensions};
 use tokio::{sync::mpsc, time::sleep_until};
@@ -22,6 +23,8 @@ use crate::{Change, Result, RunningSubagent, Shared, branch, deny_expired};
 pub(crate) struct Slot {
     pub(crate) id: SessionId,
     pub(crate) project_id: ProjectId,
+    /// The session's own agent, which never changes.
+    provider: ProviderId,
     pub(crate) working_dir: PathBuf,
     /// `None` while no agent is running.
     pub(crate) connection: tokio::sync::Mutex<Option<Connection>>,
@@ -104,6 +107,7 @@ impl Slot {
         Self {
             id: record.id.clone(),
             project_id: record.project_id.clone(),
+            provider: record.provider.clone(),
             working_dir: record.working_dir.clone(),
             connection: tokio::sync::Mutex::new(None),
             activity: Mutex::new(Activity {
@@ -513,7 +517,7 @@ async fn apply(shared: &Shared, slot: &Slot, event: &AgentEvent) -> Result<()> {
         AgentEvent::Limits { limits } => {
             shared
                 .storage
-                .save_usage_limits(slot.id.clone(), limits.clone())
+                .save_usage_limits(slot.provider.clone(), limits.clone())
                 .await?;
         }
         AgentEvent::SubagentStarted { subagent } => {

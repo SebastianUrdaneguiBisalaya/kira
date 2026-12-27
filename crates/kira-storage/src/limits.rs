@@ -1,10 +1,10 @@
 //! The latest usage limits of each provider's account.
 
-use kira_core::{ProviderId, SessionId, UsageLimit};
-use rusqlite::{OptionalExtension, params};
+use kira_core::{ProviderId, UsageLimit};
+use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, Result, Storage};
+use crate::{Result, Storage};
 
 /// What one provider last said about its account.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
@@ -17,34 +17,30 @@ pub struct ProviderLimits {
 }
 
 impl Storage {
-    /// Replaces the limits of the provider that runs `session`.
+    /// Replaces the limits of `provider`. It is the one that reported them, which in a session
+    /// can be a guest and not the session's own.
     ///
     /// # Errors
     ///
-    /// [`Error::NotFound`] if there is no such session.
+    /// Fails if the database cannot be written.
     pub async fn save_usage_limits(
         &self,
-        session: SessionId,
+        provider: ProviderId,
         limits: Vec<UsageLimit>,
     ) -> Result<()> {
         self.run(move |connection| {
             let transaction = connection.transaction()?;
-            let provider: String = transaction
-                .query_row(
-                    "SELECT provider FROM sessions WHERE id = ?1",
-                    [session.as_str()],
-                    |row| row.get(0),
-                )
-                .optional()?
-                .ok_or(Error::NotFound)?;
-            transaction.execute("DELETE FROM usage_limits WHERE provider = ?1", [&provider])?;
+            transaction.execute(
+                "DELETE FROM usage_limits WHERE provider = ?1",
+                [provider.as_str()],
+            )?;
             for limit in limits {
                 transaction.execute(
                     "INSERT OR REPLACE INTO usage_limits
                         (provider, window_minutes, used_percent, resets_at)
                      VALUES (?1, ?2, ?3, ?4)",
                     params![
-                        provider,
+                        provider.as_str(),
                         limit.window_minutes,
                         limit.used_percent,
                         limit.resets_at
@@ -93,52 +89,31 @@ impl Storage {
 
 #[cfg(test)]
 mod tests {
-    use kira_core::{ModelId, PermissionMode};
-
     use super::*;
-    use crate::NewSession;
 
     #[tokio::test]
-    async fn keeps_the_latest_limits_after_the_session_is_deleted() {
+    async fn keeps_the_latest_limits_of_each_provider() {
         let storage = Storage::open_in_memory().await.expect("opens");
-        let project = storage
-            .add_project("p".into(), "/p".into())
-            .await
-            .expect("project");
-        let session = storage
-            .create_session(NewSession {
-                project_id: project.id,
-                title: "t".into(),
-                provider: ProviderId::new("fake"),
-                model: ModelId::new("fake-model"),
-                permission_mode: PermissionMode::Ask,
-                effort: None,
-                working_dir: "/p".into(),
-                branch: None,
-            })
-            .await
-            .expect("session")
-            .id;
         let limit = |used_percent| UsageLimit {
             window_minutes: 300,
             used_percent,
             resets_at: None,
         };
 
-        for used in [10.0, 20.0] {
+        for (provider, used) in [("one", 10.0), ("two", 50.0), ("one", 20.0)] {
             storage
-                .save_usage_limits(session.clone(), vec![limit(used)])
+                .save_usage_limits(ProviderId::new(provider), vec![limit(used)])
                 .await
                 .expect("saves");
         }
-        storage.delete_session(session).await.expect("deletes");
 
+        let of = |provider, used| ProviderLimits {
+            provider: ProviderId::new(provider),
+            limits: vec![limit(used)],
+        };
         assert_eq!(
             storage.usage_limits().await.expect("reads"),
-            [ProviderLimits {
-                provider: ProviderId::new("fake"),
-                limits: vec![limit(20.0)],
-            }]
+            [of("one", 20.0), of("two", 50.0)]
         );
     }
 }
