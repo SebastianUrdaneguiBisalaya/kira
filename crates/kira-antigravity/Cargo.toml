@@ -1,0 +1,20 @@
+[package]
+name = "kira-antigravity"
+description = "Agent driver for the Antigravity CLI"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+kira-acp.workspace = true
+kira-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["process", "sync", "time"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+libc.workspace = true

@@ -2160,6 +2160,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "kira-acp"
+version = "0.3.0"
+dependencies = [
+ "kira-core",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "kira-antigravity"
+version = "0.3.0"
+dependencies = [
+ "kira-acp",
+ "kira-core",
+ "libc",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "kira-claude"
 version = "0.3.0"
 dependencies = [
@@ -2196,6 +2218,7 @@ dependencies = [
 name = "kira-desktop"
 version = "0.3.0"
 dependencies = [
+ "kira-antigravity",
  "kira-claude",
  "kira-codex",
  "kira-core",
