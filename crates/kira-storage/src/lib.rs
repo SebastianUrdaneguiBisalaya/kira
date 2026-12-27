@@ -15,6 +15,7 @@ mod projects;
 mod restore_points;
 mod sessions;
 mod settings;
+mod statistics;
 mod usage;
 
 use std::{
@@ -36,6 +37,10 @@ pub use sessions::{NewSession, ProjectSessions, SessionCursor, SessionFilter, Se
 pub use settings::{
     AgentModel, CodeFont, FontSize, HeadingFont, HeatmapPalette, InterfaceFont, Locale,
     SessionChoice, Settings, Theme, Tint,
+};
+pub use statistics::{
+    Activity, ActivityDay, ModelSpent, PastProject, Period, ProjectSpent, Spent, Statistics,
+    StatisticsRange, TurnResults, WeekHour,
 };
 pub use usage::ContextUse;
 

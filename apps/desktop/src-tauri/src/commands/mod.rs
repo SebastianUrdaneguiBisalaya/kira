@@ -6,6 +6,7 @@ mod git;
 mod github;
 mod projects;
 mod sessions;
+mod statistics;
 mod terminal;
 mod updates;
 mod voice;
@@ -102,6 +103,8 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         sessions::running_subagents,
         sessions::stop_subagent,
         sessions::suggested_workspace,
+        statistics::statistics,
+        statistics::activity,
         git::git_init,
         git::git_status,
         git::git_diff,

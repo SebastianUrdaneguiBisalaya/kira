@@ -435,6 +435,164 @@ provider: ProviderId,
  */
 limits: Array<UsageLimit>, };
 
+export type StatisticsRange = "day" | "week" | "month" | "quarter";
+
+export type Statistics = { 
+/**
+ * Everything spent.
+ */
+total: Spent, 
+/**
+ * Part of the input served from the provider's cache, from 0 to 1. `None` without input.
+ */
+cachedShare: number | null, 
+/**
+ * Time the agents worked, in milliseconds. Agents that work together add up.
+ */
+workedMs: number, 
+/**
+ * Every period of the range, oldest first, also those without use.
+ */
+periods: Array<Period>, 
+/**
+ * What each model spent, most tokens first. Those not named go last.
+ */
+models: Array<ModelSpent>, 
+/**
+ * What was spent in each project, most tokens first. Those not named go last.
+ */
+projects: Array<ProjectSpent>, 
+/**
+ * The hours of the week with use.
+ */
+hours: Array<WeekHour>, 
+/**
+ * How the turns ended.
+ */
+results: TurnResults, 
+/**
+ * Skills and MCP tools used most.
+ */
+extensions: Array<ExtensionUse>, };
+
+export type Spent = { 
+/**
+ * How many turns.
+ */
+turns: number, 
+/**
+ * Their tokens, and the cost of those that reported one.
+ */
+usage: Usage, 
+/**
+ * Turns that reported no cost, so it is not the whole cost if there are any.
+ */
+turnsWithoutCost: number, };
+
+export type Period = { 
+/**
+ * When it starts, in local time: `YYYY-MM-DD` for a day, `YYYY-MM-DDTHH:00` for an hour.
+ */
+start: string, 
+/**
+ * What each model spent; empty if nothing was used.
+ */
+models: Array<ModelSpent>, };
+
+export type ModelSpent = { 
+/**
+ * Its provider.
+ */
+provider: ProviderId, 
+/**
+ * The model; `None` for the provider's models that are not named.
+ */
+model: ModelId | null, 
+/**
+ * What it spent.
+ */
+spent: Spent, };
+
+export type ProjectSpent = { 
+/**
+ * The project; `None` for all that are not named.
+ */
+project: PastProject | null, 
+/**
+ * What was spent in it.
+ */
+spent: Spent, };
+
+export type PastProject = { 
+/**
+ * Its latest name.
+ */
+name: string, 
+/**
+ * Its folder.
+ */
+path: string, };
+
+export type WeekHour = { 
+/**
+ * Day of the week, 0 for Sunday.
+ */
+weekday: number, 
+/**
+ * Hour, from 0 to 23.
+ */
+hour: number, 
+/**
+ * Turns that ended in it.
+ */
+turns: number, };
+
+export type TurnResults = { 
+/**
+ * The agent finished them.
+ */
+completed: number, 
+/**
+ * They ended with an error.
+ */
+failed: number, 
+/**
+ * They were stopped.
+ */
+stopped: number, 
+/**
+ * From before it was recorded.
+ */
+unknown: number, };
+
+export type Activity = { 
+/**
+ * Turns of all the days.
+ */
+total: number, 
+/**
+ * Days in a row with use until today. A day that has none yet does not break it.
+ */
+streak: number, 
+/**
+ * Every day, oldest first.
+ */
+days: Array<ActivityDay>, };
+
+export type ActivityDay = { 
+/**
+ * `YYYY-MM-DD`.
+ */
+date: string, 
+/**
+ * Turns that ended in it.
+ */
+turns: number, 
+/**
+ * From 0, without use, to 4, close to the day with the most.
+ */
+level: number, };
+
 export type ToolKind = { "kind": "builtin" } | { "kind": "skill", 
 /**
  * Its name.
