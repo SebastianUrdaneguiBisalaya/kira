@@ -17,6 +17,8 @@ export const metadata: Metadata = {
     "agentic development environment",
     "Claude Code desktop app",
     "Codex desktop app",
+    "Antigravity CLI desktop app",
+    "OpenCode desktop app",
     "git worktrees",
     "local-first",
     "GitHub pull requests",

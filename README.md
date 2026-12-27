@@ -18,7 +18,7 @@
 
 ---
 
-Kira is a clean interface over the coding agents you already have installed: [Claude Code](https://code.claude.com/docs) and [Codex](https://github.com/openai/codex). Run several sessions side by side, follow what each agent does, review its changes and ship them, without leaving the app.
+Kira is a clean interface over the coding agents you already have installed: [Claude Code](https://code.claude.com/docs), [Codex](https://github.com/openai/codex), [Antigravity CLI](https://antigravity.google/docs/cli/install) and [OpenCode](https://opencode.ai/docs). Run several sessions side by side, follow what each agent does, review its changes and ship them, without leaving the app.
 
 It runs your own agent CLIs with your own sign-in. No account, no telemetry, and your provider credentials are never read or stored.
 
@@ -27,8 +27,8 @@ It runs your own agent CLIs with your own sign-in. No account, no telemetry, and
 **Agent sessions**
 
 - Parallel sessions across projects, each in the project folder or in its own git worktree
-- Live view of subagents, with the option to stop them
-- Claude and Codex sessions at the same time
+- Live view of subagents, with the option to stop them when the agent allows it
+- Claude, Codex, Antigravity and OpenCode sessions at the same time
 - Work shared between agents from one message: `@claude` do this and `@codex` do that
 - Per-session model and permission mode: ask, auto-accept edits or plan
 - `@` file mentions, `/` commands and skills, and image attachments
@@ -65,7 +65,7 @@ Linux (AppImage and `.deb`) is coming soon.
 
 ### Requirements
 
-- [Claude Code](https://code.claude.com/docs) or [Codex](https://github.com/openai/codex), installed and signed in. One is enough
+- [Claude Code](https://code.claude.com/docs), [Codex](https://github.com/openai/codex), [Antigravity CLI](https://antigravity.google/docs/cli/install) or [OpenCode](https://opencode.ai/docs), installed and signed in. One is enough
 - `git`
 - [GitHub CLI](https://cli.github.com) (`gh`), signed in, for GitHub features
 
@@ -118,6 +118,9 @@ All business logic lives in Rust crates that know nothing about the UI. Provider
 | `crates/kira-core` | Shared types and the agent driver trait |
 | `crates/kira-claude` | Claude Code driver |
 | `crates/kira-codex` | Codex driver |
+| `crates/kira-antigravity` | Antigravity CLI driver |
+| `crates/kira-opencode` | OpenCode driver |
+| `crates/kira-acp` | Agent Client Protocol client, shared by drivers |
 | `crates/kira-sessions` | Concurrent session manager |
 | `crates/kira-mcp` | Local MCP server that offers Kira's tools to the agents |
 | `crates/kira-storage` | Local database |
