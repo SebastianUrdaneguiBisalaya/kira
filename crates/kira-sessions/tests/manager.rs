@@ -2382,6 +2382,8 @@ async fn children_that_change_files_get_a_worktree_each() {
     let (first, one) = app.give(&tools, writing_task()).await;
     let (second, two) = app.give(&tools, writing_task()).await;
     let (third, three) = app.give(&tools, writing_task()).await;
+    // It may be named a file by its path in the parent's folder.
+    assert!(told(&one, 1).await.contains("your own copy of the project"));
     assert_eq!(one.mode, PermissionMode::Ask);
     assert_ne!(one.dir, two.dir);
     assert!(one.dir.starts_with(&app.worktrees.0) && one.dir.join("a.txt").exists());
