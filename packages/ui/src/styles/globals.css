@@ -110,6 +110,9 @@
   --chart-3: oklch(0.697 0.135 172.1);
   --chart-4: oklch(0.779 0.164 75.9);
   --chart-5: oklch(0.732 0.144 355.6);
+  /* The initials of a project: lightness and strength of its own hue. */
+  --project-background: 0.91 0.06;
+  --project-foreground: 0.42 0.12;
   --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
@@ -149,6 +152,8 @@
   --chart-3: oklch(0.652 0.126 172.7);
   --chart-4: oklch(0.698 0.146 74.8);
   --chart-5: oklch(0.641 0.192 358.4);
+  --project-background: 0.34 0.07;
+  --project-foreground: 0.86 0.09;
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.488 0.243 264.376);
@@ -366,6 +371,12 @@ html.dark[data-heatmap="orange"] {
   color: inherit;
   background-image: none;
   animation: none;
+}
+
+/* The color of a project, from the hue in `--project-hue`. */
+@utility project-color {
+  color: oklch(var(--project-foreground) var(--project-hue));
+  background-color: oklch(var(--project-background) var(--project-hue));
 }
 
 /* A field whose control is required, marked with `required` or `aria-required`, shows a red asterisk

@@ -122,6 +122,7 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         github::github_repositories,
         github::github_profile,
         github::github_avatar,
+        github::github_organization_picture,
         github::github_contributions,
         github::github_clone,
         github::github_create_repository,

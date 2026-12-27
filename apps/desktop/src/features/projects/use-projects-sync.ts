@@ -3,11 +3,12 @@ import { useEffect } from "react";
 
 import { useSessions } from "../sessions/store";
 import { useSidebar } from "../sidebar/store";
+import { findPictures } from "./pictures";
 import { useProjects } from "./store";
 
 /**
  * Keeps `useProjects` in step with the app and the disk, and drops the sidebar's filter when its
- * project is gone. Mount it once.
+ * project is gone. Also looks for the pictures of the new ones. Mount it once.
  */
 export function useProjectsSync() {
   const router = useRouter();
@@ -28,6 +29,7 @@ export function useProjectsSync() {
       }
     });
     const stopProjects = useProjects.subscribe(({ available }) => {
+      findPictures(available);
       const { project, setProject } = useSidebar.getState();
       if (project && !available.some((item) => item.id === project)) {
         setProject(null);

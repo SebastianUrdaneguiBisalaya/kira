@@ -1,5 +1,5 @@
 //! The signed-in user's GitHub profile and their contributions of the last
-//! year, for a profile page.
+//! year, for a profile page, and the pictures of organizations.
 
 use serde::{Deserialize, Serialize};
 
@@ -11,6 +11,8 @@ const AVATAR_HOST: &str = "https://avatars.githubusercontent.com/";
 const AVATAR_SIZE: u32 = 256;
 /// A picture of that size is far smaller; anything larger is refused.
 const AVATAR_LIMIT: usize = 2 * 1024 * 1024;
+/// Side of the picture of an organization, which is only shown as a small icon.
+const ICON_SIZE: u32 = 64;
 /// A year of days, with room for the partial weeks at both ends.
 const MAX_DAYS: usize = 7 * 54;
 
@@ -77,6 +79,17 @@ struct Data<T> {
     viewer: T,
 }
 
+/// Whether GitHub drew the picture, for an account that has none. It does not say so, but it
+/// resizes only the uploaded ones: its own are PNG files larger than asked for.
+fn is_generated(picture: &[u8]) -> bool {
+    // The width comes after the signature and the header of the first chunk.
+    picture.starts_with(b"\x89PNG")
+        && picture
+            .get(16..20)
+            .and_then(|width| width.try_into().ok())
+            .is_some_and(|width| u32::from_be_bytes(width) > ICON_SIZE)
+}
+
 impl GitHubAccount {
     /// The signed-in user's profile.
     ///
@@ -108,16 +121,52 @@ impl GitHubAccount {
         }
         let query = format!("query {{ viewer {{ avatarUrl(size: {AVATAR_SIZE}) }} }}");
         let data: Data<Viewer> = self.github.graphql(&query, &[], None, None).await?;
-        let url = data.viewer.avatar_url;
+        self.picture(&data.viewer.avatar_url).await
+    }
+
+    /// The picture of the organization `owner`, as image bytes. `None` if it is a personal
+    /// account or it has no picture of its own.
+    ///
+    /// # Errors
+    ///
+    /// As [`avatar`](Self::avatar), and if there is no such account.
+    pub async fn organization_picture(&self, owner: &str) -> Result<Option<Vec<u8>>> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Data {
+            repository_owner: Option<Owner>,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Owner {
+            #[serde(rename = "__typename")]
+            kind: String,
+            avatar_url: String,
+        }
+        let query = format!(
+            "query($owner: String!) {{ repositoryOwner(login: $owner) {{ \
+             __typename avatarUrl(size: {ICON_SIZE}) }} }}"
+        );
+        let variables = [("owner", owner)];
+        let data: Data = self.github.graphql(&query, &variables, None, None).await?;
+        let found = data
+            .repository_owner
+            .ok_or_else(|| Error::Response(format!("no account `{owner}`")))?;
+        if found.kind != "Organization" {
+            return Ok(None);
+        }
+        let picture = self.picture(&found.avatar_url).await?;
+        Ok((!is_generated(&picture)).then_some(picture))
+    }
+
+    /// Downloads a profile picture.
+    async fn picture(&self, url: &str) -> Result<Vec<u8>> {
         if !url.starts_with(AVATAR_HOST) {
             return Err(Error::Response(format!(
                 "unexpected picture address `{url}`"
             )));
         }
-        let run = self
-            .github
-            .command(["api", url.as_str()])
-            .limit(AVATAR_LIMIT);
+        let run = self.github.command(["api", url]).limit(AVATAR_LIMIT);
         let output = self.github.execute(run).await?;
         if output.truncated {
             return Err(Error::Response("the profile picture is too large".into()));

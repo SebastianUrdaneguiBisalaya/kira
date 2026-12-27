@@ -2,11 +2,12 @@ import { CheckIcon, ChevronsUpDownIcon, PlusIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import { IconButton } from "#components/icon-button";
-import type { ProjectId } from "@kira/ipc";
+import type { Project, ProjectId } from "@kira/ipc";
 import { Button } from "@kira/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@kira/ui/components/popover";
 
 import { useText } from "../preferences/store";
+import { ProjectIcon } from "../projects/project-icon";
 import { ProjectMenu } from "../projects/project-menu";
 import { useProjects } from "../projects/store";
 import { useStartNew } from "../sessions/navigation";
@@ -37,10 +38,10 @@ export function ProjectSelector() {
     [startNew],
   );
   const close = useCallback(() => setOpen(false), []);
-  const name =
-    projects.find((item) => item.id === project)?.name ?? t("sidebar.filter.allProjects");
+  const chosen = projects.find((item) => item.id === project);
+  const name = chosen?.name ?? t("sidebar.filter.allProjects");
 
-  const choice = (id: ProjectId | null, label: string, disabled = false) => (
+  const choice = (id: ProjectId | null, label: string, item?: Project, disabled = false) => (
     <Button
       variant="ghost"
       size="sm"
@@ -50,6 +51,7 @@ export function ProjectSelector() {
       onClick={() => choose(id)}
     >
       <CheckIcon className={project === id ? "" : "invisible"} />
+      {item && <ProjectIcon project={item} />}
       <span className="truncate">{label}</span>
     </Button>
   );
@@ -61,13 +63,14 @@ export function ProjectSelector() {
           <Button
             variant="ghost"
             size="sm"
-            className="min-w-0 flex-1 justify-between"
+            className="min-w-0 flex-1 justify-start"
             aria-label={`${t("sidebar.filter.project")}: ${name}`}
           />
         }
       >
+        {chosen && <ProjectIcon project={chosen} />}
         <span className="truncate">{name}</span>
-        <ChevronsUpDownIcon className="text-muted-foreground" />
+        <ChevronsUpDownIcon className="ml-auto text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent
         align="start"
@@ -78,7 +81,7 @@ export function ProjectSelector() {
           const isAvailable = available.some((other) => other.id === item.id);
           return (
             <div key={item.id} className="flex items-center gap-0.5">
-              {choice(item.id, item.name, !isAvailable)}
+              {choice(item.id, item.name, item, !isAvailable)}
               {isAvailable && (
                 <IconButton
                   label={t("sidebar.newSessionIn", { name: item.name })}

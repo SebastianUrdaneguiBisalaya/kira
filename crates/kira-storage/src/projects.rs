@@ -24,6 +24,8 @@ pub struct Project {
     pub path: PathBuf,
     /// Milliseconds since the Unix epoch.
     pub created_at: i64,
+    /// Which color identifies it: a number no other project has, and which never changes.
+    pub color: u32,
 }
 
 fn from_row(row: &Row<'_>) -> rusqlite::Result<Project> {
@@ -32,6 +34,7 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Project> {
         name: row.get("name")?,
         path: row.get::<_, String>("path")?.into(),
         created_at: row.get("created_at")?,
+        color: row.get("color")?,
     })
 }
 
@@ -51,7 +54,8 @@ impl Storage {
         let path = path_text(&path)?;
         self.run(move |connection| {
             Ok(connection.query_row(
-                "INSERT INTO projects (name, path) VALUES (?1, ?2)
+                "INSERT INTO projects (name, path, color)
+                 VALUES (?1, ?2, (SELECT ifnull(MAX(color) + 1, 0) FROM projects))
                  ON CONFLICT (path) DO UPDATE SET path = excluded.path
                  RETURNING *",
                 params![name, path],
@@ -101,6 +105,21 @@ impl Storage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn projects_keep_a_color_of_their_own() {
+        let storage = Storage::open_in_memory().await.expect("opens");
+        let add = async |name: &str| {
+            let added = storage.add_project(name.into(), format!("/{name}").into());
+            added.await.expect("adds")
+        };
+        let (one, two) = (add("one").await, add("two").await);
+        assert_eq!((one.color, two.color), (0, 1));
+
+        storage.remove_project(one.id).await.expect("removes");
+        assert_eq!(add("three").await.color, 2);
+        assert_eq!(add("two").await, two);
+    }
 
     #[tokio::test]
     async fn adds_each_folder_once_and_removes_it() {

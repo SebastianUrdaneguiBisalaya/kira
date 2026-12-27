@@ -220,6 +220,12 @@ const MIGRATIONS: &[&str] = &[
     ), 0);
     CREATE INDEX tasks_by_message ON tasks(session_id, message_id);
     ALTER TABLE messages ADD COLUMN not_started TEXT NOT NULL DEFAULT '';",
+    // Which color each project has, counted in the order they were added.
+    "ALTER TABLE projects ADD COLUMN color INTEGER NOT NULL DEFAULT 0;
+    UPDATE projects SET color = (
+        SELECT COUNT(*) FROM projects AS older
+        WHERE (older.created_at, older.id) < (projects.created_at, projects.id)
+    );",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.
@@ -415,6 +421,39 @@ mod tests {
         let places = statement.query_map([], |row| row.get(0)).expect("reads");
         let places: Vec<i64> = places.collect::<rusqlite::Result<_>>().expect("reads");
         assert_eq!(places, [0, 1, 2]);
+    }
+
+    #[test]
+    fn gives_each_older_project_its_own_color() {
+        let mut connection = Connection::open_in_memory().expect("opens");
+        let before = MIGRATIONS.len() - 1;
+        for (number, sql) in (1..).zip(&MIGRATIONS[..before]) {
+            connection.execute_batch(sql).expect("migrates");
+            connection
+                .pragma_update(None, "user_version", number)
+                .expect("sets version");
+        }
+        connection
+            .execute_batch(
+                "INSERT INTO projects (name, path, created_at)
+                 VALUES ('third', '/c', 20), ('first', '/a', 10), ('second', '/b', 15);",
+            )
+            .expect("adds");
+
+        run(&mut connection).expect("migrates");
+
+        let colors: Vec<(String, u32)> = connection
+            .prepare("SELECT name, color FROM projects ORDER BY color")
+            .expect("prepares")
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .expect("reads")
+            .collect::<rusqlite::Result<_>>()
+            .expect("reads");
+        let expected = [("first", 0), ("second", 1), ("third", 2)];
+        assert_eq!(
+            colors,
+            expected.map(|(name, color)| (name.to_owned(), color))
+        );
     }
 
     #[test]
