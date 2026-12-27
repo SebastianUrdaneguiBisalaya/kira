@@ -43,7 +43,7 @@ pub use statistics::{
     Activity, ActivityDay, ModelSpent, PastProject, Period, ProjectSpent, Spent, Statistics,
     StatisticsRange, TurnResults, WeekHour,
 };
-pub use tasks::{NewTask, TaskRecord, TaskState};
+pub use tasks::{NewTask, TaskRecord, TaskState, TaskSummary};
 pub use usage::ContextUse;
 
 /// SQLite's number for `auto_vacuum = INCREMENTAL`.

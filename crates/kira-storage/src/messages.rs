@@ -4,7 +4,11 @@ use kira_core::{Message, Page, ProviderId, Role, SessionId, page_size};
 use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, ProjectId, Result, Storage, sessions::contains_pattern};
+use crate::{
+    Error, ProjectId, Result, Storage,
+    sessions::contains_pattern,
+    settings::{agents_from_text, agents_text},
+};
 
 /// Characters of a search that are used; nobody types more.
 const MAX_QUERY: usize = 200;
@@ -22,6 +26,8 @@ pub struct StoredMessage {
     pub message: Message,
     /// The guest agent it was for or came from; `None` for the session's own.
     pub agent: Option<ProviderId>,
+    /// The agents it mentions that were given no task by the end of the turn.
+    pub not_started: Vec<ProviderId>,
     /// Milliseconds since the Unix epoch.
     pub created_at: i64,
 }
@@ -109,6 +115,7 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<StoredMessage> {
             text: row.get("text")?,
         },
         agent: row.get::<_, Option<String>>("agent")?.map(ProviderId::new),
+        not_started: agents_from_text(row.get_ref("not_started")?.as_str()?),
         created_at: row.get("created_at")?,
     })
 }
@@ -123,30 +130,6 @@ impl Storage {
         &self,
         session: SessionId,
         message: Message,
-    ) -> Result<StoredMessage> {
-        self.append(session, message, None).await
-    }
-
-    /// Like [`append_message`](Self::append_message), for a message to or from
-    /// a guest agent.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::NotFound`] if there is no such session.
-    pub async fn append_guest_message(
-        &self,
-        session: SessionId,
-        message: Message,
-        agent: ProviderId,
-    ) -> Result<StoredMessage> {
-        self.append(session, message, Some(agent)).await
-    }
-
-    async fn append(
-        &self,
-        session: SessionId,
-        message: Message,
-        agent: Option<ProviderId>,
     ) -> Result<StoredMessage> {
         self.run(move |connection| {
             let transaction = connection.transaction()?;
@@ -163,18 +146,28 @@ impl Storage {
                 Role::Assistant => "assistant",
             };
             let stored = transaction.query_row(
-                "INSERT INTO messages (session_id, role, text, agent) VALUES (?1, ?2, ?3, ?4)
-                 RETURNING *",
-                params![
-                    session.as_str(),
-                    role,
-                    message.text,
-                    agent.as_ref().map(ProviderId::as_str)
-                ],
+                "INSERT INTO messages (session_id, role, text) VALUES (?1, ?2, ?3) RETURNING *",
+                params![session.as_str(), role, message.text],
                 from_row,
             )?;
             transaction.commit()?;
             Ok(stored)
+        })
+        .await
+    }
+
+    /// Records the agents a message mentions that were given no task.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] if there is no such message.
+    pub async fn set_not_started(&self, message: i64, agents: Vec<ProviderId>) -> Result<()> {
+        self.run(move |connection| {
+            let changed = connection.execute(
+                "UPDATE messages SET not_started = ?2 WHERE id = ?1",
+                params![message, agents_text(&agents)],
+            )?;
+            (changed > 0).then_some(()).ok_or(Error::NotFound)
         })
         .await
     }
@@ -351,13 +344,25 @@ mod tests {
                 .expect("saves");
         }
 
-        let from_guest = Message {
-            role: Role::Assistant,
-            text: "from a guest".to_owned(),
-        };
+        // As older versions saved the answer of a guest.
         let guest = ProviderId::new("guest");
+        let id = session.as_str().to_owned();
         storage
-            .append_guest_message(session.clone(), from_guest, guest.clone())
+            .run(move |connection| {
+                connection.execute(
+                    "INSERT INTO messages (session_id, role, text, agent)
+                     VALUES (?1, 'assistant', 'from a guest', 'guest')",
+                    [id],
+                )?;
+                Ok(())
+            })
+            .await
+            .expect("saves");
+        let missing = vec![ProviderId::new("a"), ProviderId::new("b")];
+        let third = storage.messages(session.clone(), None, 2).await;
+        let third = third.expect("reads").items[0].id;
+        storage
+            .set_not_started(third, missing.clone())
             .await
             .expect("saves");
         let last = storage
@@ -366,7 +371,9 @@ mod tests {
             .expect("reads")
             .items;
         assert_eq!(last[0].agent, None);
+        assert_eq!(last[0].not_started, missing);
         assert_eq!(last[1].agent, Some(guest));
+        assert!(last[1].not_started.is_empty());
         storage
             .delete_messages(session.clone(), vec![last[1].id])
             .await

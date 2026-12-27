@@ -64,18 +64,19 @@ export const panes: Pane[] = [
   },
   {
     id: "second-opinion",
-    title: "A second opinion, in the same session",
+    title: "One message, several agents",
     text: (
       <>
-        Mention <Mention name="codex" Icon={OpenAIDark} /> or{" "}
-        <Mention name="claude" Icon={ClaudeAI} /> to ask the other agent, which can read the project
-        but not change it. Or have it review the whole diff, and choose which of its comments go to
-        yours.
+        Mention <Mention name="claude" Icon={ClaudeAI} /> and{" "}
+        <Mention name="codex" Icon={OpenAIDark} /> to share the work: each does its part and you get
+        the results together. Or have the other agent review the whole diff, and choose which of its
+        comments go to yours.
       </>
     ),
     scene: "guest",
     parts: ["guest", "agent-review"],
-    label: "Codex answering a question in a session of Claude, and its review of the changes",
+    label:
+      "A message that gives a task to Claude and another to Codex, and a review of the changes",
   },
   {
     id: "restore",

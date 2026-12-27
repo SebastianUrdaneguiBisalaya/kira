@@ -771,9 +771,46 @@ message: Message,
  */
 agent: ProviderId | null, 
 /**
+ * The agents it mentions that were given no task by the end of the turn.
+ */
+notStarted: Array<ProviderId>, 
+/**
  * Milliseconds since the Unix epoch.
  */
 createdAt: number, };
+
+export type TaskState = "working" | "done" | "failed" | "cancelled" | "interrupted";
+
+export type TaskSummary = { 
+/**
+ * Which one.
+ */
+id: number, 
+/**
+ * The latest message of the session when it started, so the chat shows it after that one. 0
+ * if there was none.
+ */
+messageId: number, 
+/**
+ * What it is, in a few words.
+ */
+title: string, 
+/**
+ * The agent that does it.
+ */
+agent: ProviderId, 
+/**
+ * How far it got.
+ */
+state: TaskState, 
+/**
+ * Why it failed.
+ */
+error: string | null, 
+/**
+ * The branch with its work, if it has one.
+ */
+branch: string | null, };
 
 export type MessageMatch = { 
 /**
@@ -1042,11 +1079,19 @@ event: AgentEvent, } | { "kind": "extensions",
 /**
  * What it used.
  */
-extensions: TurnExtensions, } | { "kind": "guest", 
+extensions: TurnExtensions, } | { "kind": "task", 
 /**
- * What it did.
+ * The task as it is now.
  */
-update: GuestUpdate, };
+task: TaskSummary, } | { "kind": "notStarted", 
+/**
+ * The message.
+ */
+messageId: number, 
+/**
+ * Those agents.
+ */
+agents: Array<ProviderId>, };
 
 export type RunningSubagent = { 
 /**
@@ -1057,38 +1102,6 @@ subagent: Subagent,
  * How long it has been running.
  */
 elapsed: { secs: number, nanos: number }, };
-
-export type GuestUpdate = { "type": "text", 
-/**
- * What to add to it.
- */
-text: string, } | { "type": "tool", 
-/**
- * Tool name as the provider calls it.
- */
-name: string, 
-/**
- * One line describing the use.
- */
-summary: string, } | { "type": "finished", 
-/**
- * Its answer as saved, if it wrote any.
- */
-answer: StoredMessage | null, 
-/**
- * Why it failed, if it did.
- */
-error: string | null, };
-
-export type RunningGuest = { 
-/**
- * Its provider.
- */
-agent: ProviderId, 
-/**
- * Its answer so far.
- */
-text: string, };
 
 export type Finding = { 
 /**

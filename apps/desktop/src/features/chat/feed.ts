@@ -1,26 +1,23 @@
-/** Hands the agent's events to the chat store once per frame, so a fast stream does not render per token. */
-import type { AgentEvent, GuestUpdate, SessionId } from "@kira/ipc";
+/** Hands what the agents do to the chat store once per frame, so a fast stream does not render per token. */
+import type { AgentEvent, SessionId, TaskSummary } from "@kira/ipc";
 
 import { useChat } from "./store";
 
-/** Events waiting for the next frame. Bounded by what arrives in one frame. */
-let queue: [SessionId, AgentEvent][] = [];
-/** The same for what guest agents do. */
-let guests: [SessionId, GuestUpdate][] = [];
+/** Events and tasks waiting for the next frame, in order. Bounded by what arrives in one frame. */
+let queue: ({ id: SessionId; event: AgentEvent } | { id: SessionId; task: TaskSummary })[] = [];
 let scheduled = false;
 
 function flush() {
   scheduled = false;
   const batch = queue;
   queue = [];
-  const updates = guests;
-  guests = [];
-  const { apply, applyGuest } = useChat.getState();
-  for (const [id, event] of batch) {
-    apply(id, event);
-  }
-  for (const [id, update] of updates) {
-    applyGuest(id, update);
+  const { apply, applyTask } = useChat.getState();
+  for (const item of batch) {
+    if ("task" in item) {
+      applyTask(item.id, item.task);
+    } else {
+      apply(item.id, item.event);
+    }
   }
 }
 
@@ -35,25 +32,20 @@ function schedule() {
 export function enqueueEvent(id: SessionId, event: AgentEvent) {
   const last = queue.at(-1);
   if (
-    last &&
-    last[0] === id &&
+    last?.id === id &&
+    "event" in last &&
     (event.type === "textDelta" || event.type === "reasoningDelta") &&
-    last[1].type === event.type
+    last.event.type === event.type
   ) {
-    last[1] = { ...event, text: (last[1] as typeof event).text + event.text };
+    last.event = { ...event, text: last.event.text + event.text };
   } else {
-    queue.push([id, event]);
+    queue.push({ id, event });
   }
   schedule();
 }
 
-/** Queues what a guest agent did, joining consecutive text like `enqueueEvent`. */
-export function enqueueGuest(id: SessionId, update: GuestUpdate) {
-  const last = guests.at(-1);
-  if (last && last[0] === id && last[1].type === "text" && update.type === "text") {
-    last[1] = { type: "text", text: last[1].text + update.text };
-  } else {
-    guests.push([id, update]);
-  }
+/** Queues a task that started or ended, after what the agent did before. */
+export function enqueueTask(id: SessionId, task: TaskSummary) {
+  queue.push({ id, task });
   schedule();
 }

@@ -29,6 +29,7 @@ It runs your own agent CLIs with your own sign-in. No account, no telemetry, and
 - Parallel sessions across projects, each in the project folder or in its own git worktree
 - Live view of subagents, with the option to stop them
 - Claude and Codex sessions at the same time
+- Work shared between agents from one message: `@claude` do this and `@codex` do that
 - Per-session model and permission mode: ask, auto-accept edits or plan
 - `@` file mentions, `/` commands and skills, and image attachments
 - Tokens, context window and account limits, and the cost when the agent reports it

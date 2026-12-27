@@ -4,14 +4,19 @@ use std::path::PathBuf;
 
 use kira_core::{Effort, ModelId, ProviderId, SessionId};
 use rusqlite::{Connection, OptionalExtension, Row, params, types::Type};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     Error, Result, Storage,
     sessions::{effort_from_text, effort_text},
 };
 
+/// Most tasks given for one page of the chat; the latest ones stay.
+const MAX_SUMMARIES: u32 = 200;
+
 /// How far a task got.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
 pub enum TaskState {
     /// Its agent works on it.
     Working,
@@ -90,8 +95,48 @@ pub struct TaskRecord {
     pub ended_at: Option<i64>,
 }
 
-fn from_row(row: &Row<'_>) -> rusqlite::Result<TaskRecord> {
+/// What the chat shows of a task. What its agent wrote is read apart, since it can be long.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskSummary {
+    /// Which one.
+    pub id: i64,
+    /// The latest message of the session when it started, so the chat shows it after that one. 0
+    /// if there was none.
+    pub message_id: i64,
+    /// What it is, in a few words.
+    pub title: String,
+    /// The agent that does it.
+    pub agent: ProviderId,
+    /// How far it got.
+    pub state: TaskState,
+    /// Why it failed.
+    pub error: Option<String>,
+    /// The branch with its work, if it has one.
+    pub branch: Option<String>,
+}
+
+fn state_from_row(row: &Row<'_>) -> rusqlite::Result<TaskState> {
     let state: String = row.get("state")?;
+    TaskState::parse(&state).ok_or_else(|| {
+        let error = format!("unknown task state `{state}`");
+        rusqlite::Error::FromSqlConversionFailure(0, Type::Text, error.into())
+    })
+}
+
+fn summary_from_row(row: &Row<'_>) -> rusqlite::Result<TaskSummary> {
+    Ok(TaskSummary {
+        id: row.get("id")?,
+        message_id: row.get("message_id")?,
+        title: row.get("title")?,
+        agent: ProviderId::new(row.get::<_, String>("provider")?),
+        state: state_from_row(row)?,
+        error: row.get("error")?,
+        branch: row.get("branch")?,
+    })
+}
+
+fn from_row(row: &Row<'_>) -> rusqlite::Result<TaskRecord> {
     let effort: Option<String> = row.get("effort")?;
     Ok(TaskRecord {
         id: row.get("id")?,
@@ -103,10 +148,7 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<TaskRecord> {
             effort: effort.map(|text| effort_from_text(&text)).transpose()?,
             changes_files: row.get("changes_files")?,
         },
-        state: TaskState::parse(&state).ok_or_else(|| {
-            let error = format!("unknown task state `{state}`");
-            rusqlite::Error::FromSqlConversionFailure(0, Type::Text, error.into())
-        })?,
+        state: state_from_row(row)?,
         result: row.get("result")?,
         error: row.get("error")?,
         worktree: row.get::<_, Option<String>>("worktree")?.map(PathBuf::from),
@@ -127,17 +169,20 @@ pub(crate) fn settle_interrupted(connection: &Connection) -> Result<()> {
 }
 
 impl Storage {
-    /// Adds a task that starts to work. Returns its id.
+    /// Adds a task that starts to work, after the latest message of the session.
     ///
     /// # Errors
     ///
     /// Fails if the session does not exist.
-    pub async fn add_task(&self, session: SessionId, task: NewTask) -> Result<i64> {
+    pub async fn add_task(&self, session: SessionId, task: NewTask) -> Result<TaskSummary> {
         self.run(move |connection| {
-            connection.execute(
+            let added = connection.query_row(
                 "INSERT INTO tasks
-                    (session_id, title, prompt, provider, model, effort, changes_files, state)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'working')",
+                    (session_id, title, prompt, provider, model, effort, changes_files, state,
+                     message_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'working',
+                     ifnull((SELECT MAX(id) FROM messages WHERE session_id = ?1), 0))
+                 RETURNING *",
                 params![
                     session.as_str(),
                     task.title,
@@ -147,8 +192,9 @@ impl Storage {
                     task.effort.map(effort_text),
                     task.changes_files,
                 ],
+                summary_from_row,
             )?;
-            Ok(connection.last_insert_rowid())
+            Ok(added)
         })
         .await
     }
@@ -224,6 +270,42 @@ impl Storage {
         .await
     }
 
+    /// The tasks of a session that go in a page of its chat, in order: those that started after
+    /// message `from` and before message `before`, or until now.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be read.
+    pub async fn task_summaries(
+        &self,
+        session: SessionId,
+        from: i64,
+        before: Option<i64>,
+    ) -> Result<Vec<TaskSummary>> {
+        self.run(move |connection| {
+            let mut statement = connection.prepare_cached(
+                "SELECT id, message_id, title, provider, state, error, branch FROM tasks
+                 WHERE session_id = ?1 AND message_id >= ?2 AND message_id < ?3
+                 ORDER BY message_id DESC, id DESC
+                 LIMIT ?4",
+            )?;
+            let mut tasks = statement
+                .query_map(
+                    params![
+                        session.as_str(),
+                        from,
+                        before.unwrap_or(i64::MAX),
+                        MAX_SUMMARIES
+                    ],
+                    summary_from_row,
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            tasks.reverse();
+            Ok(tasks)
+        })
+        .await
+    }
+
     /// The worktrees that hold the work of a session's tasks.
     ///
     /// # Errors
@@ -264,7 +346,7 @@ impl Storage {
 
 #[cfg(test)]
 mod tests {
-    use kira_core::PermissionMode;
+    use kira_core::{Message, PermissionMode, Role};
 
     use super::*;
     use crate::NewSession;
@@ -308,7 +390,8 @@ mod tests {
         let id = storage
             .add_task(session.clone(), task())
             .await
-            .expect("adds");
+            .expect("adds")
+            .id;
         let tree = PathBuf::from("/trees/1");
         storage
             .set_task_folder(id, Some(tree.clone()), Some("task".into()))
@@ -340,17 +423,55 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_page_of_the_chat_has_the_tasks_that_started_in_it() {
+        let storage = Storage::open_in_memory().await.expect("opens");
+        let session = session(&storage).await;
+        let mut started = Vec::new();
+        // One before any message, and two after each of the others.
+        started.push(storage.add_task(session.clone(), task()).await);
+        for text in ["one", "two"] {
+            let message = Message {
+                role: Role::User,
+                text: text.into(),
+            };
+            let stored = storage.append_message(session.clone(), message).await;
+            let stored = stored.expect("saves").id;
+            for _ in 0..2 {
+                let added = storage.add_task(session.clone(), task()).await;
+                assert_eq!(added.as_ref().expect("adds").message_id, stored);
+                started.push(added);
+            }
+        }
+        let started: Vec<_> = started
+            .into_iter()
+            .map(|task| task.expect("adds"))
+            .collect();
+        let latest = started[4].message_id;
+
+        let page = async |from, before| {
+            let read = storage.task_summaries(session.clone(), from, before);
+            read.await.expect("reads")
+        };
+        assert_eq!(page(latest, None).await, started[3..]);
+        assert_eq!(page(0, Some(latest)).await, started[..3]);
+        let other = storage.task_summaries(SessionId::new("other"), 0, None);
+        assert!(other.await.expect("reads").is_empty());
+    }
+
+    #[tokio::test]
     async fn a_task_cut_short_is_interrupted() {
         let storage = Storage::open_in_memory().await.expect("opens");
         let session = session(&storage).await;
         let cut = storage
             .add_task(session.clone(), task())
             .await
-            .expect("adds");
+            .expect("adds")
+            .id;
         let done = storage
             .add_task(session.clone(), task())
             .await
-            .expect("adds");
+            .expect("adds")
+            .id;
         storage
             .finish_task(done, TaskState::Done, None, None)
             .await

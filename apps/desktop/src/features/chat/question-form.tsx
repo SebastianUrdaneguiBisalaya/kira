@@ -23,6 +23,7 @@ import { Input } from "@kira/ui/components/input";
 import { RadioGroup, RadioGroupItem } from "@kira/ui/components/radio-group";
 
 import { useText } from "../preferences/store";
+import { RequestOrigin } from "./request-origin";
 import { useChat } from "./store";
 
 const answer = z.object({
@@ -181,9 +182,6 @@ export function QuestionForm({
       .finally(() => setDeclining(false));
   };
 
-  const origin = request.subagent
-    ? (subagents.find((item) => item.id === request.subagent)?.name ?? request.subagent)
-    : null;
   const problem = errors.answers?.message ?? errors.answers?.root?.message;
 
   return (
@@ -196,11 +194,7 @@ export function QuestionForm({
           <MessageCircleQuestionIcon className="size-4 shrink-0 text-warning" />
           {t("chat.question.title")}
         </div>
-        {origin && (
-          <p className="text-muted-foreground">
-            {t("chat.approval.fromSubagent", { name: origin })}
-          </p>
-        )}
+        {request.subagent && <RequestOrigin id={request.subagent} subagents={subagents} />}
       </div>
       <FieldGroup>
         {questions.map((question, index) => (

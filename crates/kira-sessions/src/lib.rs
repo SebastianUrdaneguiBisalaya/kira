@@ -11,6 +11,7 @@ mod child;
 mod error;
 mod guest;
 mod leftover;
+mod mentions;
 mod overlap;
 mod project;
 mod restore;
@@ -39,13 +40,11 @@ pub use error::{Error, Result};
 pub use leftover::{LeftoverState, LeftoverWorktree};
 pub use overlap::Overlap;
 pub use review::{Finding, Review};
-pub use update::{
-    Answered, Change, GuestUpdate, RunningGuest, RunningSubagent, SessionUpdate, Workspace,
-};
+pub use update::{Answered, Change, RunningSubagent, SessionUpdate, Workspace};
 
 use crate::{
     child::{Child, Stop},
-    guest::{Guest, Task},
+    guest::Guest,
     slot::{Connection, MAX_QUEUED, Slot},
 };
 
@@ -81,8 +80,8 @@ struct Registry {
     children: HashMap<SessionId, Vec<Arc<Child>>>,
     /// Sessions whose agent can give tasks now.
     giving: HashSet<SessionId>,
-    /// Guests working now, at most one per session and task.
-    guests: HashMap<(SessionId, Task), Arc<Guest>>,
+    /// Guests working now, at most one per session.
+    guests: HashMap<SessionId, Arc<Guest>>,
     folders: HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>,
     shutting_down: bool,
 }
@@ -194,8 +193,26 @@ impl SessionManager {
     /// Fails if the session does not exist, its files cannot be saved, the
     /// agent cannot be started or reached, or the app is quitting.
     /// [`Error::Busy`] if too many messages are waiting.
-    pub async fn send(&self, id: &SessionId, mut prompt: Prompt) -> Result<i64> {
+    pub async fn send(&self, id: &SessionId, prompt: Prompt) -> Result<i64> {
+        self.send_mentioning(id, prompt, &[]).await
+    }
+
+    /// Like [`send`](Self::send), for a message that mentions other agents, or another one like
+    /// the session's own. The agent of the session gets the whole message and gives each of them
+    /// its task. [`Change::NotStarted`] tells about those it gave nothing to.
+    ///
+    /// # Errors
+    ///
+    /// As [`send`](Self::send), [`Error::NoTools`] if the agent of the session cannot give tasks
+    /// and [`Error::UnknownProvider`] if one of the mentioned agents cannot do them.
+    pub async fn send_mentioning(
+        &self,
+        id: &SessionId,
+        mut prompt: Prompt,
+        mentions: &[ProviderId],
+    ) -> Result<i64> {
         let record = self.shared.storage.session(id.clone()).await?;
+        let mentions = self.checked_mentions(&record.provider, mentions).await?;
         if !prompt.images().is_empty() && !self.driver(&record.provider)?.capabilities().images {
             return Err(kira_core::Error::ImagesUnsupported.into());
         }
@@ -232,6 +249,10 @@ impl SessionManager {
             self.record_restore_point(id, message.id, snapshot).await?;
         }
         prompt.id = Some(message.id);
+        if !mentions.is_empty() {
+            prompt.text.push_str(&mentions::note(&mentions));
+            slot.mention(message.id, mentions);
+        }
         let waits = slot.accept(message.id);
         if !waits {
             // Before sending, so that a fast reply cannot be overwritten by it.
@@ -242,6 +263,7 @@ impl SessionManager {
             self.shared.publish(id, Change::Event { event });
         }
         if let Err(error) = handle.send(&prompt).await {
+            slot.forget_mentions(message.id);
             if waits {
                 slot.unqueue(message.id);
             } else {
@@ -472,7 +494,7 @@ impl SessionManager {
     /// confirmed it.
     pub async fn delete(&self, id: &SessionId, removal: Removal) -> Result<()> {
         let record = self.shared.storage.session(id.clone()).await?;
-        self.stop_guests(id).await;
+        self.stop_guest(id).await;
         self.stop(id).await?;
         let project = self.shared.storage.projects().await?;
         let project = project
@@ -520,7 +542,7 @@ impl SessionManager {
         let working = registry.slots.values().filter(|slot| slot.is_active());
         let active: HashSet<_> = working
             .map(|slot| &slot.id)
-            .chain(registry.guests.keys().map(|(id, _)| id))
+            .chain(registry.guests.keys())
             .chain(registry.children.keys())
             .collect();
         active.len()

@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { sessions } from "@kira/ipc";
-import type { PermissionDecision, PermissionRequest, SessionId, SessionRecord } from "@kira/ipc";
+import type {
+  PermissionDecision,
+  PermissionRequest,
+  SessionId,
+  SessionRecord,
+  Subagent,
+} from "@kira/ipc";
 import { Button } from "@kira/ui/components/button";
 import { CodeBlock, CodeBlockContent } from "@kira/ui/components/code-block";
 
+import { RequestOrigin } from "../chat/request-origin";
 import { useChat } from "../chat/store";
 import { text, useText } from "../preferences/store";
 import { dismissSession, isSessionShown, notice, sessionNotice } from "./toasts";
@@ -25,11 +32,13 @@ const fits = ({ detail }: PermissionRequest) =>
 function ApprovalRequest({
   session,
   request,
+  subagents,
   others,
   open,
 }: {
   session: SessionId;
   request: PermissionRequest;
+  subagents: Subagent[];
   /** Requests waiting after this one. */
   others: number;
   open: Open;
@@ -70,6 +79,7 @@ function ApprovalRequest({
         {t("notification.waiting")}
         {others > 0 && ` · ${t("notifications.approval.others", { count: others })}`}
       </p>
+      {request.subagent && <RequestOrigin id={request.subagent} subagents={subagents} />}
       <p className="line-clamp-2 break-words text-foreground">
         <span className="font-medium">{request.tool}</span> {request.summary}
       </p>
@@ -127,6 +137,7 @@ export async function showApproval(session: SessionRecord, open: Open) {
     }
     return;
   }
+  const running = request.subagent ? await sessions.subagents(id) : [];
   notice({
     id: sessionNotice(id),
     projectId,
@@ -138,6 +149,7 @@ export async function showApproval(session: SessionRecord, open: Open) {
         key={request.id}
         session={id}
         request={request}
+        subagents={running.map((item) => item.subagent)}
         others={others.length}
         open={open}
       />

@@ -1,7 +1,15 @@
-import type { GuestChoice, ModelChoice } from "#lib/models";
+import type { ModelChoice } from "#lib/models";
 import { sessions } from "@kira/ipc";
-import type { Effort, PermissionMode, ProjectId, SessionId, Workspace } from "@kira/ipc";
+import type {
+  Effort,
+  PermissionMode,
+  ProjectId,
+  ProviderId,
+  SessionId,
+  Workspace,
+} from "@kira/ipc";
 
+import { adoptGuestModels } from "../agents/guest-models";
 import { useChat } from "./store";
 
 /** What a new session needs, chosen in the message box before its first message. */
@@ -25,7 +33,8 @@ const titleOf = (text: string) => text.trim().split("\n")[0]?.slice(0, 60) || "â
 
 /**
  * Sends a message. While the agent works it waits until the agent reads it. Without an open session the first message creates one, in the project folder or
- * in a new worktree, and opens it with `open`.
+ * in a new worktree, and opens it with `open`. The agent of the session gives each agent in
+ * `mentions` its task.
  *
  * # Errors
  *
@@ -37,6 +46,7 @@ export async function sendMessage(
   images: number[],
   target: NewSessionTarget | null,
   open: (id: SessionId) => void,
+  mentions: ProviderId[] = [],
 ) {
   let id = session;
   if (!id) {
@@ -57,6 +67,7 @@ export async function sendMessage(
     id = record.id;
     await useChat.getState().open(id);
     open(id);
+    await adoptGuestModels(id);
   }
   const chat = useChat.getState();
   const { key, waits } = chat.addUser(id, text, images.length);
@@ -64,7 +75,7 @@ export async function sendMessage(
     chat.setState(id, "working");
   }
   try {
-    chat.attachMessage(id, key, await sessions.send(id, text, images));
+    chat.attachMessage(id, key, await sessions.send(id, text, images, mentions));
   } catch (error) {
     if (waits) {
       // The turn in progress goes on without it.
@@ -72,29 +83,6 @@ export async function sendMessage(
     } else {
       chat.setState(id, "done");
     }
-    throw error;
-  }
-}
-
-/**
- * Asks a guest agent to answer a message of an open session, next to the session's own agent.
- *
- * # Errors
- *
- * Rejects if the message cannot be sent.
- */
-export async function askGuest(id: SessionId, guest: GuestChoice, text: string, images: number[]) {
-  const chat = useChat.getState();
-  const { provider, model, effort } = guest;
-  const key = chat.addQuestion(id, provider, text, images.length);
-  try {
-    chat.attachMessage(
-      id,
-      key,
-      await sessions.askGuest(id, provider, { model, effort }, text, images),
-    );
-  } catch (error) {
-    chat.dropQuestion(id, key);
     throw error;
   }
 }

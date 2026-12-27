@@ -12,6 +12,7 @@ import {
 } from "@kira/ui/components/collapsible";
 
 import { useText } from "../preferences/store";
+import { RequestOrigin } from "./request-origin";
 import { useChat } from "./store";
 
 /** What the agent wants to do and the three answers: allow it, allow the tool for the session, or deny. */
@@ -27,9 +28,6 @@ export function ApprovalCard({
   const t = useText();
   const [answering, setAnswering] = useState(false);
   const answered = useChat((state) => state.answered);
-  const origin = request.subagent
-    ? (subagents.find((item) => item.id === request.subagent)?.name ?? request.subagent)
-    : null;
 
   const answer = (decision: PermissionDecision) => {
     setAnswering(true);
@@ -52,9 +50,7 @@ export function ApprovalCard({
         <ShieldQuestionIcon className="size-4 shrink-0 text-warning" />
         {t("chat.approval.question")}
       </div>
-      {origin && (
-        <p className="text-muted-foreground">{t("chat.approval.fromSubagent", { name: origin })}</p>
-      )}
+      {request.subagent && <RequestOrigin id={request.subagent} subagents={subagents} />}
       <p className="min-w-0 break-words">
         <span className="font-medium">{request.tool}</span>
         <span className="text-muted-foreground"> {request.summary}</span>

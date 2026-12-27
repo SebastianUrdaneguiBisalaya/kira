@@ -1,53 +1,74 @@
-import { OpenAIDark } from "@ridemountainpig/svgl-react";
-import { ReplyIcon } from "lucide-react";
+import { ClaudeAI, OpenAIDark } from "@ridemountainpig/svgl-react";
+import { CheckIcon, ChevronRightIcon } from "lucide-react";
+import type { ComponentType, SVGProps } from "react";
 
 import { Badge } from "@kira/ui/components/badge";
 import { Bubble, BubbleContent } from "@kira/ui/components/bubble";
-import { Button } from "@kira/ui/components/button";
 import { Message, MessageContent } from "@kira/ui/components/message";
 
-/** A question for Codex inside a session of Claude, and its answer. */
+type Icon = ComponentType<SVGProps<SVGSVGElement>>;
+
+/** An agent as the chat shows it inside a message. */
+function Mention({ name, Icon }: { name: string; Icon: Icon }) {
+  return (
+    <Badge variant="outline" className="bg-background align-baseline">
+      <Icon aria-hidden="true" />
+      {name}
+    </Badge>
+  );
+}
+
+const tasks = [
+  { agent: "Claude Code", Icon: ClaudeAI, title: "Test expired and reused codes" },
+  { agent: "Codex", Icon: OpenAIDark, title: "Look for ways to use a coupon twice" },
+];
+
+/** A message that shares work between two agents, their tasks and the answer with both results. */
 export function GuestChat() {
   return (
-    <>
-      <Message>
+    <div data-part="guest" className="flex flex-col gap-3">
+      <Message align="end">
         <MessageContent>
-          <Bubble variant="ghost">
+          <Bubble align="end" variant="secondary">
             <BubbleContent>
-              Coupons are applied to the total, and expired codes are rejected. The tests pass.
+              <Mention name="Claude Code" Icon={ClaudeAI} /> test the coupons and{" "}
+              <Mention name="Codex" Icon={OpenAIDark} /> check if one can be used twice
             </BubbleContent>
           </Bubble>
         </MessageContent>
       </Message>
-      <div data-part="guest" className="flex flex-col gap-3">
-        <Message align="end">
-          <MessageContent>
-            <Badge variant="outline" className="self-end">
-              <OpenAIDark aria-hidden="true" className="size-3.5 shrink-0" />
-              Codex
+      {tasks.map(({ agent, Icon, title }) => (
+        <section
+          key={agent}
+          className="flex min-w-0 flex-col gap-2 rounded-xl border border-border/60 p-3 text-sm"
+        >
+          <header className="flex items-center gap-1.5">
+            <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+              {agent}
+            </span>
+            <span className="min-w-0 flex-1 truncate">{title}</span>
+            <Badge variant="outline">
+              <CheckIcon />
+              Done
             </Badge>
-            <Bubble align="end" variant="secondary">
-              <BubbleContent>Could a coupon be used twice?</BubbleContent>
-            </Bubble>
-          </MessageContent>
-        </Message>
-        <section className="flex min-w-0 flex-col gap-2 rounded-xl border border-border/60 p-3 text-sm">
-          <header className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <OpenAIDark aria-hidden="true" className="size-3.5 shrink-0" />
-            Codex
           </header>
-          <p>
-            Yes. Two orders sent at the same time both see the code as unused. Mark it as used in
-            the same transaction that creates the order.
+          <p className="flex items-center gap-1 text-xs text-muted-foreground">
+            <ChevronRightIcon className="size-3.5" />
+            What it wrote
           </p>
-          <footer>
-            <Button variant="outline" size="sm">
-              <ReplyIcon />
-              Send to Claude
-            </Button>
-          </footer>
         </section>
-      </div>
-    </>
+      ))}
+      <Message>
+        <MessageContent>
+          <Bubble variant="ghost">
+            <BubbleContent>
+              Claude Code’s tests pass. Codex found that two orders sent at the same time can use
+              the same code: mark it as used in the transaction that creates the order.
+            </BubbleContent>
+          </Bubble>
+        </MessageContent>
+      </Message>
+    </div>
   );
 }

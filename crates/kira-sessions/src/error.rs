@@ -32,6 +32,10 @@ pub enum Error {
     #[error("{0}")]
     Guest(String),
 
+    /// The session's agent cannot give tasks to others.
+    #[error("this agent cannot give tasks to other agents")]
+    NoTools,
+
     /// The agent gave a task without saying what to do.
     #[error("the task is empty")]
     EmptyTask,

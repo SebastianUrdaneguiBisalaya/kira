@@ -14,11 +14,11 @@ use kira_core::{
 };
 use kira_git::{Removal, Repository};
 use kira_sessions::{
-    Change, Error, GuestUpdate, LeftoverState, Review, SessionManager, SessionUpdate, Workspace,
+    Change, Error, LeftoverState, Review, SessionManager, SessionUpdate, Workspace,
 };
 use kira_storage::{
-    AgentModel, NewSession, ProjectId, ProviderLimits, Storage, TaskRecord, TaskState, Turn,
-    TurnResult,
+    AgentModel, NewSession, ProjectId, ProviderLimits, Storage, TaskRecord, TaskState, TaskSummary,
+    Turn, TurnResult,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -70,6 +70,7 @@ impl Agent {
 
 struct TestDriver {
     id: &'static str,
+    tools: bool,
     agents: Mutex<Vec<Agent>>,
 }
 
@@ -77,6 +78,7 @@ impl TestDriver {
     fn new(id: &'static str) -> Arc<Self> {
         Arc::new(Self {
             id,
+            tools: true,
             agents: Mutex::default(),
         })
     }
@@ -134,7 +136,7 @@ impl AgentDriver for TestDriver {
         Capabilities {
             permission_modes: vec![PermissionMode::Ask, PermissionMode::Plan],
             efforts: vec![Effort::Low, Effort::High],
-            tools: true,
+            tools: self.tools,
             ..Capabilities::default()
         }
     }
@@ -307,27 +309,6 @@ impl App {
         .expect("the change happens");
     }
 
-    async fn try_ask(&self, id: &SessionId, agent: &str) -> Result<i64, Error> {
-        let agent = ProviderId::new(agent);
-        let asked = self.manager.ask_guest(id, &agent, model(None), "x".into());
-        asked.await
-    }
-
-    /// Asks the other provider in a session, once its agent is there.
-    async fn ask(&self, id: &SessionId, text: &str) -> Agent {
-        let index = self.other.agents.lock().expect("lock").len();
-        self.manager
-            .ask_guest(
-                id,
-                &ProviderId::new("other"),
-                model(Some(Effort::High)),
-                text.into(),
-            )
-            .await
-            .expect("asks");
-        self.guest_at(index).await
-    }
-
     /// Waits until the other provider's agent at `index` has its message.
     async fn guest_at(&self, index: usize) -> Agent {
         tokio::time::timeout(Duration::from_secs(5), async {
@@ -343,23 +324,6 @@ impl App {
         })
         .await
         .expect("the guest starts")
-    }
-
-    /// Waits until the guest ends. Returns its answer and why it failed.
-    async fn guest_end(&mut self) -> (Option<String>, Option<String>) {
-        tokio::time::timeout(Duration::from_secs(5), async {
-            loop {
-                let update = self.updates.recv().await.expect("updates");
-                if let Change::Guest {
-                    update: GuestUpdate::Finished { answer, error, .. },
-                } = update.change
-                {
-                    return (answer.map(|stored| stored.message.text), error);
-                }
-            }
-        })
-        .await
-        .expect("the guest ends")
     }
 
     async fn state(&self, id: &SessionId) -> SessionState {
@@ -674,155 +638,6 @@ async fn shutdown_stops_every_agent_and_refuses_new_ones() {
         app.manager.send(&first, "late".into()).await,
         Err(Error::ShuttingDown)
     ));
-}
-
-#[tokio::test]
-async fn a_guest_answers_without_touching_the_session() {
-    let mut app = App::new().await;
-    let id = app.session().await;
-    app.manager.send(&id, "go".into()).await.expect("sends");
-    let guest = app.ask(&id, "What do you think?").await;
-
-    assert_eq!(guest.mode, PermissionMode::Plan);
-    let told = guest.prompts.lock().expect("lock")[0].clone();
-    assert!(told.contains("go") && told.ends_with("What do you think?"));
-    let own = app.try_ask(&id, "test").await;
-    assert!(matches!(own, Err(Error::OwnAgent)));
-    let second = app.try_ask(&id, "other").await;
-    assert!(matches!(second, Err(Error::Busy)));
-
-    // It cannot be allowed to do anything.
-    let request = request("write");
-    guest
-        .emit(AgentEvent::PermissionRequested {
-            request: request.clone(),
-        })
-        .await;
-    guest.emit(reply("Looks good")).await;
-    guest.emit(AgentEvent::TurnCompleted).await;
-
-    assert_eq!(app.guest_end().await, (Some("Looks good".into()), None));
-    assert_eq!(
-        *guest.answers.lock().expect("lock"),
-        [(request.id, PermissionDecision::Deny)]
-    );
-    assert!(guest.is_stopped());
-    assert!(app.manager.guest(&id).is_none());
-    assert!(app.manager.pending_permissions(&id).is_empty());
-    // The session's own agent goes on with its turn, and was told nothing.
-    assert!(!app.driver.agent(0).is_stopped());
-    assert_eq!(*app.driver.agent(0).prompts.lock().expect("lock"), ["go"]);
-    assert_eq!(app.state(&id).await, SessionState::Working);
-    assert_eq!(
-        app.history(&id).await,
-        ["go", "What do you think?", "Looks good"]
-    );
-}
-
-#[tokio::test]
-async fn a_guest_gets_the_chosen_effort_if_its_provider_has_it() {
-    let app = App::new().await;
-    let id = app.session().await;
-    let other = ProviderId::new("other");
-
-    let refused = app
-        .manager
-        .ask_guest(&id, &other, model(Some(Effort::Max)), "x".into())
-        .await;
-    assert!(matches!(
-        refused,
-        Err(Error::Agent(AgentError::UnsupportedEffort))
-    ));
-    assert!(app.manager.guest(&id).is_none());
-
-    let guest = app.ask(&id, "Why?").await;
-    assert_eq!(guest.effort, Some(Effort::High));
-}
-
-#[tokio::test]
-async fn the_limits_of_a_guest_are_saved_under_its_own_provider() {
-    let mut app = App::new().await;
-    let id = app.session().await;
-    app.manager.send(&id, "hi".into()).await.expect("sends");
-    let own = AgentEvent::Limits {
-        limits: limits(10.0),
-    };
-    app.driver.agent(0).emit(own.clone()).await;
-    app.wait_for(&id, event(own)).await;
-
-    let guest = app.ask(&id, "Why?").await;
-    let reported = AgentEvent::Limits {
-        limits: limits(50.0),
-    };
-    guest.emit(reported.clone()).await;
-    // Announced once saved, while the guest still works.
-    app.wait_for(&id, event(reported)).await;
-
-    assert_eq!(
-        app.storage.usage_limits().await.expect("reads"),
-        stored_limits(10.0, 50.0)
-    );
-}
-
-#[tokio::test]
-async fn a_stopped_guest_keeps_what_it_wrote_and_leaves_nothing_running() {
-    let mut app = App::new().await;
-    let id = app.session().await;
-    let guest = app.ask(&id, "Explain").await;
-    guest.emit(spent(7)).await;
-    assert_eq!(app.manager.active_sessions(), 1);
-    let half = || AgentEvent::TextDelta {
-        text: "Half".into(),
-    };
-    guest.emit(half()).await;
-    let written = Change::Guest {
-        update: GuestUpdate::Text {
-            text: "Half".into(),
-        },
-    };
-    app.wait_for(&id, written).await;
-    assert_eq!(app.manager.guest(&id).expect("runs").text, "Half");
-
-    app.manager.stop_guest(&id).await;
-
-    assert!(guest.is_stopped());
-    assert_eq!(app.manager.active_sessions(), 0);
-    assert_eq!(app.guest_end().await, (Some("Half".into()), None));
-    assert_eq!(app.history(&id).await, ["Explain", "Half"]);
-
-    // One that exits by itself says so.
-    let guest = app.ask(&id, "Again").await;
-    guest.events.lock().expect("lock").take();
-    let (answer, error) = app.guest_end().await;
-    assert!(answer.is_none() && error.is_some());
-    let guest = |tokens, result| ("other".to_owned(), tokens, Some(result));
-    assert_eq!(
-        turns(&app).await,
-        [guest(7, TurnResult::Stopped), guest(0, TurnResult::Failed)]
-    );
-    // It is not part of what the session shows.
-    let shown = app.storage.session_usage(id).await.expect("reads");
-    assert_eq!(shown.input_tokens, 0);
-}
-
-#[tokio::test]
-async fn quitting_and_deleting_end_the_guest() {
-    let app = App::new().await;
-    let (first, second) = (app.session().await, app.session().await);
-    let deleted = app.ask(&first, "one").await;
-    let quit = app.ask(&second, "two").await;
-
-    app.manager
-        .delete(&first, Removal::Safe)
-        .await
-        .expect("deletes");
-    assert!(deleted.is_stopped());
-    assert!(!quit.is_stopped());
-
-    app.manager.shutdown().await.expect("shuts down");
-    assert!(quit.is_stopped());
-    let late = app.try_ask(&second, "other").await;
-    assert!(matches!(late, Err(Error::ShuttingDown)));
 }
 
 fn request(id: &str) -> PermissionRequest {
@@ -1634,6 +1449,15 @@ async fn a_guest_reviews_the_changes_without_writing_in_the_chat() {
         .review(&id, &agent, model(Some(Effort::Low)))
         .await;
     assert!(matches!(clean, Err(Error::NothingToReview)));
+    let refused = async |agent: &str, effort| {
+        let agent = ProviderId::new(agent);
+        app.manager.review(&id, &agent, model(effort)).await
+    };
+    assert!(matches!(refused("test", None).await, Err(Error::OwnAgent)));
+    assert!(matches!(
+        refused("other", Some(Effort::Max)).await,
+        Err(Error::Agent(AgentError::UnsupportedEffort))
+    ));
     std::fs::write(path.join("new.txt"), "one\ntwo\n").expect("writes");
 
     let (guest, review) = start_review(&app, &id).await;
@@ -1643,8 +1467,9 @@ async fn a_guest_reviews_the_changes_without_writing_in_the_chat() {
     let told = guest.prompts.lock().expect("lock")[0].clone();
     assert!(told.contains("### new.txt\n    1 +one\n    2 +two\n"));
     assert_eq!(app.manager.active_sessions(), 1);
-    // It is no answer of the chat.
-    assert!(app.manager.guest(&id).is_none());
+    // One at a time.
+    let second = app.manager.review(&id, &agent, model(None)).await;
+    assert!(matches!(second, Err(Error::Busy)));
     let answer = r#"{"findings": [{"path": "new.txt", "line": 2, "comment": "Typo"}]}"#;
     guest.emit(reply(answer)).await;
     guest.emit(AgentEvent::TurnCompleted).await;
@@ -2234,6 +2059,14 @@ async fn a_single_child_can_be_stopped() {
     assert!(told(&parent, 2).await.contains("stopped by the user"));
     assert_eq!(parent.prompts.lock().expect("lock").len(), 2);
     assert!(!three.is_stopped() && !parent.is_stopped());
+    // One that ended is not stopped again.
+    app.manager.stop_task(&id, stopped).await;
+    let last = app.manager.subagents(&id).len();
+    assert_eq!(last, 1);
+    let working = app.storage.task_summaries(id.clone(), 0, None).await;
+    let third = working.expect("reads")[2].id;
+    app.manager.stop_task(&id, third).await;
+    assert!(three.is_stopped());
 }
 
 #[tokio::test]
@@ -2592,4 +2425,185 @@ async fn in_plan_mode_tasks_only_read() {
     assert!(refused.expect_err("refused").contains("only read"));
     let (_, child) = app.give(&tools, task_for("other")).await;
     assert_eq!(child.mode, plan);
+}
+
+impl App {
+    /// Sends a message that mentions these agents.
+    async fn mention(&self, id: &SessionId, text: &str, agents: &[&str]) -> Result<i64, Error> {
+        let agents: Vec<_> = agents.iter().copied().map(ProviderId::new).collect();
+        let sent = self.manager.send_mentioning(id, text.into(), &agents);
+        sent.await
+    }
+
+    /// The agents each message mentions that were given no task, as the history has them.
+    async fn not_started(&self, id: &SessionId) -> Vec<Vec<ProviderId>> {
+        let page = self.storage.messages(id.clone(), None, 0).await;
+        let items = page.expect("history").items.into_iter();
+        items.map(|stored| stored.not_started).collect()
+    }
+}
+
+#[tokio::test]
+async fn a_message_with_mentions_goes_whole_to_the_agent_of_the_session() {
+    let mut app = App::new().await;
+    let (id, parent, tools) = app.with_tools().await;
+    parent.emit(AgentEvent::TurnCompleted).await;
+    app.shown(&id, SessionState::Done).await;
+
+    let text = "@test do this and @other do that";
+    let sent = app.mention(&id, text, &["test", "other", "test"]).await;
+    let sent = sent.expect("sends");
+    let prompt = told(&parent, 2).await;
+    assert!(prompt.starts_with(text) && prompt.contains("`@test`, `@other` mean"));
+    // What Kira adds is not part of the conversation.
+    assert_eq!(app.history(&id).await, ["go", text]);
+    assert!(app.other.agents.lock().expect("lock").is_empty());
+
+    // Also one like itself is another agent.
+    let own = call(&tools, "start_task", task_for("test")).await;
+    let own = own.expect("starts")["task"].as_i64().expect("number");
+    let child = eventually(async || app.driver.agents.lock().expect("lock").get(1).cloned()).await;
+    told(&child, 1).await;
+    let started = app.storage.task_summaries(id.clone(), sent, None).await;
+    let started = started.expect("reads").remove(0);
+    assert_eq!((started.id, started.message_id), (own, sent));
+    app.wait_for(
+        &id,
+        Change::Task {
+            task: started.clone(),
+        },
+    )
+    .await;
+
+    // What it wrote can be read while it works.
+    let manager = app.manager.clone();
+    let read = async || manager.task_text(&id, own).await.expect("reads");
+    assert_eq!(read().await, None);
+    let text = "so far".into();
+    child.emit(AgentEvent::TextDelta { text }).await;
+    eventually(async || (read().await.as_deref() == Some("so far")).then_some(())).await;
+
+    // The turn ends, but the agent goes on with the result and may start the other one then.
+    parent.emit(AgentEvent::TurnCompleted).await;
+    app.wait_for(&id, event(AgentEvent::TurnCompleted)).await;
+    finish(&child, "result").await;
+    told(&parent, 3).await;
+    assert_eq!(app.not_started(&id).await, [[], []]);
+    let ended = Change::Task {
+        task: TaskSummary {
+            state: TaskState::Done,
+            ..started
+        },
+    };
+    app.wait_for(&id, ended).await;
+    assert_eq!(read().await.as_deref(), Some("result"));
+    let (_, other) = app.give(&tools, task_for("other")).await;
+    finish(&other, "that").await;
+    told(&parent, 4).await;
+    parent.emit(AgentEvent::TurnCompleted).await;
+    app.shown(&id, SessionState::Done).await;
+    assert_eq!(app.not_started(&id).await, [[], []]);
+}
+
+#[tokio::test]
+async fn tells_about_a_mentioned_agent_that_was_not_started() {
+    let mut app = App::new().await;
+    let (id, parent, tools) = app.with_tools().await;
+    // It waits for the turn in progress, like any other message.
+    let sent = app.mention(&id, "@test and @other", &["test", "other"]);
+    let sent = sent.await.expect("sends");
+    let (_, child) = app.give(&tools, task_for("other")).await;
+    finish(&child, "done").await;
+    told(&parent, 3).await;
+    eventually(async || app.manager.subagents(&id).is_empty().then_some(())).await;
+    // Another turn follows, so it may still start it.
+    parent.emit(AgentEvent::TurnFollows).await;
+    parent.emit(AgentEvent::TurnCompleted).await;
+    app.wait_for(&id, event(AgentEvent::TurnCompleted)).await;
+    assert_eq!(app.not_started(&id).await, [[], []]);
+
+    parent.emit(AgentEvent::TurnCompleted).await;
+    let missing = vec![ProviderId::new("test")];
+    let told = Change::NotStarted {
+        message_id: sent,
+        agents: missing.clone(),
+    };
+    app.wait_for(&id, told).await;
+    assert_eq!(app.not_started(&id).await, [vec![], missing.clone()]);
+
+    // It is told once, and not when the user stopped the session.
+    app.shown(&id, SessionState::Done).await;
+    app.mention(&id, "@test", &["test"]).await.expect("sends");
+    app.manager.stop(&id).await.expect("stops");
+    app.manager.send(&id, "go on".into()).await.expect("sends");
+    app.driver.agent(1).emit(AgentEvent::TurnCompleted).await;
+    app.wait_for(&id, event(AgentEvent::TurnCompleted)).await;
+    let all = app.not_started(&id).await;
+    assert_eq!(all, [vec![], missing, vec![], vec![]]);
+}
+
+#[tokio::test]
+async fn refuses_to_mention_an_agent_that_cannot_do_tasks() {
+    let app = App::new().await;
+    let id = app.session().await;
+    let unknown = app.mention(&id, "@nobody", &["nobody"]).await;
+    assert!(matches!(unknown, Err(Error::UnknownProvider(_))));
+    let mut settings = app.storage.settings().await.expect("settings");
+    settings.disabled_agents = vec![ProviderId::new("other")];
+    app.storage.save_settings(settings).await.expect("saves");
+    let disabled = app.mention(&id, "@other", &["other"]).await;
+    assert!(matches!(disabled, Err(Error::UnknownProvider(_))));
+    // Nothing was sent.
+    assert!(app.history(&id).await.is_empty());
+    assert!(app.driver.agents.lock().expect("lock").is_empty());
+}
+
+#[tokio::test]
+async fn an_agent_without_the_tools_gets_no_mentions() {
+    let driver = Arc::new(TestDriver {
+        id: "test",
+        tools: false,
+        agents: Mutex::default(),
+    });
+    let mut app = App::new().await;
+    let drivers: Vec<Arc<dyn AgentDriver>> = vec![driver, app.other.clone()];
+    app.manager = SessionManager::new(app.storage.clone(), drivers, app.worktrees.0.clone());
+    let id = app.session().await;
+    let refused = app.mention(&id, "@other", &["other"]).await;
+    assert!(matches!(refused, Err(Error::NoTools)));
+    app.manager.send(&id, "hi".into()).await.expect("sends");
+}
+
+#[tokio::test]
+async fn a_task_uses_the_model_chosen_for_its_agent() {
+    let app = App::new().await;
+    let id = app.session().await;
+    app.manager.send(&id, "go".into()).await.expect("sends");
+    let tools = app.driver.agent(0).tools.expect("tools");
+    let other = ProviderId::new("other");
+    let used = async || {
+        let (task, _) = app.give(&tools, task_for("other")).await;
+        let task = app.storage.task(id.clone(), task).await.expect("stored");
+        (task.task.model.to_string(), task.task.effort)
+    };
+    let choice = |name: &str| AgentModel {
+        model: ModelId::new(name),
+        effort: Some(Effort::High),
+    };
+
+    // From the least to the most specific choice.
+    let mut settings = app.storage.settings().await.expect("settings");
+    settings.session_provider = Some(other.clone());
+    settings.session_model = Some(ModelId::new("new sessions"));
+    let saved = app.storage.save_settings(settings.clone()).await;
+    saved.expect("saves");
+    assert_eq!(used().await, ("new sessions".into(), None));
+    settings.agent_models = [(other.clone(), choice("settings"))].into();
+    app.storage.save_settings(settings).await.expect("saves");
+    assert_eq!(used().await, ("settings".into(), Some(Effort::High)));
+    let chosen = app
+        .storage
+        .set_guest_model(id.clone(), other, choice("here"));
+    chosen.await.expect("saves");
+    assert_eq!(used().await, ("here".into(), Some(Effort::High)));
 }

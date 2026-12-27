@@ -1,9 +1,10 @@
 import { useEffect } from "react";
 
 import { confirmQuit, dialogs, notifications, sessions, settings } from "@kira/ipc";
-import type { Feed, SessionId, SessionState } from "@kira/ipc";
+import type { Feed, ProviderId, SessionId, SessionState } from "@kira/ipc";
 
-import { enqueueEvent, enqueueGuest } from "../chat/feed";
+import { useAgents } from "../agents/store";
+import { enqueueEvent, enqueueTask } from "../chat/feed";
 import { useChat } from "../chat/store";
 import { loadLimits } from "../limits/store";
 import { refreshApproval, showApproval, showQuestions } from "../notifications/approval-notice";
@@ -64,6 +65,22 @@ async function notify(id: SessionId, state: SessionState, open: Open) {
   notifications.show(title, text(reason));
 }
 
+/** Tells the user, wherever they are, that some agents they mentioned were given no task. */
+async function tellNotStarted(id: SessionId, agents: ProviderId[], open: Open) {
+  const { title, projectId } = await sessions.get(id);
+  const names = useAgents.getState().usable?.names;
+  notice({
+    id: `not-started:${id}`,
+    projectId,
+    kind: "warning",
+    title,
+    description: text("chat.mention.notStarted", {
+      names: agents.map((agent) => names?.[agent] ?? agent).join(", "),
+    }),
+    action: { label: text("notifications.openSession"), onClick: () => open(id) },
+  });
+}
+
 /** Asks before quitting would interrupt an agent. */
 async function confirmInterrupting(activeSessions: number) {
   const question = text("quit.question", { count: activeSessions });
@@ -100,8 +117,12 @@ async function handle(message: Feed, open: Open) {
     ) {
       await refreshApproval(message.update.sessionId, open);
     }
-  } else if (message.type === "update" && message.update.change.kind === "guest") {
-    enqueueGuest(message.update.sessionId, message.update.change.update);
+  } else if (message.type === "update" && message.update.change.kind === "task") {
+    enqueueTask(message.update.sessionId, message.update.change.task);
+  } else if (message.type === "update" && message.update.change.kind === "notStarted") {
+    const { messageId, agents } = message.update.change;
+    useChat.getState().setNotStarted(message.update.sessionId, messageId, agents);
+    await tellNotStarted(message.update.sessionId, agents, open);
   } else if (message.type === "update" && message.update.change.kind === "extensions") {
     useChat.getState().setExtensions(message.update.sessionId, message.update.change.extensions);
   } else if (message.type === "update" && message.update.change.kind === "state") {

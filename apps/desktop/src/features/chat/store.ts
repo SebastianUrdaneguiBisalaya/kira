@@ -7,7 +7,7 @@ import type {
   Answered,
   ContextUse,
   ExtensionUse,
-  GuestUpdate,
+  Page,
   PermissionRequest,
   ProviderId,
   QuestionRequest,
@@ -16,6 +16,7 @@ import type {
   SessionState,
   StoredMessage,
   Subagent,
+  TaskSummary,
   TurnExtensions,
   Usage,
 } from "@kira/ipc";
@@ -29,10 +30,12 @@ export type Item =
       text: string;
       images: number;
       messageId: number | null;
-      /** The guest agent it was for; `null` for the session's own. */
+      /** The guest agent it was for, in older versions; `null` for the session's own. */
       guest: ProviderId | null;
+      /** The agents it mentions that were given no task. */
+      notStarted: ProviderId[];
     }
-  /** `guest` is the guest agent that wrote it; `null` for the session's own. */
+  /** `guest` is the guest agent that wrote it, in older versions; `null` for the session's own. */
   | { kind: "assistant"; key: string; text: string; streaming: boolean; guest: ProviderId | null }
   | { kind: "reasoning"; key: string; text: string; startedAt: number; seconds: number | null }
   | {
@@ -47,6 +50,8 @@ export type Item =
       /** The detail is Markdown (a skill's instructions), not plain output. */
       markdown: boolean;
     }
+  /** A task the agent gave to another one. */
+  | { kind: "task"; key: string; task: TaskSummary }
   | { kind: "failure"; key: string; message: string };
 
 /** A message of the user, in the timeline or waiting for the agent. */
@@ -65,15 +70,6 @@ export interface Totals {
   context: number;
 }
 
-/** Another agent, answering one message of the session. */
-export interface Guest {
-  agent: ProviderId;
-  /** Its answer so far. */
-  text: string;
-  /** The tool it used last, while it writes nothing. */
-  tool: string | null;
-}
-
 export interface Chat {
   items: Item[];
   /** Messages sent during the turn that the agent has not read yet, oldest first. */
@@ -88,8 +84,6 @@ export interface Chat {
   /** Questions of the agent the user has not answered. Some outlive the turn. */
   questions: QuestionRequest[];
   subagents: Subagent[];
-  /** The guest agent answering now, next to the session's own. */
-  guest: Guest | null;
   /** When each running subagent started, in milliseconds since the Unix epoch. */
   subagentSince: Record<string, number>;
   totals: Totals;
@@ -137,7 +131,7 @@ const asksFor = (tasks: Subagent[], request: { subagent: string | null }) =>
 const waitingIds = (chat: Chat) =>
   chat.queued.flatMap((item) => (item.messageId === null ? [] : [item.messageId]));
 
-const fromStored = ({ id, message, agent }: StoredMessage): Item =>
+const fromStored = ({ id, message, agent, notStarted }: StoredMessage): Item =>
   message.role === "user"
     ? {
         kind: "user",
@@ -146,6 +140,7 @@ const fromStored = ({ id, message, agent }: StoredMessage): Item =>
         images: 0,
         messageId: id,
         guest: agent,
+        notStarted,
       }
     : {
         kind: "assistant",
@@ -154,6 +149,44 @@ const fromStored = ({ id, message, agent }: StoredMessage): Item =>
         streaming: false,
         guest: agent,
       };
+
+const taskItem = (task: TaskSummary): Item => ({ kind: "task", key: `task-${task.id}`, task });
+
+/** A page of history with its tasks, each after the message it started from. Both are in order. */
+function withTasks(stored: StoredMessage[], tasks: TaskSummary[]): Item[] {
+  let placed = 0;
+  /** The tasks not placed yet that started before a message. */
+  const before = (messageId: number) => {
+    const from = placed;
+    while (placed < tasks.length && (tasks[placed]?.messageId ?? 0) < messageId) {
+      placed += 1;
+    }
+    return tasks.slice(from, placed).map(taskItem);
+  };
+  const items = stored.flatMap((message) => [...before(message.id), fromStored(message)]);
+  return [...items, ...tasks.slice(placed).map(taskItem)];
+}
+
+/** The tasks that started in a page of history, read before `before`. */
+const tasksIn = (id: SessionId, page: Page<StoredMessage, number>, before: number | null) =>
+  // The first page also has those that started before any message.
+  sessions.tasks(id, page.next === null ? 0 : (page.items[0]?.id ?? 0), before);
+
+/** Shows a task as it is now: a new one goes at the end. One that ended never works again. */
+function applyTask(items: Item[], task: TaskSummary): Item[] {
+  const next = taskItem(task);
+  return items.some((item) => item.key === next.key)
+    ? items.map((item) =>
+        item.kind === "task" &&
+        item.key === next.key &&
+        (item.task.state === "working" || task.state !== "working")
+          ? next
+          : item,
+      )
+    : task.state === "working"
+      ? addAside(items, [next])
+      : items;
+}
 
 /**
  * Adds something that is not of the session's agent. What that agent is writing stays last: the
@@ -165,27 +198,6 @@ function addAside(items: Item[], added: Item[]): Item[] {
     (last?.kind === "assistant" && last.streaming) ||
     (last?.kind === "reasoning" && last.seconds === null);
   return writing ? [...items.slice(0, -1), ...added, last] : [...items, ...added];
-}
-
-/** The chat after something its guest did. */
-function reduceGuest(chat: Chat, update: GuestUpdate): Chat {
-  switch (update.type) {
-    case "text":
-      return chat.guest
-        ? { ...chat, guest: { ...chat.guest, text: chat.guest.text + update.text, tool: null } }
-        : chat;
-    case "tool": {
-      const tool = `${update.name} ${update.summary}`.trim();
-      return chat.guest ? { ...chat, guest: { ...chat.guest, tool } } : chat;
-    }
-    case "finished": {
-      const added: Item[] = update.answer ? [fromStored(update.answer)] : [];
-      if (update.error !== null) {
-        added.push({ kind: "failure", key: nextKey(), message: update.error });
-      }
-      return { ...chat, guest: null, items: addAside(chat.items, added) };
-    }
-  }
 }
 
 function totalsOf(usage: Usage, context: ContextUse): Totals {
@@ -434,12 +446,10 @@ interface ChatState {
    * there anymore.
    */
   reveal: (id: SessionId, messageId: number) => Promise<string | null>;
-  /** Applies what the guest did. */
-  applyGuest: (id: SessionId, update: GuestUpdate) => void;
-  /** Shows a message being sent to a guest, which starts to answer. Returns its key. */
-  addQuestion: (id: SessionId, agent: ProviderId, text: string, images: number) => string;
-  /** Removes a message that could not be sent to a guest. */
-  dropQuestion: (id: SessionId, key: string) => void;
+  /** Shows a task that started or ended. */
+  applyTask: (id: SessionId, task: TaskSummary) => void;
+  /** Records the agents a message mentions that were given no task. */
+  setNotStarted: (id: SessionId, messageId: number, agents: ProviderId[]) => void;
   /** Applies what the agent did. Ignored for sessions that were never opened. */
   apply: (id: SessionId, event: AgentEvent) => void;
   setState: (id: SessionId, state: SessionState) => void;
@@ -480,7 +490,7 @@ export const useChat = create<ChatState>()((set, get) => {
       if (get().chats[id]) {
         return;
       }
-      const [page, record, usage, context, permissions, questions, running, points, queued, guest] =
+      const [page, record, usage, context, permissions, questions, running, points, queued] =
         await Promise.all([
           sessions.messages(id, null, PAGE),
           sessions.get(id),
@@ -491,14 +501,16 @@ export const useChat = create<ChatState>()((set, get) => {
           sessions.subagents(id),
           sessions.restorePoints(id),
           sessions.queued(id),
-          sessions.guest(id),
         ]);
-      const extensions = await turnExtensions(id, page.items);
+      const [extensions, tasks] = await Promise.all([
+        turnExtensions(id, page.items),
+        tasksIn(id, page, null),
+      ]);
       // Another call may have opened it while this one was reading.
       if (get().chats[id]) {
         return;
       }
-      const items = page.items.map(fromStored);
+      const items = withTasks(page.items, tasks);
       const waits = (item: Item): item is UserItem =>
         item.kind === "user" && item.messageId !== null && queued.includes(item.messageId);
       const chat: Chat = {
@@ -511,7 +523,6 @@ export const useChat = create<ChatState>()((set, get) => {
         permissions,
         questions,
         subagents: running.map((item) => item.subagent),
-        guest: guest && { ...guest, tool: null },
         subagentSince: Object.fromEntries(
           running.map((item) => [item.subagent.id, Date.now() - item.elapsed.secs * 1000]),
         ),
@@ -520,12 +531,11 @@ export const useChat = create<ChatState>()((set, get) => {
         points: pointsOf(points),
       };
       set((state) => ({ chats: { ...state.chats, [id]: chat } }));
-      // It may have ended while the rest was read, and nobody would say so again.
-      if (guest && !(await sessions.guest(id)) && get().chats[id]?.guest) {
-        const chats = { ...get().chats };
-        delete chats[id];
-        set({ chats });
-        await get().open(id);
+      // One may have ended while the rest was read, and nobody would say so again.
+      if (tasks.some((task) => task.state === "working")) {
+        for (const task of await tasksIn(id, page, null)) {
+          get().applyTask(id, task);
+        }
       }
     },
 
@@ -537,11 +547,14 @@ export const useChat = create<ChatState>()((set, get) => {
       update(id, (current) => ({ ...current, loadingOlder: true }));
       try {
         const page = await sessions.messages(id, chat.older, PAGE);
-        const extensions = await turnExtensions(id, page.items);
+        const [extensions, tasks] = await Promise.all([
+          turnExtensions(id, page.items),
+          tasksIn(id, page, chat.older),
+        ]);
         update(id, (current) => ({
           ...current,
           extensions: { ...extensions, ...current.extensions },
-          items: [...page.items.map(fromStored), ...current.items],
+          items: [...withTasks(page.items, tasks), ...current.items],
           older: page.next,
           loadingOlder: false,
         }));
@@ -585,24 +598,17 @@ export const useChat = create<ChatState>()((set, get) => {
       return live;
     },
 
-    applyGuest: (id, change) => update(id, (chat) => reduceGuest(chat, change)),
+    applyTask: (id, task) =>
+      update(id, (chat) => ({ ...chat, items: applyTask(chat.items, task) })),
 
-    addQuestion: (id, agent, text, images) => {
-      const key = nextKey();
-      const item: Item = { kind: "user", key, text, images, messageId: null, guest: agent };
+    setNotStarted: (id, messageId, agents) =>
       update(id, (chat) => ({
         ...chat,
-        items: addAside(chat.items, [item]),
-        guest: { agent, text: "", tool: null },
-      }));
-      return key;
-    },
-
-    dropQuestion: (id, key) =>
-      update(id, (chat) => ({
-        ...chat,
-        items: chat.items.filter((item) => item.key !== key),
-        guest: null,
+        items: chat.items.map((item) =>
+          item.kind === "user" && item.messageId === messageId
+            ? { ...item, notStarted: agents }
+            : item,
+        ),
       })),
 
     apply: (id, event) => update(id, (chat) => reduce(chat, event, Date.now())),
@@ -622,7 +628,15 @@ export const useChat = create<ChatState>()((set, get) => {
     addUser: (id, text, images) => {
       const key = nextKey();
       const waits = (get().chats[id]?.state ?? "done") !== "done";
-      const item: UserItem = { kind: "user", key, text, images, messageId: null, guest: null };
+      const item: UserItem = {
+        kind: "user",
+        key,
+        text,
+        images,
+        messageId: null,
+        guest: null,
+        notStarted: [],
+      };
       update(id, (chat) =>
         waits
           ? { ...chat, queued: [...chat.queued, item] }
@@ -701,6 +715,7 @@ export const useChat = create<ChatState>()((set, get) => {
           images: 0,
           messageId: answers.messageId,
           guest: null,
+          notStarted: [],
         };
         return waits && chat.state !== "done"
           ? { ...chat, questions, queued: [...chat.queued, item] }
@@ -711,7 +726,7 @@ export const useChat = create<ChatState>()((set, get) => {
     prune: (keep) =>
       set((state) => {
         const idle = Object.entries(state.chats).filter(
-          ([id, chat]) => id !== keep && chat.state === "done" && chat.guest === null,
+          ([id, chat]) => id !== keep && chat.state === "done",
         );
         const dropped = idle.slice(0, Math.max(0, idle.length - KEPT)).map(([id]) => id);
         if (dropped.length === 0) {

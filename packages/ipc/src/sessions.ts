@@ -27,7 +27,6 @@ import type {
   QuestionRequest,
   RestorePoint,
   Review,
-  RunningGuest,
   RunningSubagent,
   SessionCursor,
   SessionFilter,
@@ -40,6 +39,7 @@ import type {
   SubagentId,
   SlashCommand,
   StoredMessage,
+  TaskSummary,
   TurnExtensions,
   Usage,
   Workspace,
@@ -109,30 +109,26 @@ export const sessions = {
   attachImage: (bytes: Uint8Array) => invoke<number>("attach_image", bytes),
   /**
    * Resolves to the id the message was stored with. During a turn the message waits until the
-   * agent reads it, which a `promptsRead` event tells.
+   * agent reads it, which a `promptsRead` event tells. The agent gives each one in `mentions` its
+   * task.
    */
-  send: (id: SessionId, text: string, images: number[] = []) =>
-    invoke<number>("send_message", { id, text, images }),
+  send: (id: SessionId, text: string, images: number[] = [], mentions: ProviderId[] = []) =>
+    invoke<number>("send_message", { id, text, images, mentions }),
   /**
-   * Asks another agent to answer one message, only reading. Its answer comes as `guest` changes.
-   * Resolves to the id the message was stored with.
+   * The tasks that started in a page of history: after message `from` and before `before`, or
+   * until now.
    */
-  askGuest: (
-    id: SessionId,
-    agent: ProviderId,
-    chosen: AgentModel,
-    text: string,
-    images: number[],
-  ) => invoke<number>("ask_guest", { id, agent, chosen, text, images }),
-  /** What was chosen for other agents in this session only. */
+  tasks: (id: SessionId, from: number, before: number | null) =>
+    invoke<TaskSummary[]>("session_tasks", { id, from, before }),
+  /** What the agent of a task wrote, also while it works. `null` if nothing. */
+  taskText: (id: SessionId, task: number) => invoke<string | null>("task_text", { id, task }),
+  /** Stops the agent of a task; the session goes on. */
+  stopTask: (id: SessionId, task: number) => invoke<void>("stop_task", { id, task }),
+  /** What was chosen for the agents that do tasks in this session only. */
   guestModels: (id: SessionId) =>
     invoke<Partial<Record<ProviderId, AgentModel>>>("guest_models", { id }),
   setGuestModel: (id: SessionId, agent: ProviderId, chosen: AgentModel) =>
     invoke<void>("set_guest_model", { id, agent, chosen }),
-  /** Stops the guest agent, keeping what it wrote. */
-  stopGuest: (id: SessionId) => invoke<void>("stop_guest", { id }),
-  /** The guest agent answering now, if any. */
-  guest: (id: SessionId) => invoke<RunningGuest | null>("running_guest", { id }),
   /**
    * Asks another agent to review the uncommitted changes, only reading. Resolves with what it found,
    * or `null` if it was stopped.

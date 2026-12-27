@@ -1,5 +1,5 @@
-import { BrainIcon, CheckIcon, LoaderCircleIcon, XIcon } from "lucide-react";
-import { Fragment, memo } from "react";
+import { BrainIcon, CheckIcon, LoaderCircleIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { Fragment, memo, useMemo } from "react";
 
 import { Markdown } from "#components/markdown";
 import { Badge } from "@kira/ui/components/badge";
@@ -16,6 +16,7 @@ import {
   TraceTitle,
 } from "@kira/ui/components/trace";
 
+import { useProviders } from "../agents/store";
 import { useText } from "../preferences/store";
 import { AgentName } from "./agent-name";
 import { AgentPill } from "./agent-pill";
@@ -119,7 +120,7 @@ function ToolLine({ item }: { item: Tool }) {
   return <Trace>{line}</Trace>;
 }
 
-/** What the user wrote, with the guest agent it was for as a pill where it was named. */
+/** What the user wrote, with the agents it mentions as pills. */
 function UserText({ text, mentions }: { text: string; mentions: Mention[] }) {
   return (
     <>
@@ -136,13 +137,18 @@ function UserText({ text, mentions }: { text: string; mentions: Mention[] }) {
 
 /** A message of the user. */
 function UserRow({ item }: { item: UserItem }) {
-  const { guest, text } = item;
-  const mentions = guest === null ? [] : findMentions(text, new Set([guest]));
+  const t = useText();
+  const { guest, text, notStarted } = item;
+  const names = useProviders()?.names;
+  const mentions = useMemo(
+    () => findMentions(text, new Set([...Object.keys(names ?? {}), ...(guest ? [guest] : [])])),
+    [text, names, guest],
+  );
   return (
     <Message align="end">
       <MessageContent>
         {/* Messages of older versions do not name in their text the agent they were for. */}
-        {guest !== null && mentions.length === 0 && (
+        {guest !== null && !mentions.some((mention) => mention.agent === guest) && (
           <Badge variant="outline" className="self-end">
             <AgentName agent={guest} />
           </Badge>
@@ -152,13 +158,21 @@ function UserRow({ item }: { item: UserItem }) {
             <UserText text={text} mentions={mentions} />
           </BubbleContent>
         </Bubble>
+        {notStarted.length > 0 && (
+          <p className="flex items-center gap-1.5 self-end text-xs text-warning">
+            <TriangleAlertIcon className="size-3.5 shrink-0" />
+            {t("chat.mention.notStarted", {
+              names: notStarted.map((agent) => names?.[agent] ?? agent).join(", "),
+            })}
+          </p>
+        )}
       </MessageContent>
     </Message>
   );
 }
 
 /** One row of the timeline. Memoized: only the row whose item changed renders again. */
-export const ItemRow = memo(function ItemRow({ item }: { item: Item }) {
+export const ItemRow = memo(function ItemRow({ item }: { item: Exclude<Item, { kind: "task" }> }) {
   switch (item.kind) {
     case "user":
       return <UserRow item={item} />;

@@ -20,7 +20,7 @@ use kira_core::{
     SessionHandle, SessionId, SessionState, Subagent, SubagentId,
 };
 use kira_git::{Removal, Repository};
-use kira_storage::{NewTask, SessionRecord, TaskState, Turn, TurnResult};
+use kira_storage::{NewTask, SessionRecord, TaskState, TaskSummary, Turn, TurnResult};
 use tokio::{
     sync::{mpsc, watch},
     time::sleep_until,
@@ -108,6 +108,8 @@ pub(crate) struct Child {
     /// Changes files in the folder of the session, for lack of git.
     in_folder: bool,
     asks: Mutex<Asks>,
+    /// What it wrote so far.
+    answer: Mutex<Answer>,
     replies: mpsc::Sender<Reply>,
     /// Set to ask it to stop.
     stop: watch::Sender<Option<Stop>>,
@@ -134,6 +136,10 @@ impl Child {
 
     fn asks(&self) -> MutexGuard<'_, Asks> {
         self.asks.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn answer(&self) -> MutexGuard<'_, Answer> {
+        self.answer.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The id the user sees for a request: agents choose theirs, and two can choose the same.
@@ -278,6 +284,15 @@ impl SessionManager {
         pending
     }
 
+    /// Stops the agent of a task, for the user. The agent that gave the task is told. Does nothing
+    /// if it already ended.
+    pub async fn stop_task(&self, session: &SessionId, task: i64) {
+        let mut children = self.shared.children(session).into_iter();
+        if let Some(child) = children.find(|child| child.id() == task) {
+            child.stop(Stop::User).await;
+        }
+    }
+
     /// Stops one child of a session. `false` if it is not one of its children.
     pub(crate) async fn stop_child(&self, session: &SessionId, id: &SubagentId) -> bool {
         let mut children = self.shared.children(session).into_iter();
@@ -360,18 +375,26 @@ impl SessionManager {
         };
         let in_folder = task.changes_files && repository.is_none();
         let place = self.place(&record.id, &task, in_folder)?;
-        let id = self
+        let summary = self
             .shared
             .storage
             .add_task(record.id.clone(), task.clone())
             .await?;
+        let id = summary.id;
         place.child.id.store(id, Ordering::Relaxed);
+        place.slot.was_started(&task.agent);
+        let started = Change::Task {
+            task: summary.clone(),
+        };
+        self.shared.publish(&record.id, started);
         let subagent = place.child.subagent();
         self.shared
             .publish_event(&record.id, AgentEvent::SubagentStarted { subagent });
         let manager = self.clone();
         tokio::spawn(async move {
-            manager.work(place, record, driver, task, repository).await;
+            manager
+                .work(place, record, driver, task, summary, repository)
+                .await;
         });
         Ok(id)
     }
@@ -388,6 +411,7 @@ impl SessionManager {
             started: Instant::now(),
             in_folder,
             asks: Mutex::default(),
+            answer: Mutex::default(),
             replies,
             stop,
             ended,
@@ -428,6 +452,7 @@ impl SessionManager {
         record: SessionRecord,
         driver: Arc<dyn AgentDriver>,
         task: NewTask,
+        mut summary: TaskSummary,
         repository: Option<Repository>,
     ) {
         let shared = &self.shared;
@@ -457,6 +482,10 @@ impl SessionManager {
             .finish_task(id, outcome.state, text, outcome.error.clone());
         // Opening Kira again settles one that could not be saved.
         let _ = saved.await;
+        summary.state = outcome.state;
+        summary.error.clone_from(&outcome.error);
+        summary.branch = kept.as_ref().map(|kept| kept.branch.clone());
+        shared.publish(&record.id, Change::Task { task: summary });
         let event = AgentEvent::SubagentFinished {
             id: place.child.subagent_id(),
         };
@@ -504,7 +533,6 @@ impl SessionManager {
     ) -> Outcome {
         let mut stopped = place.stopped.clone();
         let mut handle = None;
-        let mut answer = Answer::default();
         let mut measured = Measured::default();
         let ended = tokio::select! {
             () = async { let _ = stopped.wait_for(Option::is_some).await; } => None,
@@ -533,7 +561,6 @@ impl SessionManager {
                     handle.as_ref(),
                     session.events,
                     &told(task),
-                    &mut answer,
                     &mut measured,
                 )
                 .await
@@ -572,7 +599,7 @@ impl SessionManager {
         };
         Outcome {
             state,
-            text: answer.into_text(),
+            text: place.child.answer().text().to_owned(),
             error,
         }
     }
@@ -757,7 +784,6 @@ async fn converse(
     handle: &dyn SessionHandle,
     mut events: mpsc::Receiver<AgentEvent>,
     prompt: &Prompt,
-    answer: &mut Answer,
     measured: &mut Measured,
 ) -> Result<()> {
     handle.send(prompt).await?;
@@ -809,10 +835,10 @@ async fn converse(
         }
         match event {
             AgentEvent::TextDelta { text } => {
-                answer.push(&text);
+                child.answer().push(&text);
             }
             AgentEvent::Message { message } if message.role == Role::Assistant => {
-                answer.complete(&message.text);
+                child.answer().complete(&message.text);
             }
             AgentEvent::PermissionRequested { mut request } => {
                 if allowed.contains(&request.tool) {

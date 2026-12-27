@@ -9,7 +9,7 @@ import { Panel } from "./panel";
 import { Sidebar } from "./sidebar";
 import { StatusBar } from "./status-bar";
 
-/** What the window shows: the agent working, a comment on its diff, or the answer of another agent. */
+/** What the window shows: the agent working, a comment on its diff, or the work shared between agents. */
 export type Scene = "working" | "comments" | "guest";
 
 /**

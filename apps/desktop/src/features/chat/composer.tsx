@@ -12,7 +12,7 @@ import {
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import { changeGuest, defaultChoice, findModel } from "#lib/models";
-import type { ModelChoice } from "#lib/models";
+import type { GuestChoice, ModelChoice } from "#lib/models";
 import { dialogs, sessions } from "@kira/ipc";
 import type {
   AgentModel,
@@ -35,7 +35,8 @@ import { InputGroup, InputGroupAddon, InputGroupButton } from "@kira/ui/componen
 import { useLayout } from "../../layouts/store";
 import { chooseGuestModel } from "../agents/guest-models";
 import { useEnabledProviders, useProviders } from "../agents/store";
-import { useGuests } from "../agents/use-guests";
+import { useTaskAgents } from "../agents/use-guests";
+import type { GuestOption } from "../agents/use-guests";
 import { useDictation } from "../dictation/use-dictation";
 import { usePreferences, useText } from "../preferences/store";
 import { useProjects } from "../projects/store";
@@ -43,11 +44,11 @@ import { useNewSessionProject, useOpenSession, useStartNew } from "../sessions/n
 import { useSidebar } from "../sidebar/store";
 import { EMPTY_DRAFT, NEW_SESSION, useDrafts } from "./draft-store";
 import type { Attachment, Draft } from "./draft-store";
-import { findMentions } from "./mentions";
+import { findMentions, withoutMentions } from "./mentions";
 import { MessageEditor } from "./message-editor";
 import type { MessageEditorHandle } from "./message-editor";
 import { ModelMenu } from "./model-menu";
-import { askGuest, sendMessage, stopSession } from "./send";
+import { sendMessage, stopSession } from "./send";
 import { SessionUsage } from "./session-usage";
 import { useChat } from "./store";
 import { SubagentBar } from "./subagent-bar";
@@ -163,17 +164,21 @@ export function Composer({ session }: { session: SessionId | null }) {
   const busy = state !== "done";
   const dir = record?.workingDir ?? projects.find((item) => item.id === project)?.path ?? null;
 
-  // Other agents that can answer a message of this session: one at a time, and only reading.
-  const own = record?.provider ?? null;
-  const answering = chat?.guest ?? null;
-  const available = useGuests(session, own);
-  const free = answering === null;
-  const guests = useMemo(() => (free ? available : []), [free, available]);
-  const guestIds = useMemo(() => new Set(guests.map((item) => item.id)), [guests]);
-  // The first one named in the text answers.
-  const named = findMentions(text, guestIds)[0]?.agent;
-  const guest = guests.find((item) => item.id === named) ?? null;
-  const acceptsImages = (guest ?? capabilities)?.images ?? false;
+  // The agents a message can mention. The one of the session gives them their tasks, so it needs
+  // the tools of Kira; one like itself can do a task too.
+  const provider = choice?.provider ?? null;
+  const ownModel = choice?.model ?? null;
+  const own = useMemo(
+    (): GuestChoice | null => (provider && ownModel ? { provider, model: ownModel, effort } : null),
+    [provider, ownModel, effort],
+  );
+  const able = useTaskAgents(session, own);
+  const givesTasks = capabilities?.tools ?? false;
+  const agents = useMemo(() => (givesTasks ? able : []), [givesTasks, able]);
+  const agentIds = useMemo(() => new Set(agents.map((item) => item.id)), [agents]);
+  const mentions = findMentions(text, agentIds);
+  const mentioned = agents.filter((item) => mentions.some(({ agent }) => agent === item.id));
+  const acceptsImages = capabilities?.images ?? false;
 
   // Suggestions for the word at the caret.
   const token = beforeCaret === null ? null : tokenAt(beforeCaret);
@@ -182,7 +187,7 @@ export function Composer({ session }: { session: SessionId | null }) {
     dir,
     choice?.provider ?? null,
     capabilities?.commands ?? false,
-    guests,
+    agents,
   );
   const open = token !== null && closedAt !== token.start;
   // Said once the search ended, so the list does not flash "no matches" while it is read.
@@ -196,7 +201,7 @@ export function Composer({ session }: { session: SessionId | null }) {
   const highlighted = Math.min(active, Math.max(0, suggestions.length - 1));
 
   // Naming an agent asks it nothing yet.
-  const written = text.trim() !== "" && text.trim() !== `@${guest?.id}`;
+  const written = withoutMentions(text, mentions) !== "";
   const canSend = !sending && (written || attachments.length > 0) && (session || project);
 
   const pick = (item: Suggestion) => {
@@ -242,11 +247,14 @@ export function Composer({ session }: { session: SessionId | null }) {
       origin = id;
       openSession(id);
     };
-    const delivered =
-      session && guest
-        ? askGuest(session, guest.choice, message, sent)
-        : sendMessage(session, message, sent, session ? null : target, openCreated);
-    delivered.then(
+    sendMessage(
+      session,
+      message,
+      sent,
+      session ? null : target,
+      openCreated,
+      mentioned.map((item) => item.id),
+    ).then(
       () => setSending(false),
       (error: unknown) => {
         console.error(error);
@@ -263,8 +271,6 @@ export function Composer({ session }: { session: SessionId | null }) {
   const stop = () => {
     if (session && busy) {
       stopSession(session).then(giveBack, (error: unknown) => console.error(error));
-    } else if (session && answering) {
-      sessions.stopGuest(session).catch((error: unknown) => console.error(error));
     }
   };
 
@@ -298,9 +304,9 @@ export function Composer({ session }: { session: SessionId | null }) {
     );
   };
 
-  const changeGuestModel = (next: Partial<AgentModel>) => {
-    if (session && guest && enabledProviders) {
-      chooseGuestModel(session, changeGuest(enabledProviders.providers, guest.choice, next));
+  const changeAgentModel = (agent: GuestOption, next: Partial<AgentModel>) => {
+    if (enabledProviders) {
+      chooseGuestModel(session, changeGuest(enabledProviders.providers, agent.choice, next));
     }
   };
 
@@ -318,9 +324,9 @@ export function Composer({ session }: { session: SessionId | null }) {
     dialogs.pickFiles(t("chat.pickFiles")).then(
       (picked) => {
         if (picked && picked.length > 0) {
-          const mentions = picked.map((path) => `@${path} `).join("");
+          const paths = picked.map((path) => `@${path} `).join("");
           const separator = text === "" || text.endsWith(" ") ? "" : " ";
-          const joined = `${text}${separator}${mentions}`;
+          const joined = `${text}${separator}${paths}`;
           write({ text: joined });
           box.current?.focus();
         }
@@ -449,7 +455,7 @@ export function Composer({ session }: { session: SessionId | null }) {
           <MessageEditor
             ref={box}
             draftKey={draftKey}
-            agents={guestIds}
+            agents={agentIds}
             empty={text === ""}
             placeholder={
               project || session ? t("chat.composer.placeholder") : t("chat.composer.noProject")
@@ -501,18 +507,20 @@ export function Composer({ session }: { session: SessionId | null }) {
             >
               {dictation.listening ? <MicOffIcon /> : <MicIcon />}
             </InputGroupButton>
-            <span className="ml-auto flex items-center gap-1">
-              {session && guest && enabledProviders && (
-                <ModelMenu
-                  label={t("chat.guest.model", { name: guest.name })}
-                  choice={guest.choice}
-                  providers={enabledProviders}
-                  only={guest.id}
-                  effort={guest.choice.effort}
-                  onChoice={({ model }) => changeGuestModel({ model })}
-                  onEffort={(next) => changeGuestModel({ effort: next })}
-                />
-              )}
+            <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
+              {enabledProviders &&
+                mentioned.map((agent) => (
+                  <ModelMenu
+                    key={agent.id}
+                    label={t("chat.mention.model", { name: agent.name })}
+                    choice={agent.choice}
+                    providers={enabledProviders}
+                    only={agent.id}
+                    effort={agent.choice.effort}
+                    onChoice={(next) => changeAgentModel(agent, { model: next.model })}
+                    onEffort={(next) => changeAgentModel(agent, { effort: next })}
+                  />
+                ))}
               {providers && capabilities && (
                 <ModelMenu
                   label={t("chat.menu.model")}
@@ -544,8 +552,8 @@ export function Composer({ session }: { session: SessionId | null }) {
                 <InputGroupButton
                   size="icon-sm"
                   variant="default"
-                  aria-label={busy && !guest ? t("chat.send.queue") : t("chat.send")}
-                  title={busy && !guest ? t("chat.send.queue") : undefined}
+                  aria-label={busy ? t("chat.send.queue") : t("chat.send")}
+                  title={busy ? t("chat.send.queue") : undefined}
                   disabled={!canSend}
                   className="size-7 rounded-full"
                   onClick={submit}

@@ -1,6 +1,7 @@
 import { BotIcon, SquareIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { ProviderIcon } from "#components/provider-icon";
 import { sessions } from "@kira/ipc";
 import { Button } from "@kira/ui/components/button";
 
@@ -48,12 +49,16 @@ export function SubagentsSection() {
         <ul className="flex flex-col gap-1.5">
           {running.map((subagent) => (
             <li key={subagent.id} className="flex items-center gap-2 text-xs">
-              <BotIcon className="size-3.5 shrink-0 text-muted-foreground" />
+              {subagent.agent ? (
+                <ProviderIcon provider={subagent.agent} className="size-3.5 shrink-0" />
+              ) : (
+                <BotIcon className="size-3.5 shrink-0 text-muted-foreground" />
+              )}
               <span className="min-w-0 flex-1 truncate">{subagent.name}</span>
               <span className="text-muted-foreground">
                 <Elapsed since={chat?.subagentSince[subagent.id]} />
               </span>
-              {canStop && (
+              {(canStop || subagent.agent !== null) && (
                 <Button
                   variant="ghost"
                   size="icon-xs"
