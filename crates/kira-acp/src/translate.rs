@@ -82,6 +82,11 @@ enum Update {
     Mode {
         current_mode_id: String,
     },
+    #[serde(rename = "session_info_update")]
+    Info {
+        #[serde(rename = "_meta", default)]
+        meta: Value,
+    },
     #[serde(other)]
     Other,
 }
@@ -446,6 +451,7 @@ impl Translator {
                     })));
                 }
             }
+            Update::Info { meta } => out.extend(self.dialect.retry(&meta).map(Output::Event)),
             Update::Other => {}
         }
     }

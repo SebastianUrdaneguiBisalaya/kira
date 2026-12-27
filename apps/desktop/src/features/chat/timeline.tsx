@@ -12,6 +12,7 @@ import {
 } from "@kira/ui/components/message-scroller";
 
 import { useText } from "../preferences/store";
+import { QuietItem, RetryRow } from "./activity-notice";
 import { ApprovalCard } from "./approval-card";
 import { ExtensionChips } from "./extension-chips";
 import { GuestAnswer } from "./guest-answer";
@@ -71,7 +72,10 @@ export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
     (last?.kind === "reasoning" && last.seconds === null) ||
     (last?.kind === "tool" && last.status === "running") ||
     (last?.kind === "task" && last.task.state === "working");
-  const pending = working && chat.permissions.length === 0 && !showsActivity;
+  const retry = working ? chat.retry : null;
+  const pending = working && !retry && chat.permissions.length === 0 && !showsActivity;
+  // While others work on its tasks, the agent may only be waiting for them.
+  const delegates = chat.subagents.some((subagent) => subagent.agent !== null);
 
   // Chips go after the last item of each turn: where the next message of the user begins.
   const rows = useMemo(() => {
@@ -170,6 +174,12 @@ export function Timeline({ id, chat }: { id: SessionId; chat: Chat }) {
                 <PendingRow />
               </MessageScrollerItem>
             )}
+            {retry && (
+              <MessageScrollerItem messageId="retry">
+                <RetryRow reason={retry.reason} />
+              </MessageScrollerItem>
+            )}
+            {working && !delegates && <QuietItem since={chat.activeAt} />}
             {chat.permissions.map((request) => (
               <MessageScrollerItem key={request.id} messageId={request.id}>
                 <ApprovalCard session={id} request={request} subagents={chat.subagents} />

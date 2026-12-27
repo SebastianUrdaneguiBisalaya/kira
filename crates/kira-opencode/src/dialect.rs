@@ -1,7 +1,7 @@
 //! How the CLI names its tools, subagents and modes.
 
 use kira_acp::{Child, Described, Dialect, Folder, Meaning, ToolCall, one_line};
-use kira_core::{PermissionMode, ProviderId, ToolKind};
+use kira_core::{AgentEvent, PermissionMode, ProviderId, ToolKind};
 use serde_json::{Value, json};
 
 use crate::{
@@ -12,6 +12,8 @@ use crate::{
 /// Extension that reports each subagent apart, and the notification it sends.
 const CHILDREN: &str = "opencode/child-session-updates";
 const CHILD: &str = "opencode/session/child_update";
+/// What it adds to a session while it tries a failed request again; `null` once it goes on.
+const RETRY: &str = "opencode/retry";
 
 pub(crate) struct OpenCode;
 
@@ -118,6 +120,14 @@ impl Dialect for OpenCode {
             name: one_line(text("title").unwrap_or("Subagent")),
             // The others are the ways to end.
             working: matches!(text("status")?, "created" | "running"),
+        })
+    }
+
+    fn retry(&self, meta: &Value) -> Option<AgentEvent> {
+        let retry = meta.get(RETRY).filter(|retry| !retry.is_null())?;
+        let reason = retry.pointer("/error/message").and_then(Value::as_str);
+        Some(AgentEvent::Retrying {
+            reason: reason.map(ToOwned::to_owned),
         })
     }
 }
