@@ -2,6 +2,17 @@
 
 @source "../..";
 
+/* The logos of the hero. It moves less than the gap around them. */
+@theme {
+  --animate-float: float 7s ease-in-out infinite;
+
+  @keyframes float {
+    50% {
+      translate: 0 -0.75rem;
+    }
+  }
+}
+
 /* The landing page is dark only, in one near-black without color of its own. */
 html.dark {
   --background: #070708;
