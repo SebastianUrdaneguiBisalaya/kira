@@ -131,9 +131,10 @@ impl SessionManager {
         Ok(())
     }
 
-    /// The folders sessions work in, resolved.
+    /// The folders sessions and their tasks work in, resolved.
     async fn used_folders(&self) -> Result<Vec<PathBuf>> {
-        let folders = self.shared.storage.working_dirs().await?;
+        let mut folders = self.shared.storage.working_dirs().await?;
+        folders.extend(self.shared.storage.all_task_worktrees().await?);
         blocking(move || {
             Ok(folders
                 .into_iter()

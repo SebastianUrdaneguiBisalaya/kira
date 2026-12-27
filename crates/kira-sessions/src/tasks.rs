@@ -1,116 +1,41 @@
 //! Tools of Kira for the agent of a session: it gives tasks to other agents.
 //!
-//! For now a task only reads, and its result waits here until it is asked for. Tasks live in
-//! memory, and end with the agent that gave them.
+//! Here is what the agent can ask for; `child` does the work.
 
-use std::{
-    collections::{HashMap, VecDeque},
-    sync::{Arc, Weak},
-};
+use std::sync::{Arc, Weak};
 
-use kira_core::{AgentDriver, PermissionMode, Prompt, ProviderId, SessionId, TOOL_SERVER};
+use kira_core::{AgentDriver, PermissionMode, ProviderId, SessionId, TOOL_SERVER};
 use kira_mcp::{Access, CallError, Server, Tool, ToolFuture, Tools};
-use kira_storage::{AgentModel, SessionRecord};
+use kira_storage::{AgentModel, NewTask, SessionRecord, TaskState};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::{
     Error, Result, SessionManager, Shared,
-    guest::{Entered, Guest, Task, run},
+    child::{MAX_WORKING, Stop, shorten},
 };
 
 const START: &str = "start_task";
 const READ: &str = "read_task";
 const CANCEL: &str = "cancel_task";
 
-/// Tasks of one session that can work at once. Each is a process of its own.
-pub(crate) const MAX_WORKING: usize = 4;
-/// Tasks remembered for each session; the oldest that ended are forgotten.
-const MAX_KEPT: usize = 32;
-/// Characters of a result given to the agent, which has to fit in its context.
-const MAX_RESULT: usize = 40_000;
-
-/// Said before the task, since the agent that does it knows nothing else.
-const ROLE: &str = "Another coding agent gives you this task. Only read: do not change files or \
-                    anything else. Your last message is the result it gets.\n\n";
-
-/// A task given by the agent of a session.
-struct Given {
-    id: u64,
-    agent: ProviderId,
-    state: State,
-}
-
-enum State {
-    Working,
-    Done(String),
-    Failed(String),
-    Cancelled,
-}
-
-/// The tasks of every session.
-#[derive(Default)]
-pub(crate) struct Book {
-    last_id: u64,
-    /// Oldest first. There is an entry only for sessions whose agent has the tools or had them.
-    given: HashMap<SessionId, VecDeque<Given>>,
-}
-
-impl Book {
-    /// Forgets the tasks of a deleted session.
-    pub(crate) fn forget(&mut self, session: &SessionId) {
-        self.given.remove(session);
-    }
-
-    fn add(&mut self, session: &SessionId, id: u64, agent: ProviderId) {
-        let tasks = self.given.entry(session.clone()).or_default();
-        if tasks.len() >= MAX_KEPT
-            && let Some(oldest) = tasks
-                .iter()
-                .position(|task| !matches!(task.state, State::Working))
-        {
-            tasks.remove(oldest);
-        }
-        let state = State::Working;
-        tasks.push_back(Given { id, agent, state });
-    }
-
-    fn find(&mut self, session: &SessionId, id: u64) -> Option<&mut Given> {
-        let tasks = self.given.get_mut(session)?;
-        tasks.iter_mut().find(|task| task.id == id)
-    }
-}
-
-impl Given {
-    fn describe(&self) -> Value {
-        let mut told = json!({ "task": self.id, "agent": self.agent });
-        match &self.state {
-            State::Working => told["state"] = "working".into(),
-            State::Done(result) => {
-                told["state"] = "done".into();
-                told["result"] = result.as_str().into();
-            }
-            State::Failed(error) => {
-                told["state"] = "failed".into();
-                told["error"] = error.as_str().into();
-            }
-            State::Cancelled => told["state"] = "cancelled".into(),
-        }
-        told
-    }
-}
+/// Characters of a title, which is shown in one line.
+const MAX_TITLE: usize = 80;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StartInput {
     agent: ProviderId,
+    title: String,
     prompt: String,
+    #[serde(default)]
+    changes_files: bool,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TaskInput {
-    task: u64,
+    task: i64,
 }
 
 /// Whether the agent asks to use a tool of Kira that needs no approval: following or cancelling
@@ -154,10 +79,16 @@ impl Tools for SessionTools {
             let manager = self.manager().ok_or_else(|| failed(Error::ShuttingDown))?;
             match name {
                 START => {
-                    let StartInput { agent, prompt } = read(input)?;
-                    manager.start_task(session, &agent, &prompt).await
+                    let (session, input) = (session.clone(), read(input)?);
+                    // On its own, so that an agent that hangs up leaves no task half started.
+                    tokio::spawn(async move { manager.start_task(&session, input).await })
+                        .await
+                        .unwrap_or(Err(Error::Interrupted))
                 }
-                READ => manager.read_task(session, read::<TaskInput>(input)?.task),
+                READ => {
+                    let TaskInput { task } = read(input)?;
+                    manager.read_task(session, task).await
+                }
                 CANCEL => {
                     let TaskInput { task } = read(input)?;
                     manager.cancel_task(session, task).await
@@ -172,35 +103,6 @@ impl Tools for SessionTools {
 fn read<T: serde::de::DeserializeOwned>(input: Value) -> std::result::Result<T, CallError> {
     serde_json::from_value(input)
         .map_err(|error| CallError::Failed(format!("invalid input: {error}")))
-}
-
-impl Shared {
-    /// Lets the agent of a session give tasks.
-    pub(crate) fn attach_tasks(&self, session: &SessionId) {
-        self.registry().giving.insert(session.clone());
-    }
-
-    /// Stops the agent of a session from giving tasks. Returns those still working, to be
-    /// stopped. Both at once, so that no task starts in between.
-    pub(crate) fn detach_tasks(&self, session: &SessionId) -> Vec<Arc<Guest>> {
-        let mut registry = self.registry();
-        registry.giving.remove(session);
-        let working = registry.guests.iter();
-        working
-            .filter(|((id, task), _)| id == session && matches!(task, Task::Given(_)))
-            .map(|(_, guest)| Arc::clone(guest))
-            .collect()
-    }
-}
-
-/// Stops tasks together, waiting until nothing of them is left running.
-pub(crate) async fn stop_all(tasks: Vec<Arc<Guest>>) {
-    for task in &tasks {
-        task.ask_to_stop();
-    }
-    for task in tasks {
-        task.stop().await;
-    }
 }
 
 impl SessionManager {
@@ -243,41 +145,59 @@ impl SessionManager {
             "required": ["task"],
             "additionalProperties": false,
         });
+        let plans = record.permission_mode == PermissionMode::Plan;
+        let writes = if plans {
+            "While you plan, tasks only read: leave `changes_files` out."
+        } else {
+            "By default it only reads your folder. With `changes_files` it works in a git worktree \
+             of its own that starts at the last commit, so it does not see changes without a \
+             commit. Its result says where its changes are: bringing them to your folder is up to \
+             you."
+        };
         let start = Tool {
             name: START,
             description: format!(
-                "Gives a task to another coding agent, which works on it in the same folder while \
-                 you go on. It only reads: it cannot change files. It knows nothing of this \
-                 conversation, so write everything it needs in the prompt. Returns the number of \
-                 the task at once, without its result. At most {MAX_WORKING} work at the same \
-                 time. Agents: {}.",
+                "Gives a task to another coding agent, which works on it while you go on. It knows \
+                 nothing of this conversation, so write everything it needs in the prompt. Returns \
+                 the number of the task at once. When the task ends, Kira sends you its result as a \
+                 message, also if you already ended your turn: do not wait for it nor ask for it \
+                 again and again. At most {MAX_WORKING} work at the same time. {writes} Agents: \
+                 {}.",
                 names.join(", ")
             ),
             input: json!({
                 "type": "object",
                 "properties": {
                     "agent": { "type": "string", "enum": ids },
+                    "title": {
+                        "type": "string",
+                        "description": "What the task is, in a few words, for the user.",
+                    },
                     "prompt": { "type": "string", "description": "The whole task." },
+                    "changes_files": {
+                        "type": "boolean",
+                        "description": "Whether it has to change files. If not, it only reads.",
+                    },
                 },
-                "required": ["agent", "prompt"],
+                "required": ["agent", "title", "prompt"],
                 "additionalProperties": false,
             }),
             // It uses the account of the user, who approves it except while planning, when
             // nobody is asked and only what reads is allowed.
-            read_only: record.permission_mode == PermissionMode::Plan,
+            read_only: plans,
         };
         let follow = Tool {
             name: READ,
-            description: "Reads the state of a task: working, done, failed or cancelled, and its \
-                          result once it is done. It does not wait: while the task works, do \
-                          something else before reading it again."
+            description: "Reads the state of a task: working, done, failed, cancelled or \
+                          interrupted, and its result once it ended. It does not wait."
                 .to_owned(),
             input: task.clone(),
             read_only: true,
         };
         let cancel = Tool {
             name: CANCEL,
-            description: "Cancels a task that is still working. Its result is lost.".to_owned(),
+            description: "Cancels a task that is still working. The changes it made to files stay."
+                .to_owned(),
             input: task,
             read_only: true,
         };
@@ -302,35 +222,36 @@ impl SessionManager {
         Ok(agents.into_iter().map(|(_, driver)| driver).collect())
     }
 
-    async fn start_task(
-        &self,
-        session: &SessionId,
-        agent: &ProviderId,
-        prompt: &str,
-    ) -> Result<Value> {
-        if prompt.trim().is_empty() {
+    async fn start_task(&self, session: &SessionId, input: StartInput) -> Result<Value> {
+        let StartInput {
+            agent,
+            title,
+            prompt,
+            changes_files,
+        } = input;
+        let title: String = title.trim().chars().take(MAX_TITLE).collect();
+        if title.is_empty() || prompt.trim().is_empty() {
             return Err(Error::EmptyTask);
         }
         let record = self.shared.storage.session(session.clone()).await?;
+        if changes_files && record.permission_mode == PermissionMode::Plan {
+            return Err(Error::OnlyReads);
+        }
         let agents = self.task_agents().await?;
-        let driver = agents.into_iter().find(|driver| &driver.id() == agent);
+        let driver = agents.into_iter().find(|driver| driver.id() == agent);
         let driver = driver.ok_or_else(|| Error::UnknownProvider(agent.clone()))?;
         let driver = Arc::clone(driver);
-        let chosen = self.task_model(&record, driver.as_ref()).await?;
-
-        let id = {
-            let mut registry = self.shared.registry();
-            registry.tasks.last_id += 1;
-            registry.tasks.last_id
+        let AgentModel { model, effort } = self.task_model(&record, driver.as_ref()).await?;
+        let task = NewTask {
+            title,
+            prompt,
+            agent,
+            model,
+            effort,
+            changes_files,
         };
-        let entered = self.enter(session, Task::Given(id), agent)?;
-        let shared = Arc::clone(&self.shared);
-        let prompt = Prompt::from(format!("{ROLE}{prompt}").as_str());
-        tokio::spawn(async move {
-            let outcome = run(&shared, &entered, driver.as_ref(), &record, chosen, &prompt).await;
-            finish(&shared, &entered, id, outcome);
-        });
-        Ok(json!({ "task": id, "state": "working" }))
+        let id = self.start_child(record, driver, task).await?;
+        Ok(json!({ "task": id, "state": TaskState::Working.as_str() }))
     }
 
     /// The model of a task: what the user chose for that agent in this session or in the
@@ -366,40 +287,40 @@ impl SessionManager {
         })
     }
 
-    fn read_task(&self, session: &SessionId, id: u64) -> Result<Value> {
-        let mut registry = self.shared.registry();
-        let task = registry.tasks.find(session, id);
-        task.map(|task| task.describe()).ok_or(Error::UnknownTask)
-    }
-
-    async fn cancel_task(&self, session: &SessionId, id: u64) -> Result<Value> {
-        self.stop_task(session, Task::Given(id)).await;
-        self.read_task(session, id)
-    }
-}
-
-/// Writes a task down as it takes its place.
-pub(crate) fn note(book: &mut Book, session: &SessionId, task: Task, agent: &ProviderId) {
-    if let Task::Given(id) = task {
-        book.add(session, id, agent.clone());
-    }
-}
-
-/// Keeps the result of a task and gives its place back.
-fn finish(shared: &Shared, entered: &Entered, id: u64, outcome: Result<bool>) {
-    let mut result = entered.guest.take_answer();
-    if let Some((end, _)) = result.char_indices().nth(MAX_RESULT) {
-        result.truncate(end);
-        result.push_str(" […]");
-    }
-    let (session, _) = &entered.key;
-    let mut registry = shared.registry();
-    registry.guests.remove(&entered.key);
-    if let Some(task) = registry.tasks.find(session, id) {
-        task.state = match outcome {
-            Ok(true) => State::Done(result),
-            Ok(false) => State::Cancelled,
-            Err(error) => State::Failed(error.to_string()),
+    async fn read_task(&self, session: &SessionId, id: i64) -> Result<Value> {
+        let task = match self.shared.storage.task(session.clone(), id).await {
+            Ok(task) => task,
+            Err(kira_storage::Error::NotFound) => return Err(Error::UnknownTask),
+            Err(error) => return Err(error.into()),
         };
+        let mut told = json!({
+            "task": task.id,
+            "title": task.task.title,
+            "agent": task.task.agent,
+            "state": task.state.as_str(),
+        });
+        let details = [
+            ("result", task.result.as_deref().map(shorten)),
+            ("error", task.error),
+            ("branch", task.branch),
+            (
+                "worktree",
+                task.worktree.map(|path| path.display().to_string()),
+            ),
+        ];
+        for (name, value) in details {
+            if let Some(value) = value {
+                told[name] = value.into();
+            }
+        }
+        Ok(told)
+    }
+
+    async fn cancel_task(&self, session: &SessionId, id: i64) -> Result<Value> {
+        let children = self.shared.children(session);
+        if let Some(child) = children.into_iter().find(|child| child.id() == id) {
+            child.stop(Stop::Parent).await;
+        }
+        self.read_task(session, id).await
     }
 }

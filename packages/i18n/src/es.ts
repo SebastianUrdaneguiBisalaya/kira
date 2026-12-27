@@ -418,13 +418,13 @@ export const es: Messages = {
   "session.cancel": "Cancelar",
   "session.delete.confirm": "Eliminar",
   "session.delete.description":
-    "«{title}» y su historial se eliminarán. Si trabaja en su propio worktree, también se elimina; la rama y sus commits se conservan.",
+    "«{title}» y su historial se eliminarán. Si ella o sus tareas trabajan en worktrees propios, también se eliminan; las ramas y sus commits se conservan.",
   "session.delete.discard": "Eliminar y descartar los cambios",
   "session.delete.failed": "No se pudo eliminar la sesión.",
   "session.delete.title": "Eliminar sesión",
   "session.delete.type": "Escribe {name} para confirmar",
   "session.delete.unsaved.description":
-    "El worktree {name} tiene cambios sin commit o commits que no están en ninguna rama. Al eliminarlo se pierden para siempre.",
+    "El worktree de la sesión, o el de una de sus tareas, tiene cambios sin commit o commits que no están en ninguna rama. Al eliminar la sesión se pierden para siempre.",
   "session.delete.unsaved.title": "Trabajo sin guardar en el worktree",
   "session.menu.delete": "Eliminar",
   "session.menu.options": "Opciones de la sesión",

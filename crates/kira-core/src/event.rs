@@ -3,8 +3,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    PermissionId, PermissionRequest, QuestionId, QuestionRequest, ResumeToken, SubagentId,
-    ToolCallId, ToolKind, Usage,
+    PermissionId, PermissionRequest, ProviderId, QuestionId, QuestionRequest, ResumeToken,
+    SubagentId, ToolCallId, ToolKind, Usage,
 };
 
 /// Who wrote a message.
@@ -26,14 +26,16 @@ pub struct Message {
     pub text: String,
 }
 
-/// A helper agent started by the session's agent. Kira only displays it; the
-/// agent does the orchestration.
+/// A helper agent started by the session's agent: one of the provider's own, which Kira only
+/// displays, or one Kira runs for it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct Subagent {
     /// Identifier, used to match the finish event.
     pub id: SubagentId,
     /// Short description of its task.
     pub name: String,
+    /// The provider Kira runs it with, or `None` if it is the agent's own.
+    pub agent: Option<ProviderId>,
 }
 
 /// One usage limit of the account, as the provider reports it: how much of a rolling window is

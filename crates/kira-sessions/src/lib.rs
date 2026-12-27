@@ -1,11 +1,13 @@
 //! Runs several agent sessions at once, independently of each other, and
 //! records what happens in them.
 //!
-//! Agents orchestrate their own subagents; this crate only keeps track of them.
+//! Agents orchestrate their own subagents, which this crate only keeps track of. It also runs the
+//! agents that a session's agent gives tasks to.
 
 #![warn(missing_docs)]
 
 mod branch;
+mod child;
 mod error;
 mod guest;
 mod leftover;
@@ -42,6 +44,7 @@ pub use update::{
 };
 
 use crate::{
+    child::{Child, Stop},
     guest::{Guest, Task},
     slot::{Connection, MAX_QUEUED, Slot},
 };
@@ -66,14 +69,16 @@ struct Shared {
     tool_server: tokio::sync::Mutex<Option<kira_mcp::Server>>,
     updates: broadcast::Sender<SessionUpdate>,
     approval_timeout: Duration,
+    /// Where the worktrees of the children go, in one folder per project.
+    worktrees: PathBuf,
 }
 
 /// Sessions used since the app started.
 #[derive(Default)]
 struct Registry {
     slots: HashMap<SessionId, Arc<Slot>>,
-    /// Tasks the agents gave to others.
-    tasks: tasks::Book,
+    /// Agents working on the tasks of each session, oldest first.
+    children: HashMap<SessionId, Vec<Arc<Child>>>,
     /// Sessions whose agent can give tasks now.
     giving: HashSet<SessionId>,
     /// Guests working now, at most one per session and task.
@@ -98,24 +103,52 @@ impl Shared {
     /// Records a new state and announces it.
     async fn set_state(&self, slot: &Slot, state: SessionState) -> Result<()> {
         slot.enter(state);
+        let mut shown = slot.shown.lock().await;
+        self.show(slot, &mut shown).await
+    }
+
+    /// Announces the state again if the children of the session changed it.
+    async fn show_state(&self, slot: &Slot) -> Result<()> {
+        let mut shown = slot.shown.lock().await;
+        if self.state_to_show(slot) == *shown {
+            return Ok(());
+        }
+        self.show(slot, &mut shown).await
+    }
+
+    async fn show(&self, slot: &Slot, shown: &mut SessionState) -> Result<()> {
+        let state = self.state_to_show(slot);
         self.storage
             .set_session_state(slot.id.clone(), state)
             .await?;
+        *shown = state;
         self.publish(&slot.id, Change::State { state });
         Ok(())
+    }
+
+    /// The state of the session's agent, together with its children's.
+    fn state_to_show(&self, slot: &Slot) -> SessionState {
+        let children = child::state_of(&self.children(&slot.id));
+        match (slot.state(), children) {
+            (SessionState::Waiting, _) | (_, Some(SessionState::Waiting)) => SessionState::Waiting,
+            (SessionState::Done, Some(state)) => state,
+            (state, _) => state,
+        }
     }
 }
 
 impl SessionManager {
-    /// A manager that can run sessions of the given providers.
-    pub fn new(storage: Storage, drivers: Vec<Arc<dyn AgentDriver>>) -> Self {
-        Self::with_approval_timeout(storage, drivers, APPROVAL_TIMEOUT)
+    /// A manager that can run sessions of the given providers. The agents that change files for
+    /// another one get worktrees in `worktrees`, in one folder per project.
+    pub fn new(storage: Storage, drivers: Vec<Arc<dyn AgentDriver>>, worktrees: PathBuf) -> Self {
+        Self::with_approval_timeout(storage, drivers, worktrees, APPROVAL_TIMEOUT)
     }
 
     /// Like [`new`](Self::new), denying unanswered requests after `timeout`.
     pub fn with_approval_timeout(
         storage: Storage,
         drivers: Vec<Arc<dyn AgentDriver>>,
+        worktrees: PathBuf,
         timeout: Duration,
     ) -> Self {
         let (updates, _) = broadcast::channel(UPDATE_BUFFER);
@@ -127,6 +160,7 @@ impl SessionManager {
                 tool_server: tokio::sync::Mutex::default(),
                 updates,
                 approval_timeout: timeout,
+                worktrees,
             }),
         }
     }
@@ -228,8 +262,11 @@ impl SessionManager {
     /// Requests of a session waiting for the user, oldest first.
     pub fn pending_permissions(&self, id: &SessionId) -> Vec<PermissionRequest> {
         let slot = self.shared.registry().slots.get(id).cloned();
-        slot.map(|slot| slot.pending_permissions())
-            .unwrap_or_default()
+        let mut pending = slot
+            .map(|slot| slot.pending_permissions())
+            .unwrap_or_default();
+        pending.extend(self.children_permissions(id));
+        pending
     }
 
     /// Answers a request, letting the agent continue.
@@ -244,6 +281,9 @@ impl SessionManager {
         request: &PermissionId,
         decision: PermissionDecision,
     ) -> Result<()> {
+        if self.respond_to_child(id, request, decision).await? {
+            return Ok(());
+        }
         let unknown = || Error::Agent(kira_core::Error::UnknownPermissionRequest);
         let slot = self.shared.registry().slots.get(id).cloned();
         let slot = slot.ok_or_else(unknown)?;
@@ -265,13 +305,17 @@ impl SessionManager {
     /// Questions of a session waiting for the user, oldest first.
     pub fn pending_questions(&self, id: &SessionId) -> Vec<QuestionRequest> {
         let slot = self.shared.registry().slots.get(id).cloned();
-        slot.map(|slot| slot.pending_questions())
-            .unwrap_or_default()
+        let mut pending = slot
+            .map(|slot| slot.pending_questions())
+            .unwrap_or_default();
+        pending.extend(self.children_questions(id));
+        pending
     }
 
     /// Replies to the agent's questions. The answers stay in the history as a message of the
     /// user; if the agent was not paused, that message is also how it gets them, as with
-    /// [`send`](Self::send). Returns the message, or `None` if the user declined.
+    /// [`send`](Self::send). Returns the message, or `None` if the user
+    /// declined or an agent working on a task asked.
     ///
     /// # Errors
     ///
@@ -283,6 +327,10 @@ impl SessionManager {
         request: &QuestionId,
         reply: QuestionReply,
     ) -> Result<Option<Answered>> {
+        // Only the child gets them: they are not part of this conversation.
+        if self.answer_child(id, request, reply.clone()).await? {
+            return Ok(None);
+        }
         let unknown = || Error::Agent(kira_core::Error::UnknownQuestionRequest);
         let slot = self.shared.registry().slots.get(id).cloned();
         let slot = slot.ok_or_else(unknown)?;
@@ -339,6 +387,9 @@ impl SessionManager {
     /// [`Error::Agent`] with [`kira_core::Error::SessionClosed`] if no subagent with that id is
     /// running, or an error if the agent cannot be reached.
     pub async fn stop_subagent(&self, id: &SessionId, subagent: &SubagentId) -> Result<()> {
+        if self.stop_child(id, subagent).await {
+            return Ok(());
+        }
         let closed = || Error::Agent(kira_core::Error::SessionClosed);
         let slot = self.shared.registry().slots.get(id).cloned();
         let slot = slot.ok_or_else(closed)?;
@@ -372,7 +423,8 @@ impl SessionManager {
             return Err(kira_core::Error::UnsupportedEffort.into());
         }
         let slot = self.shared.registry().slots.get(id).cloned();
-        if slot.is_some_and(|slot| slot.is_active()) {
+        // Restarting the agent would end its children.
+        if slot.is_some_and(|slot| slot.is_active()) || !self.shared.children(id).is_empty() {
             return Err(Error::Busy);
         }
         self.stop(id).await?;
@@ -405,8 +457,8 @@ impl SessionManager {
     }
 
     /// Stops a session and deletes its history. A session that works in a
-    /// worktree of its own takes the worktree with it; the branch and its
-    /// commits stay. A session in the project folder never touches files.
+    /// worktree of its own takes the worktree with it, and so do its tasks; the
+    /// branches and their commits stay. The project folder is never touched.
     ///
     /// Nothing is deleted if the worktree cannot be removed, so the session
     /// stays to try again.
@@ -426,28 +478,39 @@ impl SessionManager {
         let project = project
             .iter()
             .find(|project| project.id == record.project_id);
-        let owned = match project {
-            Some(project) => own_worktree(&project.path, &record.working_dir).await?,
-            None => None,
+        let mut folders = self.shared.storage.task_worktrees(id.clone()).await?;
+        folders.push(record.working_dir);
+        let worktrees = match project {
+            Some(project) => {
+                self.worktrees_to_remove(&project.path, &folders, removal)
+                    .await?
+            }
+            None => Vec::new(),
         };
         // Before anything else, so a refusal leaves the session untouched.
-        if let Some((repository, path)) = &owned {
+        for (repository, path) in &worktrees {
             repository.remove_worktree(path, removal).await?;
         }
-        let refs = owned.map(|(repository, _)| repository);
+        let refs = worktrees
+            .into_iter()
+            .next()
+            .map(|(repository, _)| repository);
         self.delete_restore_points(id, refs).await?;
         self.shared.storage.delete_session(id.clone()).await?;
         let mut registry = self.shared.registry();
         registry.slots.remove(id);
-        registry.tasks.forget(id);
         Ok(())
     }
 
-    /// Subagents currently running in a session, oldest first.
+    /// Subagents currently running in a session, oldest first, and then the agents working on
+    /// its tasks.
     pub fn subagents(&self, id: &SessionId) -> Vec<RunningSubagent> {
         let slot = self.shared.registry().slots.get(id).cloned();
-        slot.map(|slot| slot.running_subagents())
-            .unwrap_or_default()
+        let mut running = slot
+            .map(|slot| slot.running_subagents())
+            .unwrap_or_default();
+        running.extend(self.running_children(id));
+        running
     }
 
     /// How many sessions are in the middle of something. Quitting should ask
@@ -458,6 +521,7 @@ impl SessionManager {
         let active: HashSet<_> = working
             .map(|slot| &slot.id)
             .chain(registry.guests.keys().map(|(id, _)| id))
+            .chain(registry.children.keys())
             .collect();
         active.len()
     }
@@ -485,12 +549,13 @@ impl SessionManager {
     ///
     /// Returns the first failure, after trying to stop all of them.
     pub async fn shutdown(&self) -> Result<()> {
-        let (slots, guests): (Vec<_>, Vec<_>) = {
+        let (slots, guests, children): (Vec<_>, Vec<_>, Vec<_>) = {
             let mut registry = self.shared.registry();
             registry.shutting_down = true;
             (
                 registry.slots.values().cloned().collect(),
                 registry.guests.values().cloned().collect(),
+                registry.children.values().flatten().cloned().collect(),
             )
         };
         // First, so that no agent asks for anything while they stop.
@@ -504,6 +569,13 @@ impl SessionManager {
         for guest in guests {
             stopping.spawn(async move {
                 guest.stop().await;
+                Ok(Vec::new())
+            });
+        }
+        // Those of an agent that ended by itself are not stopped with it.
+        for child in children {
+            stopping.spawn(async move {
+                child.stop(Stop::Interrupted).await;
                 Ok(Vec::new())
             });
         }
@@ -577,7 +649,7 @@ impl SessionManager {
         let handle: Arc<dyn SessionHandle> = Arc::from(session.handle);
         let generation = slot.next_generation();
         if tools.is_some() {
-            self.shared.attach_tasks(&record.id);
+            self.shared.attach_children(&record.id);
         }
         *connection = Some(Connection {
             handle: Arc::clone(&handle),
@@ -638,16 +710,21 @@ async fn own_worktree(project: &Path, working_dir: &Path) -> Result<Option<(Repo
 
 /// Ends a session's agent. Returns the messages it never read.
 async fn stop_slot(shared: &Shared, slot: &Slot) -> Result<Vec<i64>> {
-    let (open, tasks) = {
+    let (open, children) = {
         let mut connection = slot.connection.lock().await;
         let Some(open) = connection.take() else {
             return Ok(Vec::new());
         };
         // Makes the listener of this connection stop changing the session.
         slot.next_generation();
-        (open, shared.detach_tasks(&slot.id))
+        (open, shared.detach_children(&slot.id))
     };
-    let (stopped, ()) = tokio::join!(open.handle.stop(), tasks::stop_all(tasks));
+    let reason = if shared.registry().shutting_down {
+        Stop::Interrupted
+    } else {
+        Stop::Session
+    };
+    let (stopped, ()) = tokio::join!(open.handle.stop(), child::stop_all(children, reason));
     // The statistics must not get in the way of stopping.
     let _ = slot::save_turn(shared, slot, TurnResult::Stopped).await;
     let unread = slot.clear_activity();

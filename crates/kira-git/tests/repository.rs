@@ -366,6 +366,23 @@ async fn creates_lists_and_removes_worktrees() {
 }
 
 #[tokio::test]
+async fn deletes_only_branches_without_commits_of_their_own() {
+    let temp = Temp::new();
+    let repository = temp.open().await;
+    temp.git(&["branch", "empty"]);
+    temp.git(&["switch", "--quiet", "--create", "work"]);
+    temp.git(&["commit", "--quiet", "--allow-empty", "--message=work"]);
+    temp.git(&["switch", "--quiet", "-"]);
+
+    let empty = repository.delete_merged_branch("empty").await;
+    empty.expect("deletes");
+    assert!(repository.delete_merged_branch("work").await.is_err());
+    let branches = repository.branches().await.expect("branches");
+    assert!(branches.iter().any(|branch| branch.name == "work"));
+    assert!(branches.iter().all(|branch| branch.name != "empty"));
+}
+
+#[tokio::test]
 async fn keeps_a_worktree_with_uncommitted_work_until_confirmed() {
     let temp = Temp::new();
     // Even if the user hides untracked files from `git status`.

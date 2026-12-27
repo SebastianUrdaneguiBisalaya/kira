@@ -124,7 +124,14 @@ function markRead(chat: Chat, ids: number[], now: number): Chat {
 }
 
 /** The questions that can still be answered after the turn: those the agent did not stop for. */
-const lasting = (questions: QuestionRequest[]) => questions.filter((item) => !item.blocking);
+const lasting = (questions: QuestionRequest[], tasks: Subagent[]) =>
+  questions.filter((item) => !item.blocking || asksFor(tasks, item));
+
+/** The agents that work on tasks of the session's agent: its turn can end before they do. */
+const tasksOf = (subagents: Subagent[]) => subagents.filter((item) => item.agent !== null);
+
+const asksFor = (tasks: Subagent[], request: { subagent: string | null }) =>
+  tasks.some((item) => item.id === request.subagent);
 
 /** The ids of the messages waiting, without those still being sent. */
 const waitingIds = (chat: Chat) =>
@@ -381,27 +388,33 @@ function reduce(chat: Chat, event: AgentEvent, now: number): Chat {
     case "limits":
       // They belong to the account, not to this chat: see the limits store.
       return chat;
-    case "turnCompleted":
+    case "turnCompleted": {
+      const tasks = tasksOf(chat.subagents);
       return {
         ...chat,
         items: closeReasoning(chat.items, now).map((item) =>
           item.kind === "tool" && item.status === "running" ? withStatus(item, "done") : item,
         ),
-        permissions: [],
-        questions: lasting(chat.questions),
-        subagents: [],
-        subagentSince: {},
+        permissions: chat.permissions.filter((item) => asksFor(tasks, item)),
+        questions: lasting(chat.questions, tasks),
+        subagents: tasks,
+        subagentSince: Object.fromEntries(
+          Object.entries(chat.subagentSince).filter(([id]) => tasks.some((item) => item.id === id)),
+        ),
       };
-    case "failed":
+    }
+    case "failed": {
+      const tasks = tasksOf(chat.subagents);
       return {
         ...chat,
         items: [
           ...closeReasoning(chat.items, now),
           { kind: "failure", key: nextKey(), message: event.message },
         ],
-        permissions: [],
-        questions: lasting(chat.questions),
+        permissions: chat.permissions.filter((item) => asksFor(tasks, item)),
+        questions: lasting(chat.questions, tasks),
       };
+    }
     case "promptsRead":
       return markRead(chat, event.ids, now);
     case "turnFollows":
@@ -600,7 +613,7 @@ export const useChat = create<ChatState>()((set, get) => {
         ...(state === "done"
           ? {
               ...markRead(chat, waitingIds(chat), Date.now()),
-              questions: lasting(chat.questions),
+              questions: lasting(chat.questions, []),
             }
           : chat),
         state,

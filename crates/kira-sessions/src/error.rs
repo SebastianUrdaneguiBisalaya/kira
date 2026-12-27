@@ -44,6 +44,14 @@ pub enum Error {
     #[error("too many tasks are working; wait until one ends")]
     TooManyTasks,
 
+    /// Another task already changes files in the folder of the session.
+    #[error("this folder is not a git repository, so only one task can change its files at a time")]
+    FolderTaken,
+
+    /// The agent wants to change files while it plans.
+    #[error("in plan mode tasks can only read")]
+    OnlyReads,
+
     /// The provider offers no model to use.
     #[error("the agent has no model")]
     NoModel,

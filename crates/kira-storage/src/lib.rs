@@ -16,6 +16,7 @@ mod restore_points;
 mod sessions;
 mod settings;
 mod statistics;
+mod tasks;
 mod usage;
 
 use std::{
@@ -42,6 +43,7 @@ pub use statistics::{
     Activity, ActivityDay, ModelSpent, PastProject, Period, ProjectSpent, Spent, Statistics,
     StatisticsRange, TurnResults, WeekHour,
 };
+pub use tasks::{NewTask, TaskRecord, TaskState};
 pub use usage::ContextUse;
 
 /// SQLite's number for `auto_vacuum = INCREMENTAL`.
@@ -87,6 +89,7 @@ impl Storage {
         )?;
         migrations::run(&mut connection)?;
         sessions::settle_interrupted(&connection)?;
+        tasks::settle_interrupted(&connection)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
         })

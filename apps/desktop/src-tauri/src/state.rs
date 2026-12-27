@@ -23,6 +23,8 @@ use ts_rs::TS;
 
 use crate::error::{CommandError, CommandResult, ErrorCode};
 
+/// Folder of the worktrees Kira creates.
+const WORKTREES: &str = "worktrees";
 /// Longest quitting waits for agents to stop.
 const SHUTDOWN_LIMIT: Duration = Duration::from_secs(10);
 /// Time for cancelled `git` and `gh` commands to kill their processes.
@@ -88,7 +90,11 @@ impl AppState {
         let drivers: Vec<Arc<dyn AgentDriver>> =
             vec![Arc::new(ClaudeDriver::new()), Arc::new(CodexDriver::new())];
         Ok(Self {
-            sessions: SessionManager::new(storage.clone(), drivers.clone()),
+            sessions: SessionManager::new(
+                storage.clone(),
+                drivers.clone(),
+                data_dir.join(WORKTREES),
+            ),
             storage,
             drivers,
             voice_models: ModelStore::new(data_dir.join("models")),
@@ -107,7 +113,7 @@ impl AppState {
 
     /// Where Kira keeps the worktrees it creates, in one folder per project.
     pub(crate) fn worktrees_dir(&self) -> PathBuf {
-        self.data_dir.join("worktrees")
+        self.data_dir.join(WORKTREES)
     }
 
     /// An id for a terminal or an image.

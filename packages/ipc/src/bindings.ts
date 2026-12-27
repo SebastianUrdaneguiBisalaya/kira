@@ -121,7 +121,11 @@ id: SubagentId,
 /**
  * Short description of its task.
  */
-name: string, };
+name: string, 
+/**
+ * The provider Kira runs it with, or `None` if it is the agent's own.
+ */
+agent: ProviderId | null, };
 
 export type AgentEvent = { "type": "started", 
 /**
