@@ -1,4 +1,3 @@
-import { ClaudeAI, OpenAIDark } from "@ridemountainpig/svgl-react";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -14,6 +13,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { Avatar, AvatarFallback } from "@kira/ui/components/avatar";
 import { Button } from "@kira/ui/components/button";
 
+import { agents } from "./agents";
 import { doneCount, session as selected, user } from "./sample-data";
 import type { Agent, Session, SessionLists } from "./sample-data";
 
@@ -21,11 +21,6 @@ const actions = [
   { label: "Add project", Icon: FolderPlusIcon },
   { label: "GitHub", Icon: GitPullRequestIcon },
 ];
-
-const agents = {
-  claude: { name: "Claude", Icon: ClaudeAI },
-  codex: { name: "Codex", Icon: OpenAIDark },
-};
 
 function AgentIcon({ agent }: { agent: Agent }) {
   const { name, Icon } = agents[agent];

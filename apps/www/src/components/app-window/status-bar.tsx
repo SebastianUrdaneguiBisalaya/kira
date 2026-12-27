@@ -1,6 +1,6 @@
-import { ClaudeAI, OpenAIDark } from "@ridemountainpig/svgl-react";
 import { ActivityIcon, FolderIcon, GitBranchIcon } from "lucide-react";
 
+import { agents } from "./agents";
 import { limits, session } from "./sample-data";
 
 /** Where the open session works on the left; the weekly limit of each agent and the running sessions on the right. */
@@ -24,16 +24,16 @@ export function StatusBar({ narrow, running }: { narrow: boolean; running: numbe
       )}
       <div className={`flex items-center gap-4 ${narrow ? "w-full justify-between" : ""}`}>
         <span className="flex items-center gap-4 tabular-nums">
-          <span className="flex items-center gap-1.5">
-            <ClaudeAI aria-hidden="true" />
-            <span className="sr-only">Claude weekly limit</span>
-            {limits.claude}%
-          </span>
-          <span className="flex items-center gap-1.5">
-            <OpenAIDark aria-hidden="true" />
-            <span className="sr-only">Codex weekly limit</span>
-            {limits.codex}%
-          </span>
+          {limits.map(({ agent, used }) => {
+            const { name, Icon } = agents[agent];
+            return (
+              <span key={agent} className="flex items-center gap-1.5">
+                <Icon aria-hidden="true" />
+                <span className="sr-only">{name} weekly limit</span>
+                {used}%
+              </span>
+            );
+          })}
         </span>
         <span className="flex items-center gap-1.5 text-success">
           <ActivityIcon />
