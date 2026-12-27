@@ -19,6 +19,7 @@ kira-claude.workspace = true
 kira-codex.workspace = true
 kira-core.workspace = true
 kira-git.workspace = true
+kira-opencode.workspace = true
 kira-sessions.workspace = true
 kira-storage.workspace = true
 kira-system.workspace = true

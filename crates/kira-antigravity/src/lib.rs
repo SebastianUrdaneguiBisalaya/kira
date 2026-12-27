@@ -85,6 +85,7 @@ fn launch(program: &Path) -> Launch<'_> {
     Launch {
         program,
         args: &["acp"],
+        env: &[],
     }
 }
 

@@ -63,6 +63,20 @@ export type GitHubTarget = { "kind": "folder", path: string, } | { "kind": "remo
 
 export type MenuLabels = { about: string, hide: string, hideOthers: string, showAll: string, quit: string, edit: string, undo: string, redo: string, cut: string, copy: string, paste: string, selectAll: string, window: string, minimize: string, zoom: string, fullScreen: string, closeWindow: string, };
 
+export type AgentCli = { 
+/**
+ * Provider id, as stored with sessions.
+ */
+id: string, 
+/**
+ * Name to show.
+ */
+name: string, 
+/**
+ * Its executable is on this computer.
+ */
+installed: boolean, };
+
 export type AvailableUpdate = { version: string, currentVersion: string, 
 /**
  * What changed, in Markdown.
@@ -1032,24 +1046,6 @@ id: string,
  * Display name.
  */
 name: string, };
-
-export type AgentCli = { 
-/**
- * Provider id, as stored with sessions for the supported ones.
- */
-id: string, 
-/**
- * Name to show.
- */
-name: string, 
-/**
- * Its executable is on this computer.
- */
-installed: boolean, 
-/**
- * Kira has a driver for it.
- */
-supported: boolean, };
 
 export type News = { 
 /**

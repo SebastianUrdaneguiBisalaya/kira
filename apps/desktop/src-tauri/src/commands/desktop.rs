@@ -4,8 +4,8 @@ use std::{path::PathBuf, time::Duration};
 
 use kira_git::{News, Repository, Seen, Tools};
 use kira_storage::Settings;
-use kira_system::{AgentCli, Editor};
-use serde::Deserialize;
+use kira_system::Editor;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 use tokio::time::MissedTickBehavior;
 use ts_rs::TS;
@@ -35,21 +35,30 @@ pub(super) async fn list_editors() -> CommandResult<Vec<Editor>> {
     Ok(kira_system::editors())
 }
 
-/// Every known agent CLI, whether it is installed and whether Kira supports
-/// it. None is run.
+/// An agent CLI Kira works with, and whether it can be used.
+#[derive(Serialize, TS)]
+pub(crate) struct AgentCli {
+    /// Provider id, as stored with sessions.
+    id: String,
+    /// Name to show.
+    name: String,
+    /// Its executable is on this computer.
+    installed: bool,
+}
+
+/// Every agent CLI Kira works with and whether it is installed. None is run.
 #[tauri::command]
 pub(super) async fn agent_clis(state: State<'_, AppState>) -> CommandResult<Vec<AgentCli>> {
-    let supported = state
+    let clis = state
         .drivers
         .iter()
         .map(|driver| AgentCli {
             id: driver.id().as_str().to_owned(),
             name: driver.name(),
             installed: driver.is_installed(),
-            supported: true,
         })
         .collect();
-    Ok(kira_system::agent_clis(supported))
+    Ok(clis)
 }
 
 /// Whether `git` and `gh` are installed, and `gh` signed in. Kira never

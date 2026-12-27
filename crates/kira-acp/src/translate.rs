@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use tokio::sync::watch;
 
 use crate::{
-    Described, Dialect, Folder, Meaning, ToolCall,
+    Child, Described, Dialect, Folder, Meaning, ToolCall,
     approval::{Offer, Pending, answer},
     one_line, question,
     tool::Block,
@@ -71,6 +71,7 @@ enum Update {
         #[serde(default)]
         used: u64,
         size: Option<u64>,
+        cost: Option<Cost>,
     },
     #[serde(rename = "available_commands_update")]
     Commands {
@@ -83,6 +84,13 @@ enum Update {
     },
     #[serde(other)]
     Other,
+}
+
+/// What the conversation has cost since it started.
+#[derive(Deserialize)]
+struct Cost {
+    amount: f64,
+    currency: String,
 }
 
 #[derive(Deserialize)]
@@ -124,6 +132,29 @@ struct Tokens {
     output_tokens: u64,
     cached_read_tokens: u64,
     cached_write_tokens: u64,
+    thought_tokens: u64,
+    total_tokens: u64,
+}
+
+impl Tokens {
+    /// Everything the model wrote. Some CLIs count its reasoning apart, which only the total
+    /// tells.
+    fn written(&self) -> u64 {
+        let parts = [
+            self.input_tokens,
+            self.output_tokens,
+            self.cached_read_tokens,
+            self.cached_write_tokens,
+            self.thought_tokens,
+        ];
+        let all = parts.into_iter().fold(0, u64::saturating_add);
+        let apart = if all == self.total_tokens {
+            self.thought_tokens
+        } else {
+            0
+        };
+        self.output_tokens.saturating_add(apart)
+    }
 }
 
 /// What is being written.
@@ -161,6 +192,8 @@ struct Running {
     id: SubagentId,
     /// The CLI's own id, once a call of it is seen.
     own: Option<String>,
+    /// The CLI says when it ends. Otherwise it ends with the turn.
+    reported: bool,
 }
 
 /// State needed across the lines of one session.
@@ -176,8 +209,14 @@ pub(crate) struct Translator {
     writing: Option<Writing>,
     /// Calls in progress that are shown.
     calls: HashMap<String, ToolCall>,
+    /// Calls that do not say yet what they do.
+    undescribed: HashMap<String, ToolCall>,
     subagents: Vec<Running>,
     context_window: Option<u64>,
+    /// What the conversation had cost when it was last counted, in US dollars.
+    spent_usd: f64,
+    /// What it costs by now, if the CLI says it.
+    cost_usd: Option<f64>,
     /// The agent works although no message is unanswered.
     by_itself: bool,
 }
@@ -195,8 +234,11 @@ impl Translator {
             commands: watch::Sender::new(None),
             writing: None,
             calls: HashMap::new(),
+            undescribed: HashMap::new(),
             subagents: Vec::new(),
             context_window: None,
+            spent_usd: 0.0,
+            cost_usd: None,
             by_itself: false,
         }
     }
@@ -223,9 +265,21 @@ impl Translator {
         session.clone_into(&mut self.session);
     }
 
+    /// What the conversation has cost so far, which the CLI goes on counting from.
+    pub(crate) fn set_spent(&mut self, usd: f64) {
+        self.spent_usd = usd;
+    }
+
     /// Whether the agent works by itself, without a message whose answer would tell the end.
     pub(crate) fn works_by_itself(&self) -> bool {
-        self.by_itself && self.calls.is_empty() && self.pending.is_empty()
+        self.by_itself
+            && self.calls.is_empty()
+            && self.pending.is_empty()
+            && !self.has_reported_subagents()
+    }
+
+    fn has_reported_subagents(&self) -> bool {
+        self.subagents.iter().any(|subagent| subagent.reported)
     }
 
     /// Returns what a notification or, if it has an `id`, a request leads to; often nothing.
@@ -249,7 +303,19 @@ impl Translator {
                 self.question(id, params(line).unwrap_or_default(), &mut out);
             }
             (_, Some(id)) => out.push(unsupported(&id)),
-            (_, None) => {}
+            ("$/cancel_request", None) => {
+                let params: Value = params(line).unwrap_or_default();
+                let cancelled = params
+                    .get("requestId")
+                    .and_then(|id| self.pending.cancelled(id));
+                out.extend(cancelled.map(Output::Event));
+            }
+            (method, None) => {
+                let child = params(line).and_then(|params| self.dialect.child(method, &params));
+                if let Some(child) = child {
+                    self.child(child, &mut out);
+                }
+            }
         }
         out
     }
@@ -259,6 +325,7 @@ impl Translator {
         if let Some(prompt) = self.turns.read_oldest() {
             self.read(prompt, out);
         }
+        self.read_joined(out);
         if self.turns.is_idle() {
             self.by_itself = true;
         }
@@ -274,6 +341,47 @@ impl Translator {
         out.extend(prompt.map(|id| AgentEvent::PromptsRead { ids: vec![id] }.into()));
     }
 
+    /// Messages that joined the turn are read once the agent goes on.
+    fn read_joined(&mut self, out: &mut Vec<Output>) {
+        let ids = self.turns.take_joined();
+        if !ids.is_empty() {
+            out.push(AgentEvent::PromptsRead { ids }.into());
+        }
+    }
+
+    /// A subagent of a CLI that reports them starts, goes on or ends.
+    fn child(&mut self, child: Child, out: &mut Vec<Output>) {
+        let known = self
+            .subagents
+            .iter()
+            .position(|subagent| subagent.own.as_deref() == Some(&child.id));
+        match (known, child.working) {
+            (None, true) => {
+                let id = SubagentId::new(&child.id);
+                self.subagents.push(Running {
+                    id: id.clone(),
+                    own: Some(child.id),
+                    reported: true,
+                });
+                let subagent = Subagent {
+                    id,
+                    name: child.name,
+                    agent: None,
+                };
+                out.push(AgentEvent::SubagentStarted { subagent }.into());
+            }
+            (Some(index), false) => {
+                let Running { id, .. } = self.subagents.remove(index);
+                out.push(AgentEvent::SubagentFinished { id }.into());
+            }
+            _ => return,
+        }
+        // The agent goes on with what its subagents did, even after answering the user.
+        if self.turns.is_idle() {
+            self.by_itself = true;
+        }
+    }
+
     fn update(&mut self, update: Update, out: &mut Vec<Output>) {
         match update {
             Update::AgentMessageChunk {
@@ -287,9 +395,18 @@ impl Translator {
             Update::ToolCall(call) => {
                 self.works(out);
                 self.flush(out);
-                self.call(call, out);
+                if self.dialect.is_described(&call) {
+                    self.call(call, out);
+                } else {
+                    self.undescribed.insert(call.tool_call_id.clone(), call);
+                }
             }
             Update::ToolProgress(newer) => {
+                if let Some(mut call) = self.undescribed.remove(&newer.tool_call_id) {
+                    call.update(newer);
+                    self.update(Update::ToolCall(call), out);
+                    return;
+                }
                 // Not one that ended or is not shown.
                 let Some(mut call) = self.calls.remove(&newer.tool_call_id) else {
                     return;
@@ -298,7 +415,9 @@ impl Translator {
                 call.update(newer);
                 self.progress(call, out);
             }
-            Update::Usage { used, size } => {
+            Update::Usage { used, size, cost } => {
+                let cost = cost.filter(|cost| cost.currency == "USD");
+                self.cost_usd = cost.map(|cost| cost.amount).or(self.cost_usd);
                 self.context_window = size.or(self.context_window);
                 if used > 0 {
                     out.push(AgentEvent::ContextSize { tokens: used }.into());
@@ -402,6 +521,7 @@ impl Translator {
                 self.subagents.push(Running {
                     id: id.clone(),
                     own: None,
+                    reported: false,
                 });
                 let subagent = Subagent {
                     id,
@@ -455,7 +575,8 @@ impl Translator {
                 tool_call.kind.as_deref(),
                 Some("read" | "search" | "fetch" | "think")
             );
-        if self.mode == PermissionMode::Plan && !may_plan {
+        let refuses = !self.dialect.plans_without_changes();
+        if self.mode == PermissionMode::Plan && refuses && !may_plan {
             let refused = self
                 .pending
                 .decide(&id, kira_core::PermissionDecision::Deny);
@@ -525,6 +646,7 @@ impl Translator {
         if let Some(prompt) = self.turns.read(request) {
             self.read(prompt, &mut out);
         }
+        self.read_joined(&mut out);
         self.turns.remove(request);
         let ended = result.and_then(|result| {
             serde_json::from_value::<Ended>(result).map_err(|error| error.to_string())
@@ -537,9 +659,13 @@ impl Translator {
                         input_tokens: tokens
                             .input_tokens
                             .saturating_add(tokens.cached_write_tokens),
-                        output_tokens: tokens.output_tokens,
+                        output_tokens: tokens.written(),
                         cached_input_tokens: tokens.cached_read_tokens,
-                        cost_usd: None,
+                        cost_usd: self.cost_usd.map(|cost| {
+                            let added = (cost - self.spent_usd).max(0.0);
+                            self.spent_usd = cost;
+                            added
+                        }),
                     };
                     let context_window = self.context_window;
                     out.push(
@@ -557,7 +683,12 @@ impl Translator {
             Err(message) => failure = Some(message),
         }
         let goes_on = !self.turns.is_idle();
-        if goes_on && failure.is_none() {
+        let waits = self.has_reported_subagents();
+        if (goes_on || waits) && failure.is_none() {
+            if !goes_on {
+                self.by_itself = true;
+                self.flush(&mut out);
+            }
             return out;
         }
         self.end(&mut out);
@@ -579,7 +710,7 @@ impl Translator {
         out
     }
 
-    /// Closes everything a turn leaves open. The CLI does not say when a subagent ends, but it
+    /// Closes everything a turn leaves open. A CLI that does not say when a subagent ends
     /// does not end the turn while one works.
     fn end(&mut self, out: &mut Vec<Output>) {
         self.by_itself = false;
@@ -588,6 +719,7 @@ impl Translator {
             out.push(event.into());
             out.push(Output::Reply(reply));
         }
+        self.undescribed.clear();
         for (id, _) in self.calls.drain() {
             let id = ToolCallId::new(id);
             let success = false;

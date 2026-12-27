@@ -19,8 +19,9 @@ mod turns;
 use std::path::Path;
 
 use kira_core::{PermissionMode, ProviderId, ToolKind};
+use serde_json::Value;
 
-pub use session::{commands, open, settings};
+pub use session::{commands, efforts, open, settings};
 pub use settings::{Choice, Settings};
 pub use tool::{Folder, ToolCall, one_line};
 
@@ -31,6 +32,8 @@ pub struct Launch<'a> {
     pub program: &'a Path,
     /// Arguments that make it speak the protocol.
     pub args: &'a [&'a str],
+    /// Variables for this process only, for a CLI that is configured with them.
+    pub env: &'a [(&'a str, &'a str)],
 }
 
 /// A tool call in Kira's terms.
@@ -55,6 +58,17 @@ pub enum Meaning {
     Hidden,
 }
 
+/// News of a subagent, from a CLI that reports each one apart.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Child {
+    /// The CLI's id of the subagent, the one [`Dialect::subagent_of`] returns.
+    pub id: String,
+    /// What it does, in a few words.
+    pub name: String,
+    /// Whether it works. One that finished may work again.
+    pub working: bool,
+}
+
 /// What a CLI does its own way within the protocol.
 pub trait Dialect: Send + Sync + 'static {
     /// The provider, named when nobody is signed in.
@@ -69,6 +83,36 @@ pub trait Dialect: Send + Sync + 'static {
     /// The CLI's id of the subagent that makes the call `id`, or `None` if the main agent does.
     fn subagent_of<'a>(&self, id: &'a str) -> Option<&'a str> {
         let _ = id;
+        None
+    }
+
+    /// Whether a call already says what it does. One that does not is shown once it does.
+    fn is_described(&self, call: &ToolCall) -> bool {
+        let _ = call;
+        true
+    }
+
+    /// Whether the CLI itself refuses every change while planning. If it does not, Kira refuses
+    /// whatever may change something.
+    fn plans_without_changes(&self) -> bool {
+        false
+    }
+
+    /// Extensions of the protocol Kira tells the CLI it understands, or nothing.
+    fn extensions(&self) -> Value {
+        Value::Null
+    }
+
+    /// The method that adds a message to the turn in progress, for a CLI that does not take
+    /// another `session/prompt` until the turn ends.
+    fn steering(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// What a notification that is not in the protocol says about a subagent. With a CLI that
+    /// sends them, a turn lasts until its subagents end: they go on when the agent stops.
+    fn child(&self, method: &str, params: &Value) -> Option<Child> {
+        let _ = (method, params);
         None
     }
 

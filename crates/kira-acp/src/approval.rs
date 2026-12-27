@@ -56,6 +56,18 @@ impl Waiting {
         };
         answer(&self.rpc_id, result)
     }
+
+    /// The event that says that it no longer needs an answer.
+    fn withdrawn(&self, id: String) -> AgentEvent {
+        match self.shape {
+            Shape::Permission { .. } => AgentEvent::PermissionCancelled {
+                id: PermissionId::new(id),
+            },
+            Shape::Questions(_) => AgentEvent::QuestionsCancelled {
+                id: QuestionId::new(id),
+            },
+        }
+    }
 }
 
 /// Requests waiting for the user, shared with whoever answers.
@@ -114,6 +126,17 @@ impl Pending {
         Some(answer(&waiting.rpc_id, form.fill(reply)))
     }
 
+    /// Takes a request the CLI no longer waits for. Returns the event that says so.
+    pub(crate) fn cancelled(&self, rpc_id: &Value) -> Option<AgentEvent> {
+        let mut waiting = self.lock();
+        let id = waiting
+            .iter()
+            .find(|(_, waiting)| waiting.rpc_id == *rpc_id)
+            .map(|(id, _)| id.clone())?;
+        let cancelled = waiting.remove(&id)?;
+        Some(cancelled.withdrawn(id))
+    }
+
     /// Whether nothing waits for the user.
     pub(crate) fn is_empty(&self) -> bool {
         self.lock().is_empty()
@@ -123,15 +146,8 @@ impl Pending {
     pub(crate) fn withdraw(&self) -> Vec<(AgentEvent, Value)> {
         let waiting = std::mem::take(&mut *self.lock());
         let withdrawn = waiting.into_iter().map(|(id, waiting)| {
-            let event = match waiting.shape {
-                Shape::Permission { .. } => AgentEvent::PermissionCancelled {
-                    id: PermissionId::new(id),
-                },
-                Shape::Questions(_) => AgentEvent::QuestionsCancelled {
-                    id: QuestionId::new(id),
-                },
-            };
-            (event, waiting.decide(false))
+            let reply = waiting.decide(false);
+            (waiting.withdrawn(id), reply)
         });
         withdrawn.collect()
     }

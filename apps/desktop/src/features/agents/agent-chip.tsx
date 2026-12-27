@@ -8,7 +8,6 @@ import {
 } from "@ridemountainpig/svgl-react";
 import type { ComponentType, ReactNode, SVGProps } from "react";
 
-import type { MessageKey } from "@kira/i18n";
 import type { AgentCli } from "@kira/ipc";
 import { Badge } from "@kira/ui/components/badge";
 
@@ -40,25 +39,20 @@ function AgentIcon({ light: Light, dark: Dark }: { light: Icon; dark: Icon }) {
   );
 }
 
-/** An agent CLI, dimmed when it cannot be used yet, and any control for it. */
+/** An agent CLI, dimmed when it is not installed, and any control for it. */
 export function AgentChip({ agent, children }: { agent: AgentCli; children?: ReactNode }) {
   const t = useText();
   const icons = agentIcons[agent.id];
-  const status: MessageKey = !agent.supported
-    ? "onboarding.agents.comingSoon"
-    : agent.installed
-      ? "onboarding.agents.installed"
-      : "onboarding.agents.missing";
   return (
     <li
       className={`flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-sm ${
-        agent.supported && agent.installed ? "" : "opacity-50"
+        agent.installed ? "" : "opacity-50"
       }`}
     >
       {icons && <AgentIcon light={icons.light} dark={icons.dark} />}
       <span>{agent.name}</span>
-      <Badge variant={agent.supported && agent.installed ? "secondary" : "outline"}>
-        {t(status)}
+      <Badge variant={agent.installed ? "secondary" : "outline"}>
+        {t(agent.installed ? "onboarding.agents.installed" : "onboarding.agents.missing")}
       </Badge>
       {children}
     </li>
