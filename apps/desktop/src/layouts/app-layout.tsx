@@ -1,6 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useHotkeyAction } from "@usehotkeys/react";
 import {
+  ChartColumnIcon,
   FolderPlusIcon,
   PanelLeftIcon,
   PanelRightIcon,
@@ -29,6 +30,7 @@ import { useLiveSession } from "../features/sessions/use-live-session";
 import { useOverlaps } from "../features/sessions/use-overlaps";
 import { useSessionCommands } from "../features/sessions/use-session-commands";
 import { SettingsDialog } from "../features/settings/settings-dialog";
+import { useOpenStatistics } from "../features/statistics/navigation";
 import { useUpdates } from "../features/updates/store";
 import { UpdateDialog } from "../features/updates/update-dialog";
 import { MenuBar } from "./menu-bar";
@@ -53,6 +55,7 @@ export function AppLayout({
   const t = useText();
   const startNew = useStartNewHere();
   const addProject = useAddProject();
+  const openStatistics = useOpenStatistics();
   const history = useRouter().history;
   useHotkeyAction("goBack", () => history.back(), { label: t("keymap.goBack") });
   useHotkeyAction("goForward", () => history.forward(), { label: t("keymap.goForward") });
@@ -88,6 +91,13 @@ export function AppLayout({
         run: () => void addProject(),
       },
       {
+        id: "statistics",
+        group: "actions" as const,
+        label: t("statistics.title"),
+        icon: ChartColumnIcon,
+        run: openStatistics,
+      },
+      {
         id: "settings",
         group: "actions" as const,
         label: t("menuBar.settings"),
@@ -117,7 +127,16 @@ export function AppLayout({
           ]
         : []),
     ],
-    [t, startNew, addProject, setSettingsOpen, toggleSidebar, togglePanel, hasSession],
+    [
+      t,
+      startNew,
+      addProject,
+      openStatistics,
+      setSettingsOpen,
+      toggleSidebar,
+      togglePanel,
+      hasSession,
+    ],
   );
   usePaletteCommands(commands);
   useSessionCommands();

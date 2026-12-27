@@ -13,6 +13,7 @@ import { useSelectedSession } from "../features/sessions/navigation";
 import { SessionMenu } from "../features/sessions/session-menu";
 import { useSession } from "../features/sessions/use-session";
 import { Sidebar } from "../features/sidebar/sidebar";
+import { useOnStatistics } from "../features/statistics/navigation";
 import { useTerminals } from "../features/terminal/store";
 import { TerminalPanel } from "../features/terminal/terminal-panel";
 import { AppLayout } from "../layouts/app-layout";
@@ -22,6 +23,7 @@ export function HomePage() {
   const t = useText();
   const session = useSession(useSelectedSession());
   const onGitHub = useParams({ strict: false, select: (params) => params.projectId !== undefined });
+  const onStatistics = useOnStatistics();
   const open = useTerminals((state) => state.open);
   const setOpen = useTerminals((state) => state.setOpen);
   const hasSession = session !== null;
@@ -51,7 +53,15 @@ export function HomePage() {
   return (
     <AppLayout
       title={
-        session ? <SessionMenu session={session} /> : onGitHub ? t("github.title") : t("home.title")
+        session ? (
+          <SessionMenu session={session} />
+        ) : onGitHub ? (
+          t("github.title")
+        ) : onStatistics ? (
+          t("statistics.title")
+        ) : (
+          t("home.title")
+        )
       }
       sidebar={<Sidebar />}
       panel={session ? <RightPanel /> : undefined}
