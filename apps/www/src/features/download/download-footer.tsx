@@ -28,7 +28,7 @@ export function DownloadFooter() {
   return (
     <footer
       id="download"
-      className="relative overflow-hidden bg-background pt-[clamp(5rem,13vh,8.75rem)] pb-[120px]"
+      className="granite relative overflow-hidden bg-background pt-[clamp(5rem,13vh,8.75rem)] pb-[120px]"
     >
       <GraniteCanvas layout={slabLayout} light={slabLight} className="absolute inset-0 size-full" />
       <div className="relative px-[max(5vw,1.25rem)]">

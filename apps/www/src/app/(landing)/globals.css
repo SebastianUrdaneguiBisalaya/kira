@@ -2,20 +2,33 @@
 
 @source "../..";
 
-/* The landing page is dark only, warmed by the pink of the granite. */
+/* The landing page is dark only, in one near-black without color of its own. */
 html.dark {
+  --background: #070708;
+  --foreground: #f4f4f5;
+  --popover: #1b1b1c;
+  --primary: #f4f4f5;
+  --primary-foreground: #111113;
+  --muted-foreground: #a0a0a8;
+  /* The ring around the part of the app a feature describes. */
+  --spot: #d4d4d8;
+  --font-title: "Manrope Variable", ui-sans-serif, sans-serif;
+}
+
+/* Where the granite slab is drawn, warmed by its pink. */
+html.dark .granite {
   --background: #0c0c0d;
   --foreground: #f1efec;
-  --popover: #1b1b1c;
   --primary: #eeb9a8;
   --primary-foreground: #2a1510;
   --muted-foreground: #a5a19c;
-  /* The second and third branches of the commit graph. */
-  --lane-second: #9fb7b2;
-  --lane-third: #a9abc4;
-  /* The ring around the part of the app a feature describes. */
-  --spot: #eeb9a8;
-  --font-title: "Manrope Variable", ui-sans-serif, sans-serif;
+  color: var(--foreground);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }
 
 /* The app's body text is small; a page to be read is not. */

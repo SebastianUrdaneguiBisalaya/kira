@@ -1,9 +1,11 @@
 /** Made-up content of the app window: no real person, project or repository. */
-export const user = { name: "John Doe", initials: "JD" };
+export const user = { name: "John Doe", initials: "J" };
 
 /** The hues are as far apart as those of the app. */
 const acmeStore = { name: "acme-store", initials: "AS", hue: 137.5 };
 const weatherCli = { name: "weather-cli", initials: "WC", hue: 275 };
+const docsSite = { name: "docs-site", initials: "DS", hue: 52.5 };
+const mobileApp = { name: "mobile-app", initials: "MA", hue: 190 };
 
 export type Agent = "claude" | "codex";
 
@@ -28,7 +30,7 @@ export const session: Session = {
 };
 
 /** Another one, which needs the user. */
-export const waitingSession: Session = {
+const waitingSession: Session = {
   project,
   title: "Fix cart rounding",
   branch: "fix/15-cart-rounding",
@@ -36,22 +38,78 @@ export const waitingSession: Session = {
   ago: "4m",
 };
 
-/** The sessions of the sidebar by state. Those that are done are folded, so only counted. */
-export const waiting = [waitingSession];
-export const working: Session[] = [
-  session,
-  {
-    project: weatherCli,
-    title: "Cache the forecast",
-    branch: "main",
-    agent: "claude",
-    ago: "9m",
-    tasks: [
-      { title: "Write the cache tests", agent: "codex" },
-      { title: "Document the cache option", agent: "claude" },
-    ],
-  },
-];
+const forecast: Session = {
+  project: weatherCli,
+  title: "Cache the forecast",
+  branch: "main",
+  agent: "claude",
+  ago: "9m",
+  tasks: [
+    { title: "Write the cache tests", agent: "codex" },
+    { title: "Document the cache option", agent: "claude" },
+  ],
+};
+
+export type SessionLists = {
+  waiting: Session[];
+  working: Session[];
+  /** The ones listed; none while the state is folded. */
+  done: Session[];
+};
+
+/** The sessions of the sidebar by state. */
+export const sessionLists: SessionLists = {
+  waiting: [waitingSession],
+  working: [session, forecast],
+  done: [],
+};
+
+/** The same on a busier day, for the window with room for them. */
+export const busyLists: SessionLists = {
+  waiting: [
+    waitingSession,
+    {
+      project: docsSite,
+      title: "Rewrite the quick start",
+      branch: "docs/8-quick-start",
+      agent: "claude",
+      ago: "6m",
+    },
+  ],
+  working: [
+    {
+      ...session,
+      tasks: [
+        { title: "Write the tests for expired codes", agent: "codex" },
+        { title: "Document the coupon API", agent: "claude" },
+      ],
+    },
+    {
+      project,
+      title: "Speed up product search",
+      branch: "perf/18-product-search",
+      agent: "codex",
+      ago: "7m",
+    },
+    { ...forecast, tasks: forecast.tasks?.slice(0, 1) },
+    {
+      project: mobileApp,
+      title: "Sign in without a connection",
+      branch: "feat/31-offline-sign-in",
+      agent: "claude",
+      ago: "12m",
+    },
+  ],
+  done: [
+    {
+      project,
+      title: "Retry failed payments",
+      branch: "fix/9-payment-retry",
+      agent: "claude",
+      ago: "1h",
+    },
+  ],
+};
 export const doneCount = 12;
 
 export const subagents = [
@@ -63,6 +121,12 @@ export const changes = [
   { path: "src/checkout/coupon.ts", letter: "A", added: 24, removed: 0 },
   { path: "src/checkout/total.ts", letter: "M", added: 9, removed: 3 },
   { path: "tests/coupon.test.ts", letter: "A", added: 31, removed: 0 },
+];
+
+/** The rest of what the busier conversation changed. */
+export const moreChanges = [
+  { path: "src/checkout/redeem.ts", letter: "A", added: 38, removed: 0 },
+  { path: "src/db/schema.ts", letter: "M", added: 7, removed: 1 },
 ];
 
 /** The weekly limit of each agent's account. */

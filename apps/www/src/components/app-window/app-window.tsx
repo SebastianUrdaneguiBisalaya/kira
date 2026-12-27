@@ -4,7 +4,6 @@ import { useRef } from "react";
 
 import { useFitScale } from "#hooks/use-fit-scale";
 
-import { SessionToast } from "./session-toast";
 import { WindowFrame } from "./window-frame";
 
 /**
@@ -17,26 +16,22 @@ export function AppWindow() {
 
   return (
     <figure
-      ref={box}
-      aria-label="The Kira window: sessions on the left, a conversation waiting for approval in the middle, its changes on the right, and a notification of another session"
-      className="m-0 flex size-full items-center justify-center overflow-hidden"
+      aria-label="The Kira window: sessions of four projects on the left, a conversation where Claude Code and Codex share the work in the middle, and the subagents and the changes on the right"
+      className="@container mx-auto my-0 w-full max-w-[1240px]"
     >
-      {fit && (
-        // Holds the room the scaled window takes, so it can be centred.
-        <div
-          className="relative"
-          style={{ width: fit.width * fit.scale, height: fit.height * fit.scale }}
-        >
+      {/* Keeps its room before the window is measured, so nothing moves when it shows. */}
+      <div
+        ref={box}
+        className="relative h-[42rem] overflow-hidden rounded-xl @min-[620px]:aspect-[900/940] @min-[620px]:h-auto @min-[960px]:aspect-[1240/940]"
+      >
+        {fit && (
           <WindowFrame
             variant={fit.variant}
-            className="shadow-[0_30px_80px_#0008]"
+            scene="team"
             style={{ width: fit.width, height: fit.height, transform: `scale(${fit.scale})` }}
-          >
-            {/* The narrow window has no room for it beside the conversation. */}
-            {fit.variant === "full" && <SessionToast />}
-          </WindowFrame>
-        </div>
-      )}
+          />
+        )}
+      </div>
     </figure>
   );
 }

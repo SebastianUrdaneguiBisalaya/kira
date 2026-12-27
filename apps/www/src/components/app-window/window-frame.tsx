@@ -6,15 +6,16 @@ import { cn } from "@kira/ui/lib/utils";
 import { Chat } from "./chat";
 import { MenuBar } from "./menu-bar";
 import { Panel } from "./panel";
+import { busyLists, sessionLists } from "./sample-data";
 import { Sidebar } from "./sidebar";
 import { StatisticsPage } from "./statistics-page";
 import { StatusBar } from "./status-bar";
 
 /**
  * What the window shows: the agent working, a comment on its diff, the work shared between agents,
- * the review of another agent, or the statistics page.
+ * the review of another agent, the statistics page, or a whole team on a busy day.
  */
-export type Scene = "working" | "comments" | "guest" | "review" | "statistics";
+export type Scene = "working" | "comments" | "guest" | "review" | "statistics" | "team";
 
 /** Whether `scene` leaves the sidebar out, to show all of the rest in less room. */
 export const hidesSidebar = (scene?: Scene) =>
@@ -40,6 +41,7 @@ export function WindowFrame({
   children?: ReactNode;
 }) {
   const narrow = variant === "narrow";
+  const lists = scene === "team" ? busyLists : sessionLists;
   return (
     <div
       ref={frameRef}
@@ -59,7 +61,7 @@ export function WindowFrame({
     >
       <MenuBar compact={narrow} scene={scene} />
       <div className="flex min-h-0 flex-1">
-        {!narrow && !hidesSidebar(scene) && <Sidebar />}
+        {!narrow && !hidesSidebar(scene) && <Sidebar lists={lists} />}
         {scene === "statistics" ? (
           <StatisticsPage />
         ) : (
@@ -69,7 +71,7 @@ export function WindowFrame({
           </>
         )}
       </div>
-      <StatusBar narrow={narrow} />
+      <StatusBar narrow={narrow} running={lists.working.length} />
       {children}
     </div>
   );

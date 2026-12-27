@@ -1,5 +1,6 @@
 import { ClaudeAI, OpenAIDark } from "@ridemountainpig/svgl-react";
 import {
+  ChevronDownIcon,
   ChevronRightIcon,
   ChevronsUpDownIcon,
   CornerDownRightIcon,
@@ -13,8 +14,8 @@ import type { CSSProperties, ReactNode } from "react";
 import { Avatar, AvatarFallback } from "@kira/ui/components/avatar";
 import { Button } from "@kira/ui/components/button";
 
-import { doneCount, session as selected, user, waiting, working } from "./sample-data";
-import type { Agent, Session } from "./sample-data";
+import { doneCount, session as selected, user } from "./sample-data";
+import type { Agent, Session, SessionLists } from "./sample-data";
 
 const actions = [
   { label: "Add project", Icon: FolderPlusIcon },
@@ -61,7 +62,7 @@ function SessionRows({ session, isWorking }: { session: Session; isWorking: bool
   return (
     <>
       <div
-        className={`flex h-16 shrink-0 flex-col justify-center gap-0.5 rounded-md px-2 ${session === selected ? "bg-muted" : ""}`}
+        className={`flex h-16 shrink-0 flex-col justify-center gap-0.5 rounded-md px-2 ${session.branch === selected.branch ? "bg-muted" : ""}`}
       >
         <span className="flex items-center gap-1.5 text-2xs text-muted-foreground">
           <Avatar aria-hidden="true" className="size-4 rounded-sm after:rounded-sm">
@@ -100,7 +101,8 @@ function SessionRows({ session, isWorking }: { session: Session; isWorking: bool
   );
 }
 
-export function Sidebar() {
+export function Sidebar({ lists }: { lists: SessionLists }) {
+  const { waiting, working, done } = lists;
   return (
     <aside data-part="sidebar" className="flex w-64 shrink-0 flex-col gap-2 border-r p-2 text-xs">
       <div className="flex items-center gap-1">
@@ -132,8 +134,15 @@ export function Sidebar() {
           <SessionRows key={session.title} session={session} isWorking />
         ))}
         <Section title="Done" count={doneCount}>
-          <ChevronRightIcon className="size-3.5" />
+          {done.length > 0 ? (
+            <ChevronDownIcon className="size-3.5" />
+          ) : (
+            <ChevronRightIcon className="size-3.5" />
+          )}
         </Section>
+        {done.map((session) => (
+          <SessionRows key={session.title} session={session} isWorking={false} />
+        ))}
       </div>
       <div className="flex items-center gap-2 border-t px-1 pt-3 pb-1">
         <Avatar size="sm">
