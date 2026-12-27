@@ -11,6 +11,7 @@ mod child;
 mod error;
 mod guest;
 mod leftover;
+mod limits;
 mod mentions;
 mod overlap;
 mod project;
@@ -70,6 +71,8 @@ struct Shared {
     approval_timeout: Duration,
     /// Where the worktrees of the children go, in one folder per project.
     worktrees: PathBuf,
+    /// When each provider was last asked for the limits of its account.
+    limits_asked: Mutex<HashMap<ProviderId, Instant>>,
 }
 
 /// Sessions used since the app started.
@@ -89,6 +92,12 @@ struct Registry {
 impl Shared {
     fn registry(&self) -> MutexGuard<'_, Registry> {
         self.registry.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn limits_asked(&self) -> MutexGuard<'_, HashMap<ProviderId, Instant>> {
+        self.limits_asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn publish(&self, session_id: &SessionId, change: Change) {
@@ -160,6 +169,7 @@ impl SessionManager {
                 updates,
                 approval_timeout: timeout,
                 worktrees,
+                limits_asked: Mutex::default(),
             }),
         }
     }

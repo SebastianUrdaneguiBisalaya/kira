@@ -7,6 +7,7 @@
 #![warn(missing_docs)]
 
 mod commands;
+mod limits;
 mod parser;
 mod process;
 mod tools;
@@ -21,8 +22,8 @@ use std::{
 
 use kira_core::{
     AgentDriver, AgentSession, Capabilities, DriverFuture, Effort, Error, Model, ModelId,
-    PermissionMode, ProviderId, Result, ResumeToken, SessionConfig, SlashCommand, find_program,
-    hide_console,
+    PermissionMode, ProviderId, Result, ResumeToken, SessionConfig, SlashCommand, UsageLimit,
+    find_program, hide_console,
 };
 use tokio::{process::Command, sync::Mutex, time::timeout};
 
@@ -219,6 +220,10 @@ impl AgentDriver for ClaudeDriver {
 
     fn commands<'a>(&'a self, working_dir: &'a Path) -> DriverFuture<'a, Vec<SlashCommand>> {
         Box::pin(async move { commands::list(&self.program()?, working_dir).await })
+    }
+
+    fn limits(&self) -> DriverFuture<'_, Vec<UsageLimit>> {
+        Box::pin(async { limits::read(&self.program()?, &env::temp_dir()).await })
     }
 
     fn start(&self, config: SessionConfig) -> DriverFuture<'_, AgentSession> {

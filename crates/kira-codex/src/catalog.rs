@@ -1,15 +1,15 @@
-//! What the CLI offers: models and skills. Asking sends no message to a model.
+//! What the CLI offers and says of the account: models, skills and limits. Asking sends no message to a model.
 
 use std::path::Path;
 
-use kira_core::{Model, ModelId, PermissionMode, Result, SlashCommand};
+use kira_core::{Model, ModelId, PermissionMode, Result, SlashCommand, UsageLimit};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::{
     EFFORTS,
     connection::{Client, Connection},
-    parser::Parser,
+    parser::{LimitParams, Parser},
     read,
 };
 
@@ -131,6 +131,17 @@ pub(crate) async fn commands(program: &Path, dir: &Path) -> Result<Vec<SlashComm
         argument_hint: String::new(),
     });
     Ok([compact].into_iter().chain(skills).collect())
+}
+
+/// The usage limits of the account.
+pub(crate) async fn limits(program: &Path, dir: &Path) -> Result<Vec<UsageLimit>> {
+    ask(program, dir, async |client| {
+        let answer = client
+            .request("account/rateLimits/read", Value::Null)
+            .await?;
+        Ok(read::<LimitParams>(answer)?.limits())
+    })
+    .await
 }
 
 /// Runs the CLI just long enough to ask it something.

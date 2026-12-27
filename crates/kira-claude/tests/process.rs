@@ -7,7 +7,7 @@ use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, time::Duration};
 use kira_claude::ClaudeDriver;
 use kira_core::{
     AgentDriver, AgentEvent, Error, Image, ModelId, PermissionDecision, PermissionMode, Prompt,
-    QuestionReply, SessionConfig, ToolServer,
+    QuestionReply, SessionConfig, ToolServer, UsageLimit,
 };
 
 /// Starts a long-lived grandchild, like a dev server run by the agent.
@@ -460,4 +460,46 @@ async fn adds_the_tools_of_kira_through_the_input_only() {
     session.handle.send(&"hi".into()).await.expect("sends");
     assert_eq!(session.events.recv().await, Some(AgentEvent::TurnCompleted));
     session.handle.stop().await.expect("stops");
+}
+
+/// Answers the request it gets with `answer`, once the grandchild runs.
+fn answering(name: &str, answer: &str) -> FakeCli {
+    let script = format!(
+        r#"sleep 60 &
+echo $! > "$(dirname "$0")/grandchild.pid"
+read -r request
+printf '%s' "$request" > "$(dirname "$0")/request.json"
+echo '{{"type":"control_response","response":{{"request_id":"kira-commands",{answer}}}}}'
+wait
+"#
+    );
+    FakeCli::new(name, 0, &script)
+}
+
+#[tokio::test]
+async fn reads_the_limits_without_a_message() {
+    let cli = answering(
+        "limits",
+        r#""subtype":"success","response":{"rate_limits_available":true,"rate_limits":{"five_hour":{"utilization":25,"resets_at":null}}}"#,
+    );
+    let limits = cli.driver().limits().await.expect("limits");
+    let expected = UsageLimit {
+        window_minutes: 300,
+        used_percent: 25.0,
+        resets_at: None,
+    };
+    assert_eq!(limits, [expected]);
+    let request = fs::read_to_string(cli.dir.join("request.json")).expect("request");
+    assert!(request.contains("get_usage"), "{request}");
+    assert_dies(cli.grandchild()).await;
+}
+
+#[tokio::test]
+async fn fails_at_once_if_the_cli_cannot_say_the_limits() {
+    let cli = answering(
+        "old-limits",
+        r#""subtype":"error","error":"Unsupported request""#,
+    );
+    let limits = cli.driver().limits().await;
+    assert!(matches!(limits, Err(Error::Protocol(why)) if why == "Unsupported request"));
 }

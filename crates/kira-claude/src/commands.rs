@@ -3,8 +3,8 @@
 use std::{path::Path, process::Stdio, time::Duration};
 
 use kira_core::{Error, ProcessTree, Result, SlashCommand, agent_command};
-use serde::Deserialize;
-use serde_json::json;
+use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::{Value, json};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     time::timeout,
@@ -23,13 +23,15 @@ struct Line {
     response: Option<Response>,
 }
 
-/// The answer also describes the account; only the commands and the models are read.
 #[derive(Deserialize)]
 struct Response {
     request_id: String,
-    response: Option<Initialized>,
+    response: Option<Value>,
+    /// Said instead of the response, such as by a version that does not know the request.
+    error: Option<String>,
 }
 
+/// The answer also describes the account; only the commands and the models are read.
 #[derive(Deserialize)]
 struct Initialized {
     #[serde(default)]
@@ -57,7 +59,7 @@ struct Entry {
 
 /// What the user can call with `/` in a folder.
 pub(crate) async fn list(program: &Path, working_dir: &Path) -> Result<Vec<SlashCommand>> {
-    let offered = ask(program, working_dir).await?;
+    let offered = initialize(program, working_dir).await?;
     Ok(offered
         .commands
         .into_iter()
@@ -74,7 +76,7 @@ pub(crate) async fn model_names(
     program: &Path,
     working_dir: &Path,
 ) -> Result<Vec<(String, String)>> {
-    let offered = ask(program, working_dir).await?;
+    let offered = initialize(program, working_dir).await?;
     Ok(offered
         .models
         .into_iter()
@@ -83,8 +85,24 @@ pub(crate) async fn model_names(
         .collect())
 }
 
-/// Starts the CLI just long enough to ask. No message is sent to a model.
-async fn ask(program: &Path, working_dir: &Path) -> Result<Initialized> {
+async fn initialize(program: &Path, working_dir: &Path) -> Result<Initialized> {
+    ask(
+        program,
+        working_dir,
+        &[],
+        &json!({ "subtype": "initialize" }),
+    )
+    .await
+}
+
+/// Starts the CLI, with these `arguments` too, just long enough to ask. No message is sent to a
+/// model.
+pub(crate) async fn ask<T: DeserializeOwned>(
+    program: &Path,
+    working_dir: &Path,
+    arguments: &[&str],
+    request: &Value,
+) -> Result<T> {
     let mut command = agent_command(program, working_dir);
     command
         .args([
@@ -94,6 +112,7 @@ async fn ask(program: &Path, working_dir: &Path) -> Result<Initialized> {
             "--verbose",
             "--no-session-persistence",
         ])
+        .args(arguments)
         .stderr(Stdio::null());
     // Ends the CLI however this function returns.
     let mut tree = ProcessTree::new(command.spawn().map_err(spawn_error)?);
@@ -105,15 +124,15 @@ async fn ask(program: &Path, working_dir: &Path) -> Result<Initialized> {
     let request = json!({
         "type": "control_request",
         "request_id": REQUEST_ID,
-        "request": { "subtype": "initialize" },
+        "request": request,
     });
     timeout(TIME_LIMIT, async {
         stdin.write_all(format!("{request}\n").as_bytes()).await?;
         stdin.flush().await?;
         let mut lines = BufReader::new(stdout.take(MAX_ANSWER_BYTES)).lines();
         while let Some(line) = lines.next_line().await? {
-            if let Some(offered) = parse(&line) {
-                return Ok(offered);
+            if let Some(answer) = parse(&line) {
+                return answer;
             }
         }
         Err(Error::SessionClosed)
@@ -122,12 +141,16 @@ async fn ask(program: &Path, working_dir: &Path) -> Result<Initialized> {
     .map_err(|_| Error::Timeout)?
 }
 
-/// What the CLI offers, if this line is the answer to our request.
-fn parse(line: &str) -> Option<Initialized> {
+/// The answer to our request, if this line is it.
+fn parse<T: DeserializeOwned>(line: &str) -> Option<Result<T>> {
     let line: Line = serde_json::from_str(line).ok()?;
     let response = line.response.filter(|_| line.kind == "control_response")?;
     if response.request_id != REQUEST_ID {
         return None;
     }
-    response.response
+    if let Some(error) = response.error {
+        return Some(Err(Error::Protocol(error)));
+    }
+    let answer = serde_json::from_value(response.response.unwrap_or_default());
+    Some(answer.map_err(|error| Error::Protocol(error.to_string())))
 }

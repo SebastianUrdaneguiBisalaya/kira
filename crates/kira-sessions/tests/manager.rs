@@ -72,6 +72,8 @@ struct TestDriver {
     id: &'static str,
     tools: bool,
     agents: Mutex<Vec<Agent>>,
+    /// What it says of its account, once for each time it is asked. Fails when there is no more.
+    limits: Mutex<Vec<Vec<UsageLimit>>>,
 }
 
 impl TestDriver {
@@ -80,6 +82,7 @@ impl TestDriver {
             id,
             tools: true,
             agents: Mutex::default(),
+            limits: Mutex::default(),
         })
     }
 
@@ -143,6 +146,11 @@ impl AgentDriver for TestDriver {
 
     fn models(&self) -> DriverFuture<'_, Vec<Model>> {
         Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn limits(&self) -> DriverFuture<'_, Vec<UsageLimit>> {
+        let next = self.limits.lock().expect("lock").pop();
+        Box::pin(async { next.ok_or(AgentError::Timeout) })
     }
 
     fn start(&self, config: SessionConfig) -> DriverFuture<'_, AgentSession> {
@@ -2564,6 +2572,7 @@ async fn an_agent_without_the_tools_gets_no_mentions() {
         id: "test",
         tools: false,
         agents: Mutex::default(),
+        limits: Mutex::default(),
     });
     let mut app = App::new().await;
     let drivers: Vec<Arc<dyn AgentDriver>> = vec![driver, app.other.clone()];
@@ -2606,4 +2615,30 @@ async fn a_task_uses_the_model_chosen_for_its_agent() {
         .set_guest_model(id.clone(), other, choice("here"));
     chosen.await.expect("saves");
     assert_eq!(used().await, ("here".into(), Some(Effort::High)));
+}
+
+#[tokio::test]
+async fn reads_the_limits_of_an_account_once_in_a_while() {
+    let own = TestDriver::new("test");
+    let other = TestDriver::new("other");
+    *own.limits.lock().expect("lock") = vec![limits(99.0), limits(20.0)];
+    let storage = Storage::open_in_memory().await.expect("opens");
+    let drivers: Vec<Arc<dyn AgentDriver>> = vec![own.clone(), other];
+    let manager = SessionManager::new(storage.clone(), drivers, std::env::temp_dir());
+    let [own_id, other_id] = ["test", "other"].map(ProviderId::new);
+    let saved = storage.save_usage_limits(other_id.clone(), limits(50.0));
+    saved.await.expect("saves");
+
+    // The second time is too soon.
+    for _ in 0..2 {
+        let refreshed = manager.refresh_usage_limits(&own_id).await;
+        refreshed.expect("reads");
+    }
+    assert_eq!(own.limits.lock().expect("lock").len(), 1);
+
+    // Without an answer, what was saved is not shown as if it were true.
+    assert!(manager.refresh_usage_limits(&other_id).await.is_err());
+    let stored = storage.usage_limits().await.expect("reads");
+    assert_eq!(stored[0].limits[0].resets_at, Some(0));
+    assert_eq!(stored[1], stored_limits(20.0, 50.0)[1]);
 }

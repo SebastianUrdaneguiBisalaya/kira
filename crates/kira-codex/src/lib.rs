@@ -21,7 +21,7 @@ use std::{
 
 use kira_core::{
     AgentDriver, AgentSession, Capabilities, DriverFuture, Effort, Error, Model, PermissionMode,
-    ProviderId, Result, ResumeToken, SessionConfig, SlashCommand, find_program,
+    ProviderId, Result, ResumeToken, SessionConfig, SlashCommand, UsageLimit, find_program,
 };
 use tokio::sync::Mutex;
 
@@ -129,6 +129,10 @@ impl AgentDriver for CodexDriver {
             check_folder(working_dir)?;
             catalog::commands(&self.program()?, working_dir).await
         })
+    }
+
+    fn limits(&self) -> DriverFuture<'_, Vec<UsageLimit>> {
+        Box::pin(async { catalog::limits(&self.program()?, &env::temp_dir()).await })
     }
 
     fn start(&self, config: SessionConfig) -> DriverFuture<'_, AgentSession> {

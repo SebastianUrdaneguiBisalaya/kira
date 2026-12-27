@@ -600,7 +600,7 @@ export const en = {
   "limits.days": "{count}d",
   "limits.hours": "{count}h",
   "limits.label": "{window} limit",
-  "limits.pending": "Updates with the next message",
+  "limits.pending": "Not available right now",
   "limits.resets": "Resets {date}",
   "limits.title": "{agent} limits",
   "statistics.active": "{count} turns in the last year",

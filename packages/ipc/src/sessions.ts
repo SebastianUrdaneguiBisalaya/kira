@@ -103,6 +103,8 @@ export const sessions = {
   usage: (id: SessionId) => invoke<Usage>("session_usage", { id }),
   /** The latest usage limits of each provider's account. */
   limits: () => invoke<ProviderLimits[]>("usage_limits"),
+  /** Asks a provider for the limits of its account, unless it was asked a moment ago. */
+  refreshLimits: (provider: ProviderId) => invoke<void>("refresh_usage_limits", { provider }),
   /** How full the context was after the latest turn. */
   context: (id: SessionId) => invoke<ContextUse>("session_context", { id }),
   /** Uploads an image and returns the id to send it with. */
