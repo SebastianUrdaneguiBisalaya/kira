@@ -46,6 +46,9 @@
   --color-caution: var(--caution);
   --color-success: var(--success);
   --color-heat: var(--heat);
+  /* Of a project, from the hue its element sets in `--project-hue`. */
+  --color-project: oklch(var(--project-background) var(--project-hue));
+  --color-project-foreground: oklch(var(--project-foreground) var(--project-hue));
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -371,12 +374,6 @@ html.dark[data-heatmap="orange"] {
   color: inherit;
   background-image: none;
   animation: none;
-}
-
-/* The color of a project, from the hue in `--project-hue`. */
-@utility project-color {
-  color: oklch(var(--project-foreground) var(--project-hue));
-  background-color: oklch(var(--project-background) var(--project-hue));
 }
 
 /* A field whose control is required, marked with `required` or `aria-required`, shows a red asterisk

@@ -5,6 +5,25 @@ description: Run several agents at once without them touching each other's files
 
 Each session is an independent conversation with an agent. You can run several at once, in one project or across many.
 
+## The list of sessions
+
+The sidebar lists the sessions of all your projects by state:
+
+- **Waiting**: the agent needs your approval or an answer. This section appears only when there are any.
+- **Working**: the agent is on it. The titles shimmer.
+- **Done**: the last turn finished. It starts folded; click it to see them, the latest first.
+
+Each session shows its project, its title, its branch, when it last changed and the icon of its agent. While other agents do [tasks](/docs/chat) for a session, each task is a row under it, with the icon of the agent that does it.
+
+A project shows the picture of the organization that owns its GitHub repository. In a personal account, or without a picture, it shows its initials on a color of its own.
+
+## The project selector
+
+The button at the top of the sidebar chooses between all projects and only one. In its list, each project also has:
+
+- `+`, to start a session in it.
+- `⋯`, its menu: open it in your editor, see its worktrees, publish it to GitHub or remove it.
+
 ## Project folder or worktree
 
 You choose where a session works when you create it:
@@ -16,7 +35,7 @@ If another session is already active in the project, the new worktree is suggest
 
 Two sessions in different folders can still change the same file. When another session of the last seven days has changed a file that the open one changed too, committed or not, Kira tells you once and marks it in **Changes**, with a button that opens the other session. It only warns: it does not stop the agents or change any file. Sessions that share a folder are not compared.
 
-Worktrees are stored in Kira's data folder. **Worktrees** in a project's menu lists them.
+Worktrees are stored in Kira's data folder. **Worktrees** in the [project's menu](#the-project-selector) lists them.
 
 ## Branches
 
@@ -41,7 +60,7 @@ If the worktree has uncommitted changes, or commits that are on no branch, you m
 
 ## Remove a project
 
-**Remove project** makes Kira forget the project, its sessions and their messages. The files stay on disk, and so does the [record of their usage](/docs/privacy).
+**Remove project**, in the [project's menu](#the-project-selector), makes Kira forget the project, its sessions and their messages. The files stay on disk, and so does the [record of their usage](/docs/privacy).
 
 ## Quitting
 

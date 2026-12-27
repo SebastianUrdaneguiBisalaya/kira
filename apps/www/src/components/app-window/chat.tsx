@@ -41,7 +41,7 @@ export function Chat({ scene }: { scene: Scene }) {
         className="flex h-9 shrink-0 items-center gap-3 overflow-hidden px-4 text-xs whitespace-nowrap text-muted-foreground"
       >
         <span className="flex items-center gap-1.5">
-          <StateDot state={working ? session.state : "done"} />
+          <StateDot state={working ? "working" : "done"} />
           {working ? "Working" : "Done"}
         </span>
         <span className="flex items-center gap-1.5">
