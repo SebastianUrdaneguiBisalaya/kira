@@ -16,26 +16,41 @@ import {
   InputGroupTextarea,
 } from "@kira/ui/components/input-group";
 import { Progress } from "@kira/ui/components/progress";
+import { Separator } from "@kira/ui/components/separator";
 
 import { Mention } from "./mention";
 import { subagents } from "./sample-data";
 import type { AgentIcon } from "./task-card";
 import type { Scene } from "./window-frame";
 
-/** The model of an agent, as the message box shows it. */
-function ModelButton({ name, Icon }: { name: string; Icon: AgentIcon }) {
+/** The model of the agent of the session, and the logos of the agents the message mentions. */
+function ModelButton({ guests }: { guests: { name: string; Icon: AgentIcon }[] }) {
   return (
     <Button
       variant="ghost"
       size="sm"
       className="gap-1.5 px-2 text-xs font-normal text-muted-foreground"
     >
-      <Icon aria-hidden="true" className="size-3.5" />
-      {name}
+      <ClaudeAI aria-hidden="true" className="size-3.5" />
+      Opus
+      {guests.length > 0 && (
+        <>
+          <Separator orientation="vertical" className="my-1" />
+          {guests.map(({ name, Icon }) => (
+            <Icon key={name} aria-hidden="true" className="size-3.5" />
+          ))}
+        </>
+      )}
       <ChevronDownIcon className="size-3" />
     </Button>
   );
 }
+
+/** The agents of `Draft`, in the order it mentions them. */
+const draftGuests = [
+  { name: "Codex", Icon: OpenAIDark },
+  { name: "Claude Code", Icon: ClaudeAI },
+];
 
 /** A message being written, which gives tasks to two agents and names a file. */
 function Draft() {
@@ -98,14 +113,7 @@ export function Composer({ scene, working }: { scene: Scene; working: boolean })
             <MicIcon />
           </InputGroupButton>
           <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
-            {scene === "team" && (
-              // The agents mentioned come before the one of the session.
-              <>
-                <ModelButton name="Sonnet" Icon={ClaudeAI} />
-                <ModelButton name="GPT-6 Luna" Icon={OpenAIDark} />
-              </>
-            )}
-            <ModelButton name="Opus" Icon={ClaudeAI} />
+            <ModelButton guests={scene === "team" ? draftGuests : []} />
             {working && (
               <InputGroupButton
                 size="icon-sm"
