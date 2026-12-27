@@ -11,6 +11,8 @@ Kira runs the agent CLIs and `gh` you already have. It never reads, stores or fo
 
 No telemetry and no Kira account. Projects and history stay in a local database.
 
+Kira also keeps a record of each turn in that database: its date, project, agent, model, tokens, cost, duration and result, and the skills and MCP tools used. It never holds the text of a message or a file, and it stays when you delete the session or remove the project.
+
 Network traffic comes only from your tools (the agent CLIs, `git`, `gh`), from checking for updates and from downloading the speech model if you ask for it.
 
 ## Your code

@@ -16,7 +16,7 @@ use kira_git::{Removal, Repository};
 use kira_sessions::{
     Change, Error, GuestUpdate, LeftoverState, Review, SessionManager, SessionUpdate, Workspace,
 };
-use kira_storage::{AgentModel, NewSession, ProjectId, ProviderLimits, Storage};
+use kira_storage::{AgentModel, NewSession, ProjectId, ProviderLimits, Storage, Turn, TurnResult};
 use tokio::sync::{broadcast, mpsc};
 
 type Events = Arc<Mutex<Option<mpsc::Sender<AgentEvent>>>>;
@@ -502,6 +502,96 @@ async fn saves_what_each_turn_spends() {
     assert_eq!(total.cost_usd, Some(1.0));
 }
 
+fn spent(input_tokens: u64) -> AgentEvent {
+    AgentEvent::Usage {
+        usage: Usage {
+            input_tokens,
+            ..Usage::default()
+        },
+        context_window: None,
+    }
+}
+
+/// Provider, tokens and result of every turn in the history, oldest first.
+async fn turns(app: &App) -> Vec<(String, u64, Option<TurnResult>)> {
+    let turns = app.storage.latest_turns(99).await.expect("reads");
+    let shown = |turn: Turn| {
+        assert!(turn.duration.is_some());
+        assert_eq!(turn.model, ModelId::new("m"));
+        (
+            turn.provider.as_str().to_owned(),
+            turn.usage.input_tokens,
+            turn.result,
+        )
+    };
+    turns.into_iter().rev().map(shown).collect()
+}
+
+#[tokio::test]
+async fn keeps_each_turn_once_however_it_ends() {
+    let own = |tokens, result| ("test".to_owned(), tokens, Some(result));
+    let failed = || AgentEvent::Failed {
+        message: "no".into(),
+    };
+    let mut app = App::new().await;
+    let id = app.session().await;
+
+    // One that another follows by itself, and that one, which fails.
+    app.manager.send(&id, "go".into()).await.expect("sends");
+    let agent = app.driver.agent(0);
+    for event in [spent(1), spent(2), AgentEvent::TurnFollows] {
+        agent.emit(event).await;
+    }
+    for event in [AgentEvent::TurnCompleted, spent(4), failed()] {
+        agent.emit(event).await;
+    }
+    app.wait_for(&id, DONE).await;
+    // Stopping between turns adds nothing.
+    app.manager.stop(&id).await.expect("stops");
+    app.wait_for(&id, DONE).await;
+
+    app.manager.send(&id, "again".into()).await.expect("sends");
+    app.manager.stop(&id).await.expect("stops");
+    app.wait_for(&id, DONE).await;
+    app.manager.send(&id, "again".into()).await.expect("sends");
+    app.driver.agent(2).events.lock().expect("lock").take();
+    app.wait_for(&id, DONE).await;
+    app.manager.send(&id, "last".into()).await.expect("sends");
+    app.manager
+        .delete(&id, Removal::Safe)
+        .await
+        .expect("deletes");
+
+    assert_eq!(
+        turns(&app).await,
+        [
+            own(3, TurnResult::Completed),
+            own(4, TurnResult::Failed),
+            own(0, TurnResult::Stopped),
+            own(0, TurnResult::Failed),
+            own(0, TurnResult::Stopped),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn the_time_waiting_for_the_user_is_not_work() {
+    let mut app = App::new().await;
+    let id = blocked_session(&mut app).await;
+    let waited = Duration::from_millis(1_000);
+    tokio::time::sleep(waited).await;
+
+    app.manager
+        .respond(&id, &PermissionId::new("r1"), PermissionDecision::Allow)
+        .await
+        .expect("answers");
+    app.driver.agent(0).emit(AgentEvent::TurnCompleted).await;
+    app.wait_for(&id, DONE).await;
+
+    let turns = app.storage.latest_turns(1).await.expect("reads");
+    assert!(turns[0].duration.expect("is measured") < waited);
+}
+
 #[tokio::test]
 async fn an_agent_that_exits_leaves_the_session_done() {
     let mut app = App::new().await;
@@ -645,6 +735,7 @@ async fn a_stopped_guest_keeps_what_it_wrote_and_leaves_nothing_running() {
     let mut app = App::new().await;
     let id = app.session().await;
     let guest = app.ask(&id, "Explain").await;
+    guest.emit(spent(7)).await;
     assert_eq!(app.manager.active_sessions(), 1);
     let half = || AgentEvent::TextDelta {
         text: "Half".into(),
@@ -670,6 +761,14 @@ async fn a_stopped_guest_keeps_what_it_wrote_and_leaves_nothing_running() {
     guest.events.lock().expect("lock").take();
     let (answer, error) = app.guest_end().await;
     assert!(answer.is_none() && error.is_some());
+    let guest = |tokens, result| ("other".to_owned(), tokens, Some(result));
+    assert_eq!(
+        turns(&app).await,
+        [guest(7, TurnResult::Stopped), guest(0, TurnResult::Failed)]
+    );
+    // It is not part of what the session shows.
+    let shown = app.storage.session_usage(id).await.expect("reads");
+    assert_eq!(shown.input_tokens, 0);
 }
 
 #[tokio::test]
@@ -1504,6 +1603,7 @@ async fn a_guest_reviews_the_changes_without_writing_in_the_chat() {
     std::fs::write(path.join("new.txt"), "one\ntwo\n").expect("writes");
 
     let (guest, review) = start_review(&app, &id).await;
+    guest.emit(spent(9)).await;
     assert_eq!(guest.mode, PermissionMode::Plan);
     assert_eq!(guest.effort, Some(Effort::Low));
     let told = guest.prompts.lock().expect("lock")[0].clone();
@@ -1537,6 +1637,8 @@ async fn a_guest_reviews_the_changes_without_writing_in_the_chat() {
     guest.emit(AgentEvent::TurnCompleted).await;
     let unread = review.await.expect("joins");
     assert!(matches!(unread, Err(Error::UnreadableReview)));
+    let reviewed = ("other".to_owned(), 9, Some(TurnResult::Completed));
+    assert_eq!(turns(&app).await[0], reviewed);
     // The limits of a reviewer are its own too.
     assert_eq!(
         app.storage.usage_limits().await.expect("reads"),

@@ -7,13 +7,14 @@
 use std::{
     fmt::Write,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Instant,
 };
 
 use kira_core::{
     AgentDriver, AgentEvent, Effort, Message, PermissionDecision, PermissionMode, Prompt,
-    ProviderId, QuestionReply, Role, SessionConfig, SessionHandle, SessionId,
+    ProviderId, QuestionReply, Role, SessionConfig, SessionHandle, SessionId, Usage,
 };
-use kira_storage::{AgentModel, SessionRecord, StoredMessage};
+use kira_storage::{AgentModel, SessionRecord, StoredMessage, Turn, TurnResult};
 use tokio::sync::watch;
 
 use crate::{
@@ -334,19 +335,37 @@ pub(crate) async fn run(
 ) -> Result<bool> {
     let config = SessionConfig {
         working_dir: record.working_dir.clone(),
-        model: chosen.model,
+        model: chosen.model.clone(),
         permission_mode: PermissionMode::Plan,
         effort: chosen.effort,
         spent_usd: 0.0,
     };
     let mut stopped = entered.stopped.clone();
     let mut handle = None;
+    let mut usage = Usage::default();
+    let started = Instant::now();
     let outcome = tokio::select! {
         () = async { let _ = stopped.wait_for(|stop| *stop).await; } => Ok(false),
-        ended = converse(shared, entered, driver, config, prompt, &mut handle) => {
+        ended = converse(shared, entered, driver, config, prompt, &mut handle, &mut usage) => {
             ended.map(|()| true)
         }
     };
+    // One that never started did nothing.
+    if handle.is_some() {
+        let turn = Turn {
+            provider: entered.guest.agent.clone(),
+            model: chosen.model,
+            usage,
+            duration: Some(started.elapsed()),
+            result: Some(match outcome {
+                Ok(true) => TurnResult::Completed,
+                Ok(false) => TurnResult::Stopped,
+                Err(_) => TurnResult::Failed,
+            }),
+        };
+        // The statistics must not cost the user the answer.
+        let _ = shared.storage.record_turn(record.id.clone(), turn).await;
+    }
     let closed = match handle {
         Some(handle) => handle.stop().await,
         // Dropping a start halfway ends its process.
@@ -365,6 +384,7 @@ async fn converse(
     config: SessionConfig,
     prompt: &Prompt,
     handle: &mut Option<Box<dyn SessionHandle>>,
+    usage: &mut Usage,
 ) -> Result<()> {
     let (id, task) = &entered.key;
     let guest = &entered.guest;
@@ -406,6 +426,7 @@ async fn converse(
             AgentEvent::QuestionsAsked { request } if request.blocking => {
                 handle.answer(&request.id, &QuestionReply::Declined).await?;
             }
+            AgentEvent::Usage { usage: spent, .. } => usage.add(spent),
             AgentEvent::Limits { limits } => {
                 shared
                     .storage

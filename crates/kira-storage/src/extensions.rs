@@ -77,6 +77,14 @@ impl Storage {
                         (session_id, message_id, kind, name, server, plugin, count)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 )?;
+                // Again for the statistics, which stay when the session is deleted.
+                let mut keep = transaction.prepare_cached(
+                    "INSERT INTO extension_history
+                        (project_name, project_path, provider, kind, name, server, plugin, count)
+                     SELECT projects.name, projects.path, sessions.provider, ?2, ?3, ?4, ?5, ?6
+                     FROM sessions JOIN projects ON projects.id = sessions.project_id
+                     WHERE sessions.id = ?1",
+                )?;
                 for used in uses.iter().take(MAX_EXTENSIONS) {
                     let (kind, name, server, plugin) = match &used.tool {
                         ToolKind::Builtin => continue,
@@ -90,6 +98,14 @@ impl Storage {
                     insert.execute(params![
                         session.as_str(),
                         message_id,
+                        kind,
+                        name,
+                        server,
+                        plugin,
+                        used.count,
+                    ])?;
+                    keep.execute(params![
+                        session.as_str(),
                         kind,
                         name,
                         server,

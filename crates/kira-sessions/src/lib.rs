@@ -29,7 +29,7 @@ use kira_core::{
     QuestionRequest, Role, SessionConfig, SessionHandle, SessionId, SessionState, SubagentId,
 };
 use kira_git::{Removal, Repository};
-use kira_storage::{NewSession, ProjectId, SessionRecord, Storage};
+use kira_storage::{NewSession, ProjectId, SessionRecord, Storage, TurnResult};
 use tokio::{sync::broadcast, task::JoinSet};
 
 pub use error::{Error, Result};
@@ -90,7 +90,7 @@ impl Shared {
 
     /// Records a new state and announces it.
     async fn set_state(&self, slot: &Slot, state: SessionState) -> Result<()> {
-        slot.activity().state = state;
+        slot.enter(state);
         self.storage
             .set_session_state(slot.id.clone(), state)
             .await?;
@@ -622,6 +622,8 @@ async fn stop_slot(shared: &Shared, slot: &Slot) -> Result<Vec<i64>> {
     // Makes the listener of this connection stop changing the session.
     slot.next_generation();
     let stopped = open.handle.stop().await;
+    // The statistics must not get in the way of stopping.
+    let _ = slot::save_turn(shared, slot, TurnResult::Stopped).await;
     let unread = slot.clear_activity();
     shared.set_state(slot, SessionState::Done).await?;
     stopped?;

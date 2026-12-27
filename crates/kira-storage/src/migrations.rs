@@ -143,6 +143,55 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE session_guest_models ADD COLUMN effort TEXT;",
     // 21: the speech model dictation uses.
     "ALTER TABLE settings ADD COLUMN dictation_model TEXT NOT NULL DEFAULT 'parakeet';",
+    // 22: what the agents did, for the statistics. It has no references, so it stays when its
+    // session or project is deleted. How long the turns already recorded took, and how they
+    // ended, is not known.
+    "CREATE TABLE turn_history (
+        id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_name        TEXT NOT NULL,
+        project_path        TEXT NOT NULL,
+        provider            TEXT NOT NULL,
+        model               TEXT NOT NULL,
+        input_tokens        INTEGER NOT NULL,
+        output_tokens       INTEGER NOT NULL,
+        cached_input_tokens INTEGER NOT NULL,
+        cost_usd            REAL,
+        duration_ms         INTEGER,
+        result              TEXT,
+        ended_at            INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+    );
+    CREATE INDEX turn_history_by_time ON turn_history(ended_at);
+    CREATE TABLE extension_history (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_name TEXT NOT NULL,
+        project_path TEXT NOT NULL,
+        provider     TEXT NOT NULL,
+        kind         TEXT NOT NULL,
+        name         TEXT NOT NULL,
+        server       TEXT,
+        plugin       TEXT,
+        count        INTEGER NOT NULL,
+        used_at      INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+    );
+    CREATE INDEX extension_history_by_time ON extension_history(used_at);
+    INSERT INTO turn_history
+        (project_name, project_path, provider, model, input_tokens, output_tokens,
+         cached_input_tokens, cost_usd, ended_at)
+    SELECT projects.name, projects.path, sessions.provider, usage.model, usage.input_tokens,
+           usage.output_tokens, usage.cached_input_tokens, usage.cost_usd, usage.created_at
+    FROM usage
+    JOIN sessions ON sessions.id = usage.session_id
+    JOIN projects ON projects.id = sessions.project_id
+    ORDER BY usage.id;
+    INSERT INTO extension_history
+        (project_name, project_path, provider, kind, name, server, plugin, count, used_at)
+    SELECT projects.name, projects.path, sessions.provider, used.kind, used.name, used.server,
+           used.plugin, used.count, messages.created_at
+    FROM extension_uses AS used
+    JOIN messages ON messages.id = used.message_id
+    JOIN sessions ON sessions.id = used.session_id
+    JOIN projects ON projects.id = sessions.project_id
+    ORDER BY used.id;",
 ];
 
 /// Applies the migrations the database does not have yet, each atomically.
@@ -244,6 +293,61 @@ mod tests {
             .query_row("SELECT dictation_model FROM settings", [], |row| row.get(0))
             .expect("reads");
         assert_eq!(model, "parakeet");
+    }
+
+    #[test]
+    fn the_usage_already_recorded_starts_the_history() {
+        let mut connection = Connection::open_in_memory().expect("opens");
+        for (number, sql) in (1..).zip(&MIGRATIONS[..21]) {
+            connection.execute_batch(sql).expect("migrates");
+            connection
+                .pragma_update(None, "user_version", number)
+                .expect("sets version");
+        }
+        connection
+            .execute_batch(
+                "INSERT INTO projects (id, name, path) VALUES ('p', 'code', '/code');
+                 INSERT INTO sessions
+                    (id, project_id, title, provider, model, permission_mode, state, working_dir)
+                 VALUES ('s', 'p', 't', 'fake', 'new', 'ask', 'done', '/code');
+                 INSERT INTO messages (id, session_id, role, text, created_at)
+                 VALUES (1, 's', 'user', 'hi', 5);
+                 INSERT INTO usage
+                    (session_id, model, input_tokens, output_tokens, cached_input_tokens,
+                     cost_usd, created_at)
+                 VALUES ('s', 'old', 10, 5, 2, NULL, 7), ('s', 'new', 20, 5, 2, 0.5, 8);
+                 INSERT INTO extension_uses (session_id, message_id, kind, name, count)
+                 VALUES ('s', 1, 'skill', 'github', 3);",
+            )
+            .expect("fills");
+
+        run(&mut connection).expect("migrates");
+
+        let read = |sql: &str| -> Vec<String> {
+            let mut statement = connection.prepare(sql).expect("prepares");
+            let rows = statement.query_map([], |row| row.get(0)).expect("reads");
+            rows.collect::<rusqlite::Result<_>>().expect("reads")
+        };
+        let turns = read(
+            "SELECT concat_ws(' ', project_name, project_path, provider, model, input_tokens,
+                              ifnull(cost_usd, '?'), ifnull(duration_ms, '?'),
+                              ifnull(result, '?'), ended_at)
+             FROM turn_history ORDER BY id",
+        );
+        assert_eq!(
+            turns,
+            [
+                "code /code fake old 10 ? ? ? 7",
+                "code /code fake new 20 0.5 ? ? 8"
+            ]
+        );
+        let uses = read(
+            "SELECT concat_ws(' ', project_name, provider, kind, name, count, used_at)
+             FROM extension_history",
+        );
+        assert_eq!(uses, ["code fake skill github 3 5"]);
+        let kept = read("SELECT CAST(count(*) AS TEXT) FROM usage");
+        assert_eq!(kept, ["2"]);
     }
 
     #[test]
