@@ -7,7 +7,7 @@ const weatherCli = { name: "weather-cli", initials: "WC", hue: 275 };
 const docsSite = { name: "docs-site", initials: "DS", hue: 52.5 };
 const mobileApp = { name: "mobile-app", initials: "MA", hue: 190 };
 
-export type Agent = "claude" | "codex";
+export type Agent = "claude" | "codex" | "antigravity" | "opencode";
 
 export type Session = {
   project: typeof acmeStore;
@@ -72,7 +72,7 @@ export const busyLists: SessionLists = {
       project: docsSite,
       title: "Rewrite the quick start",
       branch: "docs/8-quick-start",
-      agent: "claude",
+      agent: "opencode",
       ago: "6m",
     },
   ],
@@ -88,7 +88,7 @@ export const busyLists: SessionLists = {
       project,
       title: "Speed up product search",
       branch: "perf/18-product-search",
-      agent: "codex",
+      agent: "antigravity",
       ago: "7m",
     },
     { ...forecast, tasks: forecast.tasks?.slice(0, 1) },
@@ -129,8 +129,12 @@ export const moreChanges = [
   { path: "src/db/schema.ts", letter: "M", added: 7, removed: 1 },
 ];
 
-/** The weekly limit of each agent's account. */
-export const limits = { claude: 42, codex: 18 };
+/** How much of its weekly limit each account has used. OpenCode does not report it. */
+export const limits: { agent: Agent; used: number }[] = [
+  { agent: "claude", used: 42 },
+  { agent: "codex", used: 18 },
+  { agent: "antigravity", used: 27 },
+];
 
 /** Part of the change to `total.ts`, numbered as in the file it leaves, or as before if removed. */
 export const diff: {
@@ -173,39 +177,45 @@ export const comments = [
   },
 ];
 
-/** Tokens by day for a month, in hundreds of thousands: what Claude spent and what Codex did. */
-export const use: { day: number; claude: number; codex: number }[] = [
-  [21, 6],
-  [34, 11],
-  [28, 14],
-  [9, 0],
-  [4, 3],
-  [31, 12],
-  [42, 17],
-  [38, 9],
-  [45, 21],
-  [26, 15],
-  [7, 2],
-  [0, 0],
-  [36, 19],
-  [48, 14],
-  [33, 22],
-  [51, 18],
-  [29, 24],
-  [12, 4],
-  [6, 0],
-  [40, 16],
-  [37, 27],
-  [55, 20],
-  [44, 31],
-  [39, 12],
-  [14, 8],
-  [3, 5],
-  [47, 23],
-  [58, 29],
-  [41, 34],
-  [35, 18],
-].map(([claude = 0, codex = 0], day) => ({ day, claude, codex }));
+/** Tokens by day for a month, in hundreds of thousands: what each agent spent. */
+export const use: ({ day: number } & Record<Agent, number>)[] = [
+  [21, 6, 4, 0],
+  [34, 11, 7, 3],
+  [28, 14, 0, 5],
+  [9, 0, 0, 0],
+  [4, 3, 2, 0],
+  [31, 12, 9, 4],
+  [42, 17, 12, 6],
+  [38, 9, 6, 8],
+  [45, 21, 15, 3],
+  [26, 15, 8, 5],
+  [7, 2, 0, 2],
+  [0, 0, 0, 0],
+  [36, 19, 11, 7],
+  [48, 14, 14, 4],
+  [33, 22, 9, 9],
+  [51, 18, 16, 6],
+  [29, 24, 7, 8],
+  [12, 4, 3, 0],
+  [6, 0, 0, 3],
+  [40, 16, 13, 5],
+  [37, 27, 10, 11],
+  [55, 20, 12, 7],
+  [44, 31, 17, 9],
+  [39, 12, 6, 4],
+  [14, 8, 2, 0],
+  [3, 5, 0, 2],
+  [47, 23, 14, 8],
+  [58, 29, 15, 10],
+  [41, 34, 12, 13],
+  [35, 18, 9, 6],
+].map(([claude = 0, codex = 0, antigravity = 0, opencode = 0], day) => ({
+  day,
+  claude,
+  codex,
+  antigravity,
+  opencode,
+}));
 
 /** What the statistics page says besides the use by day. */
 export const statistics = {

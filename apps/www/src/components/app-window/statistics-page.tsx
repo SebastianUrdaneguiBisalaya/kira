@@ -8,7 +8,9 @@ import {
 } from "@kira/ui/components/card";
 import { ToggleGroup, ToggleGroupItem } from "@kira/ui/components/toggle-group";
 
+import { agents } from "./agents";
 import { statistics, use } from "./sample-data";
+import type { Agent } from "./sample-data";
 
 const ranges = ["24 h", "7 days", "30 days", "90 days"];
 
@@ -24,23 +26,25 @@ const days = Array.from({ length: 52 * 7 }, (_, day) => {
   return { day, shade: shades[level] ?? "bg-heat" };
 });
 
-const agents = [
-  { id: "claude", name: "Claude Code", color: "var(--chart-1)" },
-  { id: "codex", name: "Codex", color: "var(--chart-2)" },
-] as const;
+const series: { id: Agent; color: string }[] = [
+  { id: "claude", color: "var(--chart-1)" },
+  { id: "codex", color: "var(--chart-2)" },
+  { id: "antigravity", color: "var(--chart-3)" },
+  { id: "opencode", color: "var(--chart-4)" },
+];
 
 /** The top of the chart, in the unit of `use`. */
-const top = 90;
+const top = 120;
 
 /** Tokens as the app writes them, from the unit of `use`. */
 const tokens = (value: number) => `${Number((value / 10).toFixed(1))}M`;
 
-const totalOf = (id: "claude" | "codex") => use.reduce((sum, day) => sum + day[id], 0);
+const totalOf = (id: Agent) => use.reduce((sum, day) => sum + day[id], 0);
 
 const [turns, ...others] = statistics.figures;
 const figures = [
   ...(turns ? [turns] : []),
-  { label: "Tokens", value: tokens(totalOf("claude") + totalOf("codex")) },
+  { label: "Tokens", value: tokens(series.reduce((sum, { id }) => sum + totalOf(id), 0)) },
   ...others,
 ];
 
@@ -81,7 +85,7 @@ function UsageChart() {
                   key={day.day}
                   className="flex h-full flex-1 flex-col-reverse gap-0.5 *:last:rounded-t-[3px]"
                 >
-                  {agents
+                  {series
                     .filter(({ id }) => day[id] > 0)
                     .map(({ id, color }) => (
                       <span
@@ -100,10 +104,10 @@ function UsageChart() {
           </div>
         </div>
         <ul className="flex flex-wrap gap-x-5 gap-y-1">
-          {agents.map(({ id, name, color }) => (
+          {series.map(({ id, color }) => (
             <li key={id} className="flex items-center gap-1.5">
               <span className="size-2 rounded-[2px]" style={{ backgroundColor: color }} />
-              <span className="text-muted-foreground">{name}</span>
+              <span className="text-muted-foreground">{agents[id].name}</span>
               <span className="font-medium">{tokens(totalOf(id))}</span>
             </li>
           ))}
