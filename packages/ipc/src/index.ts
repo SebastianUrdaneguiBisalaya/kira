@@ -12,6 +12,7 @@ export { notifications } from "./notifications";
 export { projects } from "./projects";
 export { confirmQuit, sessions } from "./sessions";
 export { settings } from "./settings";
+export { statistics } from "./statistics";
 export { terminals } from "./terminals";
 export { updates } from "./updates";
 export { voice } from "./voice";

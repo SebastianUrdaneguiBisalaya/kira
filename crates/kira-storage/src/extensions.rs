@@ -20,29 +20,31 @@ pub struct TurnExtensions {
     pub uses: Vec<ExtensionUse>,
 }
 
-fn from_row(row: &Row<'_>) -> rusqlite::Result<(i64, ExtensionUse)> {
+/// The skill or MCP tool in the columns `kind`, `name`, `server` and `plugin`.
+pub(crate) fn tool_from_row(row: &Row<'_>) -> rusqlite::Result<ToolKind> {
     let kind: String = row.get("kind")?;
     let name: String = row.get("name")?;
     let plugin: Option<String> = row.get("plugin")?;
-    let tool = match kind.as_str() {
-        "skill" => ToolKind::Skill { name, plugin },
-        "mcp" => ToolKind::Mcp {
+    match kind.as_str() {
+        "skill" => Ok(ToolKind::Skill { name, plugin }),
+        "mcp" => Ok(ToolKind::Mcp {
             server: row.get::<_, Option<String>>("server")?.unwrap_or_default(),
             tool: name,
             plugin,
-        },
-        other => {
-            return Err(rusqlite::Error::FromSqlConversionFailure(
-                0,
-                Type::Text,
-                format!("unknown extension kind `{other}`").into(),
-            ));
-        }
-    };
+        }),
+        other => Err(rusqlite::Error::FromSqlConversionFailure(
+            0,
+            Type::Text,
+            format!("unknown extension kind `{other}`").into(),
+        )),
+    }
+}
+
+fn from_row(row: &Row<'_>) -> rusqlite::Result<(i64, ExtensionUse)> {
     Ok((
         row.get("message_id")?,
         ExtensionUse {
-            tool,
+            tool: tool_from_row(row)?,
             count: row.get("count")?,
         },
     ))
