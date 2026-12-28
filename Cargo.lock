@@ -2161,7 +2161,7 @@ dependencies = [
 
 [[package]]
 name = "kira-acp"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "kira-core",
  "serde",
@@ -2171,7 +2171,7 @@ dependencies = [
 
 [[package]]
 name = "kira-antigravity"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "kira-acp",
  "kira-core",
@@ -2183,7 +2183,7 @@ dependencies = [
 
 [[package]]
 name = "kira-claude"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "kira-core",
  "libc",
@@ -2194,7 +2194,7 @@ dependencies = [
 
 [[package]]
 name = "kira-codex"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "kira-core",
  "libc",
@@ -2205,7 +2205,7 @@ dependencies = [
 
 [[package]]
 name = "kira-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "libc",
  "serde",
@@ -2216,7 +2216,7 @@ dependencies = [
 
 [[package]]
 name = "kira-desktop"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "kira-antigravity",
  "kira-claude",
@@ -2242,7 +2242,7 @@ dependencies = [
 
 [[package]]
 name = "kira-git"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "kira-core",
  "libc",
@@ -2255,7 +2255,7 @@ dependencies = [
 
 [[package]]
 name = "kira-mcp"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "bytes",
  "getrandom 0.4.4",
@@ -2272,7 +2272,7 @@ dependencies = [
 
 [[package]]
 name = "kira-opencode"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "kira-acp",
  "kira-core",
@@ -2284,7 +2284,7 @@ dependencies = [
 
 [[package]]
 name = "kira-sessions"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "kira-core",
  "kira-git",
@@ -2299,7 +2299,7 @@ dependencies = [
 
 [[package]]
 name = "kira-storage"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "kira-core",
  "rusqlite",
@@ -2311,7 +2311,7 @@ dependencies = [
 
 [[package]]
 name = "kira-system"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "kira-core",
  "serde",
@@ -2321,7 +2321,7 @@ dependencies = [
 
 [[package]]
 name = "kira-terminal"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "kira-core",
  "libc",
@@ -2334,7 +2334,7 @@ dependencies = [
 
 [[package]]
 name = "kira-voice"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "cpal",
  "kira-core",
