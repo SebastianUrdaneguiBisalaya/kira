@@ -40,6 +40,10 @@ pub enum Error {
     #[error("the task is empty")]
     EmptyTask,
 
+    /// A task that only reads ended without a word, also when asked again.
+    #[error("the agent ended without writing a result")]
+    NoResult,
+
     /// The session has no such task, or it was forgotten.
     #[error("there is no task with that number")]
     UnknownTask,

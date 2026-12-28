@@ -2098,6 +2098,28 @@ async fn a_child_that_fails_tells_its_parent() {
 }
 
 #[tokio::test]
+async fn a_child_that_ends_without_a_word_is_asked_once_for_its_result() {
+    let app = App::new().await;
+    let (id, parent, tools) = app.with_tools().await;
+
+    let (task, child) = app.give(&tools, task_for("other")).await;
+    child.emit(AgentEvent::TurnCompleted).await;
+    assert!(told(&child, 2).await.contains("without a result"));
+    finish(&child, "the result").await;
+    assert!(told(&parent, 2).await.ends_with("the result"));
+    assert_eq!(app.ended(&id, task).await.state, TaskState::Done);
+
+    // One that only reads has nothing else to give.
+    let (task, child) = app.give(&tools, task_for("other")).await;
+    child.emit(AgentEvent::TurnCompleted).await;
+    told(&child, 2).await;
+    child.emit(AgentEvent::TurnCompleted).await;
+    assert!(told(&parent, 3).await.contains("without writing a result"));
+    assert_eq!(app.ended(&id, task).await.state, TaskState::Failed);
+    assert!(child.is_stopped());
+}
+
+#[tokio::test]
 async fn a_single_child_can_be_stopped() {
     let app = App::new().await;
     let (id, parent, tools) = app.with_tools().await;

@@ -560,7 +560,7 @@ impl SessionManager {
                     place,
                     handle.as_ref(),
                     session.events,
-                    &told(task),
+                    task,
                     &mut measured,
                 )
                 .await
@@ -741,6 +741,8 @@ fn report(id: i64, task: &NewTask, agent: &str, outcome: &Outcome, kept: Option<
     }
     if !outcome.text.trim().is_empty() {
         let _ = write!(text, "\n\nWhat it wrote:\n\n{}", shorten(&outcome.text));
+    } else if outcome.state == TaskState::Done {
+        text.push_str("\n\nIt wrote no result.");
     }
     text
 }
@@ -777,16 +779,34 @@ fn cancel_asks(shared: &Shared, place: &Place, all: bool) {
     }
 }
 
+/// What a child that ended without a word is told, once. Some CLIs end the turn as soon as a
+/// command is refused.
+fn asked_again(only_reads: bool) -> Prompt {
+    let how = if only_reads {
+        " Only commands are refused in this task: reading files with your own tools is allowed and \
+         is not a way around it. Go on that way, without commands or subagents."
+    } else {
+        ""
+    };
+    format!(
+        "You ended without a result, so whoever gave you the task got nothing.{how} Finish the \
+         task and write the result. If you cannot, write why."
+    )
+    .as_str()
+    .into()
+}
+
 /// Talks to a child until it has nothing left to do, collecting what it writes.
 async fn converse(
     shared: &Shared,
     place: &mut Place,
     handle: &dyn SessionHandle,
     mut events: mpsc::Receiver<AgentEvent>,
-    prompt: &Prompt,
+    task: &NewTask,
     measured: &mut Measured,
 ) -> Result<()> {
-    handle.send(prompt).await?;
+    handle.send(&told(task)).await?;
+    let mut insisted = false;
     let child = Arc::clone(&place.child);
     let session = place.slot.id.clone();
     let mut allowed = HashSet::new();
@@ -800,15 +820,36 @@ async fn converse(
             let asks = child.asks();
             // One that asked without a pause still waits for the answer after its turn.
             let waits = !asks.questions.is_empty() || !place.replies.is_empty();
-            if !working && !waits && kept_until.is_none_or(|until| until <= Instant::now()) {
+            let ended =
+                !working && !waits && kept_until.is_none_or(|until| until <= Instant::now());
+            if ended {
+                None
+            } else {
+                if working && !asks.is_blocking() {
+                    measured.go_on();
+                } else {
+                    measured.pause();
+                }
+                Some(asks.next_deadline().into_iter().chain(kept_until).min())
+            }
+        };
+        let Some(deadline) = deadline else {
+            if !child.answer().text().trim().is_empty() {
                 return Ok(());
             }
-            if working && !asks.is_blocking() {
-                measured.go_on();
-            } else {
-                measured.pause();
+            if insisted {
+                // What it changed counts, but one that only reads has nothing else to give.
+                return if task.changes_files {
+                    Ok(())
+                } else {
+                    Err(Error::NoResult)
+                };
             }
-            asks.next_deadline().into_iter().chain(kept_until).min()
+            insisted = true;
+            working = true;
+            kept_until = None;
+            handle.send(&asked_again(!task.changes_files)).await?;
+            continue;
         };
         let event = tokio::select! {
             // What the agent already did comes before what it is sent.
