@@ -256,6 +256,11 @@ impl Translator {
         self.turns.clone()
     }
 
+    /// Whether nothing waits for the user.
+    pub(crate) fn nothing_asked(&self) -> bool {
+        self.pending.is_empty()
+    }
+
     pub(crate) fn pending(&self) -> Pending {
         self.pending.clone()
     }

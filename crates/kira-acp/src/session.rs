@@ -57,6 +57,7 @@ pub async fn open(
 ) -> Result<AgentSession> {
     let mode = config.permission_mode;
     let mode_id = dialect.mode(mode);
+    let holds = !dialect.takes_prompts_while_asking();
     let mut translator = Translator::new(dialect, mode, folder(&config.working_dir)?);
     translator.set_spent(config.spent_usd);
     if let Some(token) = resume {
@@ -114,6 +115,7 @@ pub async fn open(
             connection,
             session,
             pending,
+            holds,
         }),
         events,
     })
@@ -235,6 +237,8 @@ struct Handle {
     connection: Connection,
     session: String,
     pending: Pending,
+    /// The CLI refuses a message while it waits for the user.
+    holds: bool,
 }
 
 impl SessionHandle for Handle {
@@ -252,6 +256,10 @@ impl SessionHandle for Handle {
                 })
             }));
             let params = json!({ "sessionId": self.session, "prompt": blocks });
+            // Also while others are held, so they keep their order.
+            if self.holds && (!self.pending.is_empty() || self.connection.client.holds()) {
+                return self.connection.client.hold(params, prompt.id);
+            }
             self.connection.client.prompt(params, prompt.id).await
         })
     }
