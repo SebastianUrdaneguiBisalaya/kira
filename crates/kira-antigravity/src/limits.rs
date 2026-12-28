@@ -42,7 +42,7 @@ struct Bucket {
 
 /// The windows of the account, or none if it has none.
 pub(crate) async fn read(program: &Path, dir: &Path) -> Result<Vec<UsageLimit>> {
-    let mut command = agent_command(program, dir);
+    let mut command = agent_command(program, dir).await;
     command
         .args(["usage", "--json"])
         .stdin(Stdio::null())

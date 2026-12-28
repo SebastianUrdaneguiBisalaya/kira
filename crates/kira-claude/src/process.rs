@@ -42,7 +42,7 @@ pub(crate) async fn spawn(
     mut parser: Parser,
     tools: Option<&ToolServer>,
 ) -> Result<AgentSession> {
-    let mut command = agent_command(program, working_dir);
+    let mut command = agent_command(program, working_dir).await;
     command.args(arguments);
     let mut tree = ProcessTree::new(command.spawn().map_err(spawn_error)?);
     let (Some(stdin), Some(stdout), Some(stderr)) = (

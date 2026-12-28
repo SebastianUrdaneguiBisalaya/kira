@@ -86,7 +86,7 @@ impl Agent {
 /// The agents there are in a folder. The CLI runs on its own for it: otherwise it would leave a
 /// service in the background.
 pub(crate) async fn agents(program: &Path, dir: &Path) -> Result<Vec<Agent>> {
-    let mut command = agent_command(program, dir);
+    let mut command = agent_command(program, dir).await;
     command
         .args(["debug", "agents", "--standalone"])
         .stdin(Stdio::null())

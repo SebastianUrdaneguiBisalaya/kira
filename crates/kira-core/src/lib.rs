@@ -6,6 +6,7 @@
 
 #![warn(missing_docs)]
 
+mod agent_path;
 mod base64;
 mod command;
 mod console;
@@ -30,6 +31,7 @@ mod tool;
 mod tracking;
 mod usage;
 
+pub use agent_path::load_agent_path;
 pub use command::SlashCommand;
 pub use console::hide_console;
 pub use date::epoch_millis;

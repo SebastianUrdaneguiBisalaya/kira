@@ -17,8 +17,9 @@ const STDERR_TAIL_BYTES: usize = 4 * 1024;
 pub const EXIT_GRACE: Duration = Duration::from_secs(3);
 
 /// A CLI to run in `working_dir` with its input and output piped, in a process group of its own
-/// so the tools it runs can be ended with it. Give what it spawns to [`ProcessTree`].
-pub fn agent_command(program: &Path, working_dir: &Path) -> Command {
+/// so the tools it runs can be ended with it, and with the `PATH` of the user's shell. Give what
+/// it spawns to [`ProcessTree`].
+pub async fn agent_command(program: &Path, working_dir: &Path) -> Command {
     let mut command = Command::new(program);
     command
         .current_dir(working_dir)
@@ -28,7 +29,12 @@ pub fn agent_command(program: &Path, working_dir: &Path) -> Command {
         .kill_on_drop(true);
     hide_console(command.as_std_mut());
     #[cfg(unix)]
-    command.process_group(0);
+    {
+        command.process_group(0);
+        if let Some(path) = crate::agent_path::agent_path().await {
+            command.env("PATH", path);
+        }
+    }
     command
 }
 
@@ -206,7 +212,7 @@ mod tests {
     #[tokio::test]
     async fn ends_what_a_dead_cli_left_in_another_group() {
         // With job control the shell gives what it runs a process group of its own.
-        let mut command = agent_command(Path::new("/bin/sh"), Path::new("/"));
+        let mut command = agent_command(Path::new("/bin/sh"), Path::new("/")).await;
         command.args(["-c", "set -m; sleep 30 & echo $!; wait"]);
         let mut tree = ProcessTree::new(command.spawn().expect("a shell"));
         let stdout = tree.child.stdout.take().expect("piped");
