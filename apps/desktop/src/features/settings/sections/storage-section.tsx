@@ -11,6 +11,7 @@ import { Badge } from "@kira/ui/components/badge";
 import { useText } from "../../preferences/store";
 import { SettingRow, SettingsSection } from "../setting-row";
 import { LeftoverRemoval } from "./leftover-removal";
+import { StoredData } from "./stored-data";
 
 const megabytes = (bytes: number) => Math.ceil(bytes / 1_000_000);
 
@@ -20,7 +21,7 @@ const warnings: Record<LeftoverState, MessageKey | null> = {
   unknown: "settings.storage.unknown",
 };
 
-/** Worktrees no session uses, with the space they take. Nothing is deleted without asking. */
+/** The stored data and the worktrees no session uses, with the space they take. Nothing is deleted without asking. */
 export function StorageSection() {
   const t = useText();
   // `null` while looking.
@@ -28,14 +29,21 @@ export function StorageSection() {
   const [failed, setFailed] = useState(false);
   const [removing, setRemoving] = useState<LeftoverWorktree | null>(null);
 
-  useOnMount(async () => {
+  const look = useCallback(async () => {
     try {
       setLeftovers(await projects.leftovers());
+      setFailed(false);
     } catch (error) {
       setFailed(true);
       throw error;
     }
-  });
+  }, []);
+  useOnMount(look);
+
+  // Deleting the data can leave worktrees behind, such as those of a project whose folder is gone.
+  const lookAgain = useCallback(() => {
+    look().catch((error: unknown) => console.error(error));
+  }, [look]);
 
   const stopRemoving = useCallback(() => setRemoving(null), []);
   const removed = useCallback(
@@ -54,6 +62,7 @@ export function StorageSection() {
 
   return (
     <SettingsSection title={t("settings.storage")}>
+      <StoredData onDeleted={lookAgain} />
       <SettingRow
         title={t("settings.storage.worktrees")}
         description={t("settings.storage.worktrees.hint")}

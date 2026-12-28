@@ -7,6 +7,7 @@ mod github;
 mod projects;
 mod sessions;
 mod statistics;
+mod storage;
 mod terminal;
 mod updates;
 mod voice;
@@ -110,6 +111,9 @@ pub(crate) fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         sessions::suggested_workspace,
         statistics::statistics,
         statistics::activity,
+        storage::database_size,
+        storage::delete_statistics,
+        storage::delete_all_data,
         git::git_init,
         git::git_status,
         git::git_diff,

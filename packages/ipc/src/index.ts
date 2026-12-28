@@ -13,6 +13,7 @@ export { projects } from "./projects";
 export { confirmQuit, sessions } from "./sessions";
 export { settings } from "./settings";
 export { statistics } from "./statistics";
+export { storage } from "./storage";
 export { terminals } from "./terminals";
 export { updates } from "./updates";
 export { voice } from "./voice";

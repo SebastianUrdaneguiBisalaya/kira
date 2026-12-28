@@ -564,12 +564,29 @@ export const es: Messages = {
   "settings.sessions.titles.hint":
     "El agente escribe el título a partir de tu primer mensaje. Usa un poco de tu plan.",
   "settings.storage": "Almacenamiento",
+  "settings.storage.all": "Borrar todos los datos",
+  "settings.storage.all.description":
+    "Se borran de Kira todos los proyectos, sesiones y estadísticas, y se detienen las sesiones que están trabajando. También se borran los worktrees de las sesiones. Las carpetas de tus proyectos, sus ramas y commits, y tus ajustes se conservan. No se puede deshacer.",
+  "settings.storage.all.hint":
+    "Proyectos, sesiones y estadísticas. Tus ajustes y las carpetas de tus proyectos se conservan.",
+  "settings.storage.all.unsaved":
+    "Al menos un worktree tiene cambios sin commit o commits que no están en ninguna rama. Todavía no se ha borrado nada. Si continúas, ese trabajo se pierde para siempre.",
+  "settings.storage.all.word": "borrar todo",
+  "settings.storage.data.failed": "No se pudieron borrar los datos.",
+  "settings.storage.database": "Base de datos",
+  "settings.storage.database.hint":
+    "Espacio que ocupan tus proyectos, sesiones, estadísticas y ajustes.",
   "settings.storage.empty": "No hay worktrees sin usar.",
   "settings.storage.remove.clean":
     "Se borra la carpeta de {name}, con los archivos que Git ignora, como .env. Su rama y sus commits se conservan.",
   "settings.storage.remove.unknown":
     "No se puede leer el repositorio de {name}, así que Kira no sabe si tiene trabajo sin guardar. Si su proyecto está en un disco desconectado, conéctalo primero. La carpeta se borra para siempre.",
   "settings.storage.size": "{size} MB",
+  "settings.storage.statistics": "Borrar estadísticas",
+  "settings.storage.statistics.description":
+    "Se vacía la página de estadísticas: tokens, costo, actividad, skills y herramientas usadas. Tus proyectos y sesiones se conservan. No se puede deshacer.",
+  "settings.storage.statistics.hint":
+    "Vacía la página de estadísticas. Tus proyectos y sesiones se conservan.",
   "settings.storage.unknown": "Repositorio no encontrado",
   "settings.storage.unsaved": "Trabajo sin guardar",
   "settings.storage.worktrees": "Worktrees sin usar",
