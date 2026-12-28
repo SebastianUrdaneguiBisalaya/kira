@@ -201,6 +201,7 @@ export const en = {
     "Your agents, in parallel. Run the coding agents you already have side by side, across every project. Local-first, on your own subscription, with nothing in between.",
   "onboarding.editor": "External editor",
   "onboarding.editor.none": "None",
+  "onboarding.loading": "Loading…",
   "onboarding.model": "Default model",
   "onboarding.notifications": "Notifications",
   "onboarding.notifications.blocked": "Notifications are blocked by the system.",

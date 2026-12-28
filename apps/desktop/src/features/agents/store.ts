@@ -15,7 +15,7 @@ export interface Providers {
 }
 
 interface Agents {
-  /** Every known agent; `null` until they were looked for. */
+  /** Every known agent; `null` until they are listed, which comes before `usable`. */
   agents: AgentCli[] | null;
   /** The installed ones Kira can run, with their models. */
   usable: Providers | null;
@@ -27,11 +27,16 @@ export const useAgents = create<Agents>()(() => ({ agents: null, usable: null, l
 async function look() {
   useAgents.setState({ looking: true });
   try {
-    const [agents, found] = await Promise.all([sessions.agentClis(), sessions.providers()]);
+    const listed = sessions.agentClis().then((clis) => {
+      // Shown while the providers, which take longer, are still asked.
+      useAgents.setState({ agents: clis });
+      return clis;
+    });
+    const [agents, found] = await Promise.all([listed, sessions.providers()]);
     const installed = new Set(agents.filter((agent) => agent.installed).map((agent) => agent.id));
     const providers = found.filter((item) => item.problem === null && installed.has(item.id));
     const names = Object.fromEntries(agents.map((agent) => [agent.id, agent.name]));
-    useAgents.setState({ agents, usable: { providers, names } });
+    useAgents.setState({ usable: { providers, names } });
   } finally {
     useAgents.setState({ looking: false });
   }
@@ -49,7 +54,7 @@ export function detectAgents() {
 
 /** Looks for them only if nobody did yet. */
 async function ensureAgents() {
-  if (!useAgents.getState().agents) {
+  if (!useAgents.getState().usable) {
     await detectAgents();
   }
 }

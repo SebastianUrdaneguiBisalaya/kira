@@ -8,6 +8,7 @@ import {
 } from "@ridemountainpig/svgl-react";
 import type { ComponentType, ReactNode, SVGProps } from "react";
 
+import type { MessageKey } from "@kira/i18n";
 import type { AgentCli } from "@kira/ipc";
 import { Badge } from "@kira/ui/components/badge";
 
@@ -39,20 +40,39 @@ function AgentIcon({ light: Light, dark: Dark }: { light: Icon; dark: Icon }) {
   );
 }
 
-/** An agent CLI, dimmed when it is not installed, and any control for it. */
-export function AgentChip({ agent, children }: { agent: AgentCli; children?: ReactNode }) {
+/**
+ * An agent CLI, dimmed while it is being checked or when it is not installed, and any control for
+ * it.
+ */
+export function AgentChip({
+  agent,
+  checking = false,
+  children,
+}: {
+  agent: AgentCli;
+  checking?: boolean;
+  children?: ReactNode;
+}) {
   const t = useText();
   const icons = agentIcons[agent.id];
+  const ready = agent.installed && !checking;
+  let status: MessageKey = agent.installed
+    ? "onboarding.agents.installed"
+    : "onboarding.agents.missing";
+  if (checking) {
+    status = "onboarding.loading";
+  }
   return (
     <li
-      className={`flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-sm ${
-        agent.installed ? "" : "opacity-50"
+      className={`flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-sm transition-opacity ${
+        ready ? "" : "opacity-50"
       }`}
     >
       {icons && <AgentIcon light={icons.light} dark={icons.dark} />}
       <span>{agent.name}</span>
-      <Badge variant={agent.installed ? "secondary" : "outline"}>
-        {t(agent.installed ? "onboarding.agents.installed" : "onboarding.agents.missing")}
+      {/* As wide with any status, so the chips do not move when it changes. */}
+      <Badge variant={ready ? "secondary" : "outline"} className="min-w-24">
+        {t(status)}
       </Badge>
       {children}
     </li>
