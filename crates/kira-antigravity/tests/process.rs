@@ -34,7 +34,11 @@ MODELS='"models":{"availableModels":[{"modelId":"m1-high"},{"modelId":"m1-low"},
 prompts=0
 dialogue() {
   while read -r mark said <&3; do
-    if [ "$mark" = '>' ]; then
+    if [ "$mark" = '~' ]; then
+      # Takes its time to read an answer, and notes a message that did not wait for it.
+      sleep 0.5
+      perl -e 'vec($r, 0, 1) = 1; exit !select($r, undef, undef, 0)' && echo EARLY >> received.jsonl
+    elif [ "$mark" = '>' ]; then
       receive
       case "$line" in *'"method":"session/prompt"'*)
         prompts=$((prompts + 1)); eval "prompt$prompts=$id" ;;
@@ -376,6 +380,41 @@ async fn names_the_tools_of_kira_as_the_other_drivers() {
         AgentEvent::ToolStarted { kind: used, summary, .. }
             if *used == kind && summary == r#"{"task":"hi"}"#
     )));
+}
+
+#[tokio::test]
+async fn keeps_a_message_until_the_permission_is_answered() {
+    let dialogue = r#">
+< {"jsonrpc":"2.0","id":100,"method":"session/request_permission","params":{"sessionId":"the-session","toolCall":{"toolCallId":"c1","title":"printf hi","kind":"execute"},"options":[{"optionId":"yes","name":"Allow","kind":"allow_once"},{"optionId":"no","name":"Deny","kind":"reject_once"}]}}
+>
+~
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"the-session","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"ran"}}}}
+>
+< {"jsonrpc":"2.0","id":"PROMPT1","result":{"stopReason":"end_turn"}}
+< {"jsonrpc":"2.0","id":"PROMPT2","result":{"stopReason":"end_turn"}}
+"#;
+    let cli = FakeCli::new("held", dialogue);
+    let mut session = cli.start(PermissionMode::Ask).await;
+    session.handle.send(&"first".into()).await.expect("sends");
+    let request = loop {
+        if let AgentEvent::PermissionRequested { request } = next(&mut session).await {
+            break request;
+        }
+    };
+    session.handle.send(&"second".into()).await.expect("sends");
+    let answered = session
+        .handle
+        .respond(&request.id, PermissionDecision::Allow)
+        .await;
+    answered.expect("answers");
+    finish(&mut session, PermissionDecision::Allow).await;
+    session.handle.stop().await.expect("stops");
+
+    let received = cli.received();
+    let answer = received.find(r#""optionId":"yes""#).expect("answered");
+    let second = received.find(r#""text":"second""#).expect("sent");
+    assert!(answer < second, "{received}");
+    assert!(!received.contains("EARLY"), "{received}");
 }
 
 #[tokio::test]

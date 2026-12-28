@@ -256,6 +256,11 @@ impl Translator {
         self.turns.clone()
     }
 
+    /// Whether nothing waits for the user.
+    pub(crate) fn nothing_asked(&self) -> bool {
+        self.pending.is_empty()
+    }
+
     pub(crate) fn pending(&self) -> Pending {
         self.pending.clone()
     }
@@ -595,6 +600,7 @@ impl Translator {
             tool: described.name,
             summary: described.summary,
             detail: tool_call.whole(),
+            shows_diff: tool_call.has_diff(),
         };
         out.push(AgentEvent::PermissionRequested { request }.into());
     }

@@ -85,6 +85,11 @@ impl Dialect for Antigravity {
         })
     }
 
+    /// It answers with an error, which would end the turn that is waiting.
+    fn takes_prompts_while_asking(&self) -> bool {
+        false
+    }
+
     /// The calls of a subagent are named after it: `<subagent>:<call>`.
     fn subagent_of<'a>(&self, id: &'a str) -> Option<&'a str> {
         id.split_once(':').map(|(subagent, _)| subagent)

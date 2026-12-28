@@ -145,6 +145,12 @@ impl ToolCall {
         parts.join("\n\n")
     }
 
+    /// Whether what the user approves shows an edit.
+    pub(crate) fn has_diff(&self) -> bool {
+        let mut content = self.content.iter().flatten();
+        content.any(|content| matches!(content, Content::Diff { .. }))
+    }
+
     /// What it returned or changed, kept short. `None` if there is nothing to show.
     pub(crate) fn output(&self) -> Option<String> {
         let shown: Vec<_> = self
@@ -172,20 +178,40 @@ impl Content {
                 new_text,
             } => {
                 let mut text = path.clone();
-                let mut add = |mark: char, lines: &str| {
-                    for line in lines.lines() {
-                        text.push('\n');
-                        text.push(mark);
-                        text.push_str(line);
-                    }
-                };
-                add('-', old_text.as_deref().unwrap_or_default());
-                add('+', new_text);
+                write_diff(&mut text, old_text.as_deref().unwrap_or_default(), new_text);
                 Some(text)
             }
             Self::Other => None,
         }
     }
+}
+
+/// Unchanged lines shown before and after a change.
+const CONTEXT_LINES: usize = 3;
+
+/// Appends the lines that change from `old` to `new`, with a few around them. Some CLIs send the
+/// whole file on both sides, so what both share at the start and at the end is left out.
+fn write_diff(text: &mut String, old: &str, new: &str) {
+    let old: Vec<_> = old.lines().collect();
+    let new: Vec<_> = new.lines().collect();
+    let start = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+    let end = old[start..]
+        .iter()
+        .rev()
+        .zip(new[start..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let mut add = |mark: char, lines: &[&str]| {
+        for line in lines {
+            text.push('\n');
+            text.push(mark);
+            text.push_str(line);
+        }
+    };
+    add(' ', &old[start.saturating_sub(CONTEXT_LINES)..start]);
+    add('-', &old[start..old.len() - end]);
+    add('+', &new[start..new.len() - end]);
+    add(' ', &old[old.len() - end..][..end.min(CONTEXT_LINES)]);
 }
 
 /// Text for one line of the interface.
@@ -200,4 +226,22 @@ fn shorten(mut text: String, chars: usize) -> String {
         text.push('…');
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Content;
+
+    #[test]
+    fn a_diff_of_whole_files_shows_only_what_changes() {
+        let diff = Content::Diff {
+            path: "f".to_owned(),
+            old_text: Some("a\nb\nc\nd\ne\nf\ng\nh\ni".to_owned()),
+            new_text: "a\nb\nc\nd\nE\nf\ng\nh\ni".to_owned(),
+        };
+        assert_eq!(
+            diff.shown().as_deref(),
+            Some("f\n b\n c\n d\n-e\n+E\n f\n g\n h")
+        );
+    }
 }

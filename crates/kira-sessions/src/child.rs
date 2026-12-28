@@ -46,6 +46,10 @@ const REPLY_BUFFER: usize = 8;
 const ROLE: &str = "Another coding agent gives you this task. Your last message is the result it \
                     gets.";
 const ONLY_READ: &str = " Only read: do not change files or anything else.";
+/// The task may name files by their path in the folder of whoever gives it.
+const OWN_COPY: &str = " Your current folder is your own copy of the project. Change files only \
+                        there: if the task names one by its path in another copy, change the same \
+                        file in yours.";
 
 /// Why a child is stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -543,6 +547,7 @@ impl SessionManager {
                     }
                     None => record.working_dir.clone(),
                 };
+                let own_copy = folder != record.working_dir;
                 let config = SessionConfig {
                     working_dir: folder,
                     model: task.model.clone(),
@@ -561,7 +566,7 @@ impl SessionManager {
                     place,
                     handle.as_ref(),
                     session.events,
-                    &told(task),
+                    &told(task, own_copy),
                     &mut measured,
                 )
                 .await
@@ -670,8 +675,12 @@ fn child_mode(
 }
 
 /// What a child is told.
-fn told(task: &NewTask) -> Prompt {
-    let limits = if task.changes_files { "" } else { ONLY_READ };
+fn told(task: &NewTask, own_copy: bool) -> Prompt {
+    let limits = match (task.changes_files, own_copy) {
+        (false, _) => ONLY_READ,
+        (true, true) => OWN_COPY,
+        (true, false) => "",
+    };
     format!("{ROLE}{limits}\n\n{}", task.prompt).as_str().into()
 }
 

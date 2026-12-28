@@ -9,6 +9,8 @@ use tokio::{
 };
 
 use crate::hide_console;
+#[cfg(unix)]
+use crate::tracking::Tracker;
 
 const STDERR_TAIL_BYTES: usize = 4 * 1024;
 /// How long a CLI gets to exit by itself before it is killed.
@@ -54,16 +56,23 @@ pub struct ProcessTree {
     /// could find them again.
     #[cfg(unix)]
     descendants: Vec<libc::pid_t>,
+    /// What it was running while alive, for when it dies before anyone looks.
+    #[cfg(unix)]
+    tracker: Tracker,
 }
 
 impl ProcessTree {
     /// Takes charge of a CLI started through [`agent_command`].
     pub fn new(child: Child) -> Self {
+        #[cfg(unix)]
+        let group = child.id().and_then(|id| libc::pid_t::try_from(id).ok());
         Self {
             #[cfg(unix)]
-            group: child.id().and_then(|id| libc::pid_t::try_from(id).ok()),
+            group,
             #[cfg(unix)]
             descendants: Vec::new(),
+            #[cfg(unix)]
+            tracker: Tracker::new(group),
             child,
         }
     }
@@ -91,8 +100,12 @@ impl ProcessTree {
         #[cfg(unix)]
         {
             if let Some(root) = self.group {
-                // The CLI may have started more since the last look.
-                for pid in descendants_of(root) {
+                // The CLI may have started more since the last look, and if it died by itself
+                // only the tracker knows what it was running.
+                for pid in descendants_of(root)
+                    .into_iter()
+                    .chain(self.tracker.still_running())
+                {
                     if !self.descendants.contains(&pid) {
                         self.descendants.push(pid);
                     }
@@ -173,5 +186,50 @@ fn descendants_of(root: libc::pid_t) -> Vec<libc::pid_t> {
 impl Drop for ProcessTree {
     fn drop(&mut self) {
         self.kill();
+    }
+}
+
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+mod tests {
+    use tokio::{
+        io::{AsyncBufReadExt, BufReader},
+        time::sleep,
+    };
+
+    use super::*;
+
+    fn runs(pid: libc::pid_t) -> bool {
+        // SAFETY: signal 0 only asks whether the process exists.
+        unsafe { libc::kill(pid, 0) == 0 }
+    }
+
+    #[tokio::test]
+    async fn ends_what_a_dead_cli_left_in_another_group() {
+        // With job control the shell gives what it runs a process group of its own.
+        let mut command = agent_command(Path::new("/bin/sh"), Path::new("/"));
+        command.args(["-c", "set -m; sleep 30 & echo $!; wait"]);
+        let mut tree = ProcessTree::new(command.spawn().expect("a shell"));
+        let stdout = tree.child.stdout.take().expect("piped");
+        let line = BufReader::new(stdout).lines().next_line().await;
+        let sleeping: libc::pid_t = line.ok().flatten().expect("a line").parse().expect("an id");
+        // SAFETY: `getpgid` only reads.
+        let group = unsafe { libc::getpgid(sleeping) };
+        assert_eq!(group, sleeping, "not in a group of its own");
+
+        sleep(Duration::from_millis(2500)).await;
+        tree.child.kill().await.expect("killed");
+        // Long enough to be looked at again, which must not forget it.
+        sleep(Duration::from_millis(1500)).await;
+        assert!(runs(sleeping), "ended with the CLI");
+        tree.shut_down().await;
+
+        // The system takes a moment to remove it.
+        for _ in 0..100 {
+            if !runs(sleeping) {
+                return;
+            }
+            sleep(Duration::from_millis(20)).await;
+        }
+        panic!("{sleeping} is still running");
     }
 }

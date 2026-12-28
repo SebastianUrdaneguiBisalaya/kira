@@ -707,6 +707,7 @@ fn request(id: &str) -> PermissionRequest {
         tool: "Bash".into(),
         summary: "rm file".into(),
         detail: "rm file".into(),
+        shows_diff: false,
     }
 }
 
@@ -2027,6 +2028,8 @@ async fn children_work_in_parallel_and_their_results_reach_the_parent() {
     let start = &listed["tools"][0];
     assert_eq!(start["name"], "start_task");
     assert_eq!(start["annotations"]["readOnlyHint"], false);
+    // Without it, some agents start a task without asking.
+    assert_eq!(start["annotations"]["openWorldHint"], true);
     let agents = &start["inputSchema"]["properties"]["agent"]["enum"];
     assert_eq!(agents, &json!(["other", "test"]));
 
@@ -2402,6 +2405,8 @@ async fn children_that_change_files_get_a_worktree_each() {
     let (first, one) = app.give(&tools, writing_task()).await;
     let (second, two) = app.give(&tools, writing_task()).await;
     let (third, three) = app.give(&tools, writing_task()).await;
+    // It may be named a file by its path in the parent's folder.
+    assert!(told(&one, 1).await.contains("your own copy of the project"));
     assert_eq!(one.mode, PermissionMode::Ask);
     assert_ne!(one.dir, two.dir);
     assert!(one.dir.starts_with(&app.worktrees.0) && one.dir.join("a.txt").exists());
