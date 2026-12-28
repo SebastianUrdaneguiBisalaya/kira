@@ -3,12 +3,22 @@ import type { AgentEvent, SessionId, TaskSummary } from "@kira/ipc";
 
 import { useChat } from "./store";
 
-/** Events and tasks waiting for the next frame, in order. Bounded by what arrives in one frame. */
-let queue: ({ id: SessionId; event: AgentEvent } | { id: SessionId; task: TaskSummary })[] = [];
-let scheduled = false;
+/** How long an event waits, at most: a window that is covered or hidden gets no frames. */
+const LONGEST_WAIT_MS = 250;
+/** How many wait, at most: the system also slows down the timers of a hidden window. */
+const LONGEST_QUEUE = 500;
 
-function flush() {
-  scheduled = false;
+/** Events and tasks waiting for the next frame, in order. */
+let queue: ({ id: SessionId; event: AgentEvent } | { id: SessionId; task: TaskSummary })[] = [];
+let scheduled: { frame: number; timer: number } | null = null;
+
+/** Applies what waits now. What changes a chat in another way calls it first, to keep the order. */
+export function flushFeed() {
+  if (scheduled) {
+    cancelAnimationFrame(scheduled.frame);
+    window.clearTimeout(scheduled.timer);
+    scheduled = null;
+  }
   const batch = queue;
   queue = [];
   const { apply, applyTask } = useChat.getState();
@@ -22,10 +32,14 @@ function flush() {
 }
 
 function schedule() {
-  if (!scheduled) {
-    scheduled = true;
-    requestAnimationFrame(flush);
+  if (queue.length >= LONGEST_QUEUE) {
+    flushFeed();
+    return;
   }
+  scheduled ??= {
+    frame: requestAnimationFrame(flushFeed),
+    timer: window.setTimeout(flushFeed, LONGEST_WAIT_MS),
+  };
 }
 
 /** Queues an event. Consecutive text of the same kind is joined, so one frame applies one update. */

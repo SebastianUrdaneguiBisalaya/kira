@@ -4,7 +4,7 @@ import { confirmQuit, dialogs, notifications, sessions, settings } from "@kira/i
 import type { Feed, ProviderId, SessionId, SessionState } from "@kira/ipc";
 
 import { useAgents } from "../agents/store";
-import { enqueueEvent, enqueueTask } from "../chat/feed";
+import { enqueueEvent, enqueueTask, flushFeed } from "../chat/feed";
 import { useChat } from "../chat/store";
 import { loadLimits } from "../limits/store";
 import { refreshApproval, showApproval, showQuestions } from "../notifications/approval-notice";
@@ -90,6 +90,13 @@ async function confirmInterrupting(activeSessions: number) {
 }
 
 async function handle(message: Feed, open: Open) {
+  const queued =
+    message.type === "update" &&
+    (message.update.change.kind === "event" || message.update.change.kind === "task");
+  if (!queued) {
+    // What the agent did before this is applied before it.
+    flushFeed();
+  }
   if (message.type === "quitRequested") {
     await confirmInterrupting(message.activeSessions);
   } else if (message.type === "missed") {
