@@ -26,6 +26,8 @@ mod prompt;
 mod question;
 mod session;
 mod tool;
+#[cfg(unix)]
+mod tracking;
 mod usage;
 
 pub use command::SlashCommand;
