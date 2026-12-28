@@ -557,10 +557,11 @@ impl SessionManager {
                 let handle = handle.insert(session.handle);
                 converse(
                     &self.shared,
+                    task,
                     place,
                     handle.as_ref(),
                     session.events,
-                    task,
+                    &told(task),
                     &mut measured,
                 )
                 .await
@@ -799,13 +800,14 @@ fn asked_again(only_reads: bool) -> Prompt {
 /// Talks to a child until it has nothing left to do, collecting what it writes.
 async fn converse(
     shared: &Shared,
+    task: &NewTask,
     place: &mut Place,
     handle: &dyn SessionHandle,
     mut events: mpsc::Receiver<AgentEvent>,
-    task: &NewTask,
+    prompt: &Prompt,
     measured: &mut Measured,
 ) -> Result<()> {
-    handle.send(&told(task)).await?;
+    handle.send(prompt).await?;
     let mut insisted = false;
     let child = Arc::clone(&place.child);
     let session = place.slot.id.clone();
