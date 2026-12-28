@@ -145,6 +145,12 @@ impl ToolCall {
         parts.join("\n\n")
     }
 
+    /// Whether what the user approves shows an edit.
+    pub(crate) fn has_diff(&self) -> bool {
+        let mut content = self.content.iter().flatten();
+        content.any(|content| matches!(content, Content::Diff { .. }))
+    }
+
     /// What it returned or changed, kept short. `None` if there is nothing to show.
     pub(crate) fn output(&self) -> Option<String> {
         let shown: Vec<_> = self

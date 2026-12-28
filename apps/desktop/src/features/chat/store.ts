@@ -271,7 +271,6 @@ function closeReasoning(items: Item[], now: number): Item[] {
   return [...items.slice(0, -1), { ...last, seconds }];
 }
 
-/** The timeline after one event of the agent. Pure, so the order of events is all that matters. */
 /** A chat whose agent is done: a turn that was stopped reports no end for what it was doing. */
 const settle = (chat: Chat): Chat => ({
   ...chat,
@@ -281,6 +280,7 @@ const settle = (chat: Chat): Chat => ({
   questions: lasting(chat.questions, []),
 });
 
+/** The timeline after one event of the agent. Pure, so the order of events is all that matters. */
 function reduce(chat: Chat, event: AgentEvent, now: number): Chat {
   switch (event.type) {
     case "reasoningDelta": {

@@ -482,6 +482,7 @@ impl Parser {
             tool,
             summary: summarize(&input),
             detail: format!("{input:#}"),
+            shows_diff: false,
         };
         lock(&self.pending).insert(request_id, Pending::Permission(input));
         AgentEvent::PermissionRequested { request }

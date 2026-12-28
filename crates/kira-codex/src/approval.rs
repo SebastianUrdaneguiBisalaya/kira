@@ -268,6 +268,7 @@ impl Approvals {
             _ => return unsupported(&rpc_id),
         };
 
+        let shows_diff = method == "item/fileChange/requestApproval";
         let waiting = Waiting { rpc_id, shape };
         // Nothing should be asked while planning; if it is, the answer is no.
         if automatic || self.mode == PermissionMode::Plan {
@@ -280,6 +281,7 @@ impl Approvals {
             tool,
             summary,
             detail,
+            shows_diff,
         })
     }
 
@@ -524,6 +526,7 @@ mod tests {
         };
         assert_eq!(request.summary, "src/a.rs");
         assert!(request.detail.contains("+two") && request.detail.contains("/etc"));
+        assert!(request.shows_diff);
     }
 
     #[test]
@@ -538,6 +541,7 @@ mod tests {
         let request = ask(&approvals, COMMAND, params);
 
         assert_eq!(request.tool, "Shell");
+        assert!(!request.shows_diff);
         assert_eq!(request.subagent, Some(SubagentId::new("child")));
         for shown in ["rm -rf /", "/repo", "Needs to write", "new field"] {
             assert!(request.detail.contains(shown), "{shown}");

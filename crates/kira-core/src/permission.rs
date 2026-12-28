@@ -18,6 +18,9 @@ pub struct PermissionRequest {
     /// Everything the tool would receive, never shortened: the user must be
     /// able to see exactly what they approve.
     pub detail: String,
+    /// Whether `detail` shows an edit, with `-` and `+` before the lines it removes and adds. In
+    /// anything else, such as a command, those marks are part of the text.
+    pub shows_diff: bool,
 }
 
 /// The user's answer. `Allow` and `Deny` apply to that one request only.

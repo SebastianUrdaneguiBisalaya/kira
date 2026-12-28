@@ -15,8 +15,8 @@ import { useText } from "../preferences/store";
 import { RequestOrigin } from "./request-origin";
 import { useChat } from "./store";
 
-/** The detail of a request, with the lines an edit removes in red and those it adds in green. */
-function DetailLines({ detail }: { detail: string }) {
+/** The detail of an edit, with the lines it removes in red and those it adds in green. */
+function DiffLines({ detail }: { detail: string }) {
   return detail.split("\n").map((line, index) => {
     const change = line.startsWith("-") ? "removed" : line.startsWith("+") ? "added" : null;
     return (
@@ -86,7 +86,7 @@ export function ApprovalCard({
         <CollapsibleContent>
           <CodeBlock size="sm" className="mt-2">
             <CodeBlockContent wrap>
-              <DetailLines detail={request.detail} />
+              {request.shows_diff ? <DiffLines detail={request.detail} /> : request.detail}
             </CodeBlockContent>
           </CodeBlock>
         </CollapsibleContent>

@@ -269,6 +269,8 @@ async fn asks_before_it_edits_and_runs_commands() {
     );
     assert!(requests[0].detail.contains("+hi"), "{}", requests[0].detail);
     assert!(requests[1].detail.contains("printf done > out.txt"));
+    // Only an edit has lines to color.
+    assert!(requests[0].shows_diff && !requests[1].shows_diff);
     assert_eq!(messages(&events), ["OK"]);
     assert_eq!(
         usage(&events),
