@@ -93,7 +93,9 @@ fn describe(tool: &Tool) -> Value {
         "annotations": {
             "readOnlyHint": tool.read_only,
             "destructiveHint": false,
-            "openWorldHint": false,
+            // What needs approval reaches outside: it uses accounts of the user. Some agents run
+            // without asking a tool that is neither this nor destructive.
+            "openWorldHint": !tool.read_only,
         },
     })
 }

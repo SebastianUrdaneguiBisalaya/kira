@@ -2027,6 +2027,8 @@ async fn children_work_in_parallel_and_their_results_reach_the_parent() {
     let start = &listed["tools"][0];
     assert_eq!(start["name"], "start_task");
     assert_eq!(start["annotations"]["readOnlyHint"], false);
+    // Without it, some agents start a task without asking.
+    assert_eq!(start["annotations"]["openWorldHint"], true);
     let agents = &start["inputSchema"]["properties"]["agent"]["enum"];
     assert_eq!(agents, &json!(["other", "test"]));
 
