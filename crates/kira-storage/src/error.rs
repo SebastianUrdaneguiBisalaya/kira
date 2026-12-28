@@ -12,6 +12,10 @@ pub enum Error {
     #[error("database error: {0}")]
     Database(#[from] rusqlite::Error),
 
+    /// A file of the database could not be read.
+    #[error("cannot read the database file: {0}")]
+    Io(#[from] std::io::Error),
+
     /// The project or session does not exist.
     #[error("not found")]
     NotFound,

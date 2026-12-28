@@ -119,7 +119,12 @@ const sections: Section[] = [
     id: "storage",
     group: 2,
     title: "settings.storage",
-    terms: ["settings.storage.worktrees"],
+    terms: [
+      "settings.storage.database",
+      "settings.storage.statistics",
+      "settings.storage.all",
+      "settings.storage.worktrees",
+    ],
     icon: HardDriveIcon,
     Content: StorageSection,
   },

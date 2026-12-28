@@ -1747,6 +1747,60 @@ async fn a_project_with_unsaved_worktrees_is_removed_only_after_confirming() {
 }
 
 #[tokio::test]
+async fn all_data_is_deleted_only_if_no_project_has_unsaved_work() {
+    let app = App::new().await;
+    let clean = Project::new(&app).await;
+    let (clean_session, clean_tree) = clean.worktree_session(&app).await;
+    let dirty = Project::new(&app).await;
+    let (dirty_session, dirty_tree) = dirty.worktree_session(&app).await;
+    std::fs::write(dirty_tree.join("unsaved.txt"), "work").expect("writes");
+    let turn = Turn {
+        provider: ProviderId::new("test"),
+        model: ModelId::new("m"),
+        usage: Usage::default(),
+        duration: None,
+        result: Some(TurnResult::Completed),
+    };
+    let recorded = app.storage.record_turn(clean_session.clone(), turn).await;
+    recorded.expect("records");
+    let limit = UsageLimit {
+        window_minutes: 300,
+        used_percent: 10.0,
+        resets_at: None,
+    };
+    let limits = app
+        .storage
+        .save_usage_limits(ProviderId::new("test"), vec![limit]);
+    limits.await.expect("saves");
+    let settings = app.storage.settings().await.expect("reads");
+
+    let refused = app.manager.delete_all_data(Removal::Safe).await;
+
+    assert!(matches!(
+        refused,
+        Err(Error::Git(kira_git::Error::UncommittedChanges))
+    ));
+    assert!(clean_tree.exists() && dirty_tree.join("unsaved.txt").exists());
+    for session in [&clean_session, &dirty_session] {
+        assert!(app.storage.session(session.clone()).await.is_ok());
+    }
+    assert_eq!(app.storage.latest_turns(9).await.expect("reads").len(), 1);
+
+    app.manager
+        .delete_all_data(Removal::DiscardChanges)
+        .await
+        .expect("deletes");
+
+    assert!(!clean_tree.exists() && !dirty_tree.exists());
+    assert!(clean.folder().join("a.txt").exists() && dirty.folder().join("a.txt").exists());
+    assert!(app.storage.projects().await.expect("lists").is_empty());
+    assert!(app.storage.session(clean_session).await.is_err());
+    assert!(app.storage.latest_turns(9).await.expect("reads").is_empty());
+    assert!(app.storage.usage_limits().await.expect("reads").is_empty());
+    assert_eq!(app.storage.settings().await.expect("reads"), settings);
+}
+
+#[tokio::test]
 async fn a_project_whose_folder_is_gone_can_be_removed() {
     let app = App::new().await;
     let project = Project::new(&app).await;

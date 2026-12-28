@@ -5,6 +5,7 @@
 
 #![warn(missing_docs)]
 
+mod data;
 mod error;
 mod extensions;
 mod history;

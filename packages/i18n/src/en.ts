@@ -557,12 +557,29 @@ export const en = {
   "settings.sessions.titles.hint":
     "The agent writes the title from your first message. It uses a little of your plan.",
   "settings.storage": "Storage",
+  "settings.storage.all": "Delete all data",
+  "settings.storage.all.description":
+    "Every project, session and statistic is deleted from Kira, and the sessions that are working are stopped. The worktrees of the sessions are deleted too. Your project folders, their branches and commits, and your settings are kept. This cannot be undone.",
+  "settings.storage.all.hint":
+    "Projects, sessions and statistics. Your settings and project folders are kept.",
+  "settings.storage.all.unsaved":
+    "At least one worktree has uncommitted changes or commits that are not in any branch. Nothing has been deleted yet. If you continue, that work is lost for good.",
+  "settings.storage.all.word": "delete all",
+  "settings.storage.data.failed": "The data could not be deleted.",
+  "settings.storage.database": "Database",
+  "settings.storage.database.hint":
+    "Space taken by your projects, sessions, statistics and settings.",
   "settings.storage.empty": "There are no unused worktrees.",
   "settings.storage.remove.clean":
     "The folder of {name} is deleted, with the files Git ignores, such as .env. Its branch and commits are kept.",
   "settings.storage.remove.unknown":
     "The repository of {name} cannot be read, so Kira cannot tell whether it has unsaved work. If its project is on a disconnected drive, connect it first. The folder is deleted for good.",
   "settings.storage.size": "{size} MB",
+  "settings.storage.statistics": "Delete statistics",
+  "settings.storage.statistics.description":
+    "The statistics page is emptied: tokens, cost, activity, skills and tools used. Your projects and sessions are kept. This cannot be undone.",
+  "settings.storage.statistics.hint":
+    "Empties the statistics page. Your projects and sessions are kept.",
   "settings.storage.unknown": "Repository not found",
   "settings.storage.unsaved": "Unsaved work",
   "settings.storage.worktrees": "Unused worktrees",

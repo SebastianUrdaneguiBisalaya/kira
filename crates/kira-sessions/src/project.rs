@@ -66,6 +66,36 @@ impl SessionManager {
         Ok(())
     }
 
+    /// Removes every project as [`Self::remove_project`] does, the statistics and the limits the
+    /// providers reported. Only the settings are kept.
+    ///
+    /// Every worktree of every project is checked first, so a refusal loses nothing.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Self::remove_project`]. If one cannot be removed halfway, the ones before it are
+    /// already gone.
+    pub async fn delete_all_data(&self, removal: Removal) -> Result<()> {
+        let storage = &self.shared.storage;
+        let projects = storage.projects().await?;
+        for project in &projects {
+            let sessions = self.project_sessions(&project.id).await?;
+            let folders: Vec<_> = sessions
+                .into_iter()
+                .flat_map(|(_, folders)| folders)
+                .collect();
+            self.worktrees_to_remove(&project.path, &folders, removal)
+                .await?;
+        }
+        for project in &projects {
+            self.remove_project(&project.id, removal).await?;
+        }
+        // Last: the turns that were stopped are recorded too.
+        storage.delete_statistics().await?;
+        storage.delete_usage_limits().await?;
+        Ok(())
+    }
+
     /// Every session of a project and the folders it and its tasks work in.
     async fn project_sessions(&self, id: &ProjectId) -> Result<Vec<(SessionId, Vec<PathBuf>)>> {
         let storage = &self.shared.storage;
