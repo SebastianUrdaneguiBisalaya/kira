@@ -277,6 +277,7 @@ const settle = (chat: Chat): Chat => ({
   items: chat.items.map((item) =>
     item.kind === "tool" && item.status === "running" ? withStatus(item, "failed") : item,
   ),
+  permissions: [],
   questions: lasting(chat.questions, []),
 });
 
