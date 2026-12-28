@@ -600,6 +600,7 @@ impl Translator {
             tool: described.name,
             summary: described.summary,
             detail: tool_call.whole(),
+            shows_diff: tool_call.has_diff(),
         };
         out.push(AgentEvent::PermissionRequested { request }.into());
     }

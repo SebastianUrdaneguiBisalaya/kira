@@ -4,7 +4,7 @@ import { useState } from "react";
 import { sessions } from "@kira/ipc";
 import type { PermissionDecision, PermissionRequest, SessionId, Subagent } from "@kira/ipc";
 import { Button } from "@kira/ui/components/button";
-import { CodeBlock, CodeBlockContent } from "@kira/ui/components/code-block";
+import { CodeBlock, CodeBlockContent, CodeBlockLine } from "@kira/ui/components/code-block";
 import {
   Collapsible,
   CollapsibleContent,
@@ -14,6 +14,30 @@ import {
 import { useText } from "../preferences/store";
 import { RequestOrigin } from "./request-origin";
 import { useChat } from "./store";
+
+/** The detail of an edit, with the lines it removes in red and those it adds in green. */
+function DiffLines({ detail }: { detail: string }) {
+  return detail.split("\n").map((line, index) => {
+    const change = line.startsWith("-") ? "removed" : line.startsWith("+") ? "added" : null;
+    return (
+      // The detail of a request never changes, so the position of a line is its identity.
+      <CodeBlockLine
+        // oxlint-disable-next-line react/no-array-index-key
+        key={index}
+        variant={change ?? "default"}
+        className={
+          change === "removed"
+            ? "text-destructive"
+            : change === "added"
+              ? "bg-success/10 text-success after:text-success"
+              : undefined
+        }
+      >
+        {change ? line.slice(1) : line}
+      </CodeBlockLine>
+    );
+  });
+}
 
 /** What the agent wants to do and the three answers: allow it, allow the tool for the session, or deny. */
 export function ApprovalCard({
@@ -61,7 +85,9 @@ export function ApprovalCard({
         </CollapsibleTrigger>
         <CollapsibleContent>
           <CodeBlock size="sm" className="mt-2">
-            <CodeBlockContent wrap>{request.detail}</CodeBlockContent>
+            <CodeBlockContent wrap>
+              {request.shows_diff ? <DiffLines detail={request.detail} /> : request.detail}
+            </CodeBlockContent>
           </CodeBlock>
         </CollapsibleContent>
       </Collapsible>

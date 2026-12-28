@@ -707,6 +707,7 @@ fn request(id: &str) -> PermissionRequest {
         tool: "Bash".into(),
         summary: "rm file".into(),
         detail: "rm file".into(),
+        shows_diff: false,
     }
 }
 

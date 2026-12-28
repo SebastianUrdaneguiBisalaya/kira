@@ -269,7 +269,12 @@ summary: string,
  * Everything the tool would receive, never shortened: the user must be
  * able to see exactly what they approve.
  */
-detail: string, };
+detail: string, 
+/**
+ * Whether `detail` shows an edit, with `-` and `+` before the lines it removes and adds. In
+ * anything else, such as a command, those marks are part of the text.
+ */
+shows_diff: boolean, };
 
 export type PermissionDecision = "allow" | "allowAlways" | "deny";
 

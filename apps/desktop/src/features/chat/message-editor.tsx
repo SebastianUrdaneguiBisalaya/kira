@@ -99,6 +99,9 @@ export function MessageEditor({
         "data-slot": "input-group-control",
         "aria-label": placeholder,
         "aria-multiline": "true",
+        // macOS would turn "--" into a dash and quotes into curly ones, which breaks commands.
+        // WebKit only substitutes text where it checks spelling.
+        spellcheck: "false",
         ...(invalid ? { "aria-invalid": "true" } : {}),
         class:
           "max-h-48 min-h-12 w-full overflow-y-auto px-2.5 py-2 text-sm wrap-anywhere whitespace-pre-wrap outline-none",
