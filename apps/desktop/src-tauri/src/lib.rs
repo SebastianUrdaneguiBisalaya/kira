@@ -31,6 +31,15 @@ pub fn run() -> tauri::Result<()> {
             let state = tauri::async_runtime::block_on(AppState::open(data_dir))
                 .map_err(|error| error.message)?;
             app.manage(state);
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let reading = async {
+                    kira_core::load_agent_path().await;
+                    Ok::<_, error::CommandError>(())
+                };
+                // Fails only if the app quits meanwhile.
+                let _ = handle.state::<AppState>().cancellable(reading).await;
+            });
             #[cfg(target_os = "macos")]
             menu::install(app.handle())?;
             quit::on_signals(app.handle().clone());

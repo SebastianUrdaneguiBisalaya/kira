@@ -110,7 +110,7 @@ pub(crate) async fn ask<T: DeserializeOwned>(
     arguments: &[&str],
     request: &Value,
 ) -> Result<T> {
-    let mut command = agent_command(program, working_dir);
+    let mut command = agent_command(program, working_dir).await;
     command
         .args([
             "--print",

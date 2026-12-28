@@ -195,7 +195,7 @@ impl Connection {
         working_dir: &Path,
         translator: Translator,
     ) -> Result<(Self, mpsc::Receiver<AgentEvent>)> {
-        let mut command = agent_command(launch.program, working_dir);
+        let mut command = agent_command(launch.program, working_dir).await;
         command.args(launch.args).envs(launch.env.iter().copied());
         let child = command
             .spawn()

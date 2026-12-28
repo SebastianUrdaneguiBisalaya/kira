@@ -110,7 +110,7 @@ impl Connection {
         working_dir: &Path,
         parser: Parser,
     ) -> Result<(Self, mpsc::Receiver<AgentEvent>)> {
-        let mut command = agent_command(program, working_dir);
+        let mut command = agent_command(program, working_dir).await;
         command.arg("app-server");
         let mut tree = ProcessTree::new(command.spawn().map_err(spawn_error)?);
         let (Some(stdin), Some(stdout), Some(stderr)) = (
