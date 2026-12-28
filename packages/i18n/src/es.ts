@@ -204,6 +204,7 @@ export const es: Messages = {
     "Tus agentes, en paralelo. Ejecuta los agentes de código que ya tienes lado a lado, en todos tus proyectos. Local, con tu propia suscripción y sin intermediarios.",
   "onboarding.editor": "Editor externo",
   "onboarding.editor.none": "Ninguno",
+  "onboarding.loading": "Cargando…",
   "onboarding.model": "Modelo por defecto",
   "onboarding.notifications": "Notificaciones",
   "onboarding.notifications.blocked": "El sistema tiene las notificaciones bloqueadas.",

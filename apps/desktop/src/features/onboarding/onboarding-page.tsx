@@ -47,9 +47,10 @@ const modelKey = (choice: ModelChoice) => `${choice.provider}\n${choice.model}`;
 export function OnboardingPage() {
   const t = useText();
   const { theme, locale, saved, change } = usePreferences();
-  const { agents, tools, detect } = useDetection();
+  const { agents, checkingAgents, tools, retrying, detect } = useDetection();
   const usable = useAgents((state) => state.usable);
-  const [installedEditors, setInstalledEditors] = useState<Editor[]>([]);
+  // `null` while looking.
+  const [installedEditors, setInstalledEditors] = useState<Editor[] | null>(null);
   // `undefined` until the user picks one; until then the first found is shown.
   const [pickedEditor, setEditor] = useState<string | null | undefined>(saved?.editor ?? undefined);
   const [pickedModel, setModel] = useState<ModelChoice | null>(
@@ -60,16 +61,26 @@ export function OnboardingPage() {
   const [permissionMode, setPermissionMode] = useState<PermissionMode>(
     saved?.sessionPermissionMode ?? "ask",
   );
-  const [notify, setNotify] = useState(false);
+  // `null` until the system says whether they are allowed.
+  const [allowedNotify, setNotify] = useState<boolean | null>(null);
+  const notify = allowedNotify ?? false;
   const [blocked, setBlocked] = useState(false);
 
   useOnMount(async () => {
-    const [foundEditors, allowed] = await Promise.all([editors.list(), notifications.isAllowed()]);
-    setInstalledEditors(foundEditors);
-    setNotify(allowed && (saved?.notifications ?? true));
+    await Promise.all([
+      editors.list().then(setInstalledEditors),
+      notifications
+        .isAllowed()
+        .catch((error: unknown) => {
+          // The user can still turn them on, which asks the system again.
+          console.error(error);
+          return false;
+        })
+        .then((allowed) => setNotify(allowed && (saved?.notifications ?? true))),
+    ]);
   });
 
-  const editor = pickedEditor === undefined ? (installedEditors[0]?.id ?? null) : pickedEditor;
+  const editor = pickedEditor === undefined ? (installedEditors?.[0]?.id ?? null) : pickedEditor;
   const providers = usable?.providers ?? [];
   const model = pickedModel ?? firstChoice(providers);
 
@@ -89,8 +100,9 @@ export function OnboardingPage() {
     }
   };
 
-  const hasAgent = agents?.some((agent) => agent.installed) ?? false;
+  const hasAgent = !checkingAgents && (agents?.some((agent) => agent.installed) ?? false);
   const hasTools = tools !== null && tools.git && tools.gh !== "missing";
+  const checking = checkingAgents || tools === null;
   const canContinue = saved !== null && hasAgent && hasTools;
 
   const finish = () => {
@@ -114,10 +126,13 @@ export function OnboardingPage() {
     })),
   }));
   const modelItems = modelGroups.flatMap((group) => group.items);
-  const editorItems = [
-    { value: null, label: t("onboarding.editor.none") },
-    ...installedEditors.map((item) => ({ value: item.id, label: item.name })),
-  ];
+  // Empty while looking, so the select says so instead of "None".
+  const editorItems = installedEditors
+    ? [
+        { value: null, label: t("onboarding.editor.none") },
+        ...installedEditors.map((item) => ({ value: item.id, label: item.name })),
+      ]
+    : [];
   const modeItems = permissionModes.map((mode) => ({
     value: mode,
     label: t(`permissionMode.${mode}`),
@@ -132,32 +147,32 @@ export function OnboardingPage() {
           <p className="text-sm text-muted-foreground">{t("onboarding.description")}</p>
         </header>
 
+        <output className="sr-only">{checking ? t("onboarding.checking") : ""}</output>
+
         <FieldSet>
           <FieldLegend>{t("onboarding.agents")}</FieldLegend>
           <FieldDescription>{t("onboarding.agents.hint")}</FieldDescription>
-          {agents === null ? (
-            <FieldDescription>{t("onboarding.checking")}</FieldDescription>
-          ) : (
-            <ul className="flex flex-wrap gap-2">
-              {agents.map((agent) => (
-                <AgentChip key={agent.id} agent={agent} />
-              ))}
-            </ul>
-          )}
-          {agents !== null && !hasAgent && (
+          <ul aria-busy={checkingAgents} className="flex min-h-9 flex-wrap gap-2">
+            {agents?.map((agent) => (
+              <AgentChip key={agent.id} agent={agent} checking={checkingAgents} />
+            ))}
+          </ul>
+          {!checkingAgents && !hasAgent && (
             <FieldError>{t("onboarding.agents.required")}</FieldError>
           )}
         </FieldSet>
 
         <FieldSet>
           <FieldLegend>{t("onboarding.tools")}</FieldLegend>
-          {tools === null ? (
-            <FieldDescription>{t("onboarding.checking")}</FieldDescription>
-          ) : (
-            <ToolStatus tools={tools} />
-          )}
-          {(!hasAgent || !hasTools) && agents !== null && tools !== null && (
-            <Button variant="outline" size="sm" className="self-start" onClick={detect}>
+          <ToolStatus tools={tools} />
+          {(retrying || (!checking && (!hasAgent || !hasTools))) && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="self-start"
+              disabled={retrying}
+              onClick={detect}
+            >
               {t("onboarding.checkAgain")}
             </Button>
           )}
@@ -218,6 +233,7 @@ export function OnboardingPage() {
               <Switch
                 id="onboarding-notifications"
                 checked={notify}
+                disabled={allowedNotify === null}
                 onCheckedChange={(on) => {
                   toggleNotifications(on).catch((error: unknown) => console.error(error));
                 }}
@@ -241,9 +257,14 @@ export function OnboardingPage() {
             )}
             <Field orientation="horizontal">
               <FieldLabel htmlFor="onboarding-editor">{t("onboarding.editor")}</FieldLabel>
-              <Select items={editorItems} value={editor} onValueChange={setEditor}>
+              <Select
+                items={editorItems}
+                value={installedEditors ? editor : null}
+                disabled={installedEditors === null}
+                onValueChange={setEditor}
+              >
                 <SelectTrigger id="onboarding-editor" className="w-56">
-                  <SelectValue />
+                  <SelectValue placeholder={t("onboarding.loading")} />
                 </SelectTrigger>
                 <SelectContent>
                   {editorItems.map((item) => (
@@ -267,7 +288,7 @@ export function OnboardingPage() {
                 }}
               >
                 <SelectTrigger id="onboarding-model" className="w-56">
-                  <SelectValue />
+                  <SelectValue placeholder={usable ? undefined : t("onboarding.loading")} />
                 </SelectTrigger>
                 <SelectContent>
                   {modelGroups.map((group) => (

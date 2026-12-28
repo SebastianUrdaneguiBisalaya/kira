@@ -20,9 +20,27 @@ const ghStatuses: Record<GhState, MessageKey> = {
   signedIn: "onboarding.tools.signedIn",
 };
 
-/** Whether `git` and `gh` are ready, and how to get them if not. */
-export function ToolStatus({ tools }: { tools: Tools }) {
+/** The tools dimmed, as they are shown while they are checked. */
+function LoadingTools() {
   const t = useText();
+  return (
+    <FieldGroup>
+      {(["onboarding.tools.git", "onboarding.tools.gh"] as const).map((name) => (
+        <Field key={name} orientation="horizontal" className="opacity-50">
+          <FieldTitle>{t(name)}</FieldTitle>
+          <Badge variant="outline">{t("onboarding.loading")}</Badge>
+        </Field>
+      ))}
+    </FieldGroup>
+  );
+}
+
+/** Whether `git` and `gh` are ready, and how to get them if not. `null` while checking. */
+export function ToolStatus({ tools }: { tools: Tools | null }) {
+  const t = useText();
+  if (tools === null) {
+    return <LoadingTools />;
+  }
   const ghStatus = ghStatuses[tools.gh];
   const missing = [
     ...(tools.git ? [] : [{ name: t("onboarding.tools.git"), site: toolSites.git }]),
